@@ -1990,11 +1990,10 @@ body.v2-layout { background: var(--page-bg); }
             <i class="ti ti-search" aria-hidden="true"></i>
             <input id="hpProdSearch" type="text" placeholder="Szukaj po marce, modelu lub nazwie..." oninput="crmDebounce(this, () => renderHpProductsList())">
           </div>
-          <button class="v2-btn v2-btn--ghost" onclick="document.getElementById('hpPhotoInput').click()" title="Wgraj zdjęcia zestawów (nazwa pliku = seria i typ, np. 3r-w.png, 4h-ech2o.png)">
-            <i class="ti ti-photo-up" aria-hidden="true"></i>
-            Wgraj zdjęcia zestawów
+          <button class="v2-btn v2-btn--ghost" onclick="hpAutoEurRate(true)" title="Przelicz ceny produktów z cennikiem w EUR (np. Afriso) na PLN według aktualnego kursu sprzedaży NBP">
+            <i class="ti ti-currency-euro" aria-hidden="true"></i>
+            Przelicz EUR
           </button>
-          <input id="hpPhotoInput" type="file" accept="image/*" multiple style="display:none" onchange="hpUploadPhotos(this.files); this.value=''">
           <button class="v2-btn v2-btn--ghost" onclick="hpBulkDiscount()" title="Ustaw cenę dla klienta jako cenę katalogową minus rabat, dla widocznych pozycji">
             <i class="ti ti-percentage" aria-hidden="true"></i>
             Rabat dla klienta
@@ -5419,6 +5418,7 @@ async function loadHpProducts() {
     }
     hpProductsDb = all;
     await hpLoadPhotos();
+    setTimeout(() => { try { hpAutoEurRate(false); hpImportSourcePhotos(); } catch (_) {} }, 0);
     return hpProductsDb;
   } catch(e) {
     console.warn('Load hp_products error:', e);
@@ -5586,6 +5586,83 @@ async function hpUploadPhotos(fileList) {
     } catch (e) { bad.push(f.name + ' (' + (e.message || e) + ')'); }
   }
   showToast('Wgrano zdjęć: ' + ok + ' z ' + files.length + (bad.length ? '. Błąd: ' + bad.join('; ') : ''));
+}
+
+// Zdjęcia z witryn producentów (tabela hp_photo_sources: key + url) - pobierane przez funkcję img-proxy i zapisywane w hp_photos
+let _hpImgBusy = false;
+async function hpImportSourcePhotos() {
+  if (_hpImgBusy) return;
+  _hpImgBusy = true;
+  try {
+    const src = await sbFetch('/rest/v1/hp_photo_sources?select=key,url&limit=1000');
+    window.hpPhotoCache = window.hpPhotoCache || {};
+    const todo = (Array.isArray(src) ? src : []).filter(r => r && r.key && r.url && !window.hpPhotoCache[r.key]);
+    if (!todo.length) return;
+    let ok = 0, fail = 0, i = 0;
+    const hdr = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + (_authToken || SUPABASE_KEY) };
+    async function worker() {
+      while (i < todo.length) {
+        const r = todo[i++];
+        try {
+          const res = await fetch(SUPABASE_URL + '/functions/v1/img-proxy?url=' + encodeURIComponent(r.url), { headers: hdr });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const blob = await res.blob();
+          const data = await hpPhotoResize(blob, 480);
+          const up = await fetch(SUPABASE_URL + '/rest/v1/hp_photos?on_conflict=key', {
+            method: 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=minimal' }, hdr),
+            body: JSON.stringify([{ key: r.key, data }])
+          });
+          if (!up.ok) throw new Error('zapis HTTP ' + up.status);
+          window.hpPhotoCache[r.key] = data;
+          ok++;
+        } catch (e) { fail++; console.warn('hpImportSourcePhotos', r.key, e); }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    showToast('Zdjęcia producentów: wgrano ' + ok + (fail ? ', błędy: ' + fail : ''));
+    if (typeof renderHpProductsList === 'function') renderHpProductsList();
+  } catch (e) { console.warn('hpImportSourcePhotos error:', e); }
+  finally { _hpImgBusy = false; }
+}
+
+// Ceny w EUR (Afriso itd.): zapisane w PLN, przeliczane kursem sprzedaży NBP (tabela C)
+let _hpEurBusy = false, _hpEurTried = false;
+async function hpFetchNbpEur() {
+  const r = await fetch('https://api.nbp.pl/api/exchangerates/rates/c/eur/?format=json');
+  if (!r.ok) throw new Error('NBP HTTP ' + r.status);
+  const j = await r.json();
+  const rate = j && j.rates && j.rates[0];
+  if (!rate || !(rate.ask > 0)) throw new Error('Brak kursu w odpowiedzi NBP');
+  return { kurs: rate.ask, data: rate.effectiveDate };
+}
+async function hpAutoEurRate(manual) {
+  if (_hpEurBusy) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const eurItems = (hpProductsDb || []).filter(p => p.specs && p.specs.cena_eur != null);
+  if (!eurItems.length) { if (manual) showToast('Brak produktów z ceną w EUR'); return; }
+  if (!manual) {
+    if (_hpEurTried) return;
+    if (eurItems.every(p => p.specs.data_kursu === today)) return;
+    _hpEurTried = true;
+  }
+  _hpEurBusy = true;
+  try {
+    const { kurs, data } = await hpFetchNbpEur();
+    const res = await fetch(SUPABASE_URL + '/rest/v1/rpc/hp_recalc_eur', {
+      method: 'POST',
+      headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + (_authToken || SUPABASE_KEY), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kurs })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + (await res.text()).slice(0, 160));
+    const n = await res.json();
+    showToast('Przeliczono ' + n + ' cen z EUR na PLN, kurs NBP ' + String(kurs).replace('.', ',') + ' (' + data + ')');
+    await loadHpProducts();
+    renderHpProductsList();
+  } catch (e) {
+    console.warn('hpAutoEurRate error:', e);
+    if (manual) showToast('Błąd przeliczania EUR: ' + (e.message || e));
+  } finally { _hpEurBusy = false; }
 }
 
 async function hpBulkDiscount() {
@@ -12713,7 +12790,20 @@ async function generatePdf() {
 
   /* === karty produktów pomp ciepła (pozycje z bazy HP: _hpid) === */
   window.hpPhotoCache = window.hpPhotoCache || {};
-  function hpCardFor(it) {
+  /* Ręczne poprawki karty pozycji (tytuł, opis, zdjęcie) zapisane w pozycji wariantu */
+  function acApplyOv(card, it) {
+    if (!card || !it) return card;
+    const t = String(it.cardTitle || '').trim(), d = String(it.cardDesc || '').trim();
+    const p = (typeof it.cardPhoto === 'string' && it.cardPhoto.indexOf('data:') === 0) ? it.cardPhoto : '';
+    if (!t && !d && !p) return card;
+    const mc = Object.assign({}, card.mc, { specs: Object.assign({}, card.mc.specs || {}) });
+    if (t) mc.specs.catalog_name = t;
+    if (d) mc.specs.description = d;
+    if (p) { mc.photo_set = p; mc.photo_indoor = p; mc.photo_outdoor = p; mc._base64_set = p; mc._base64_indoor = p; mc._base64_outdoor = p; }
+    return Object.assign({}, card, { mc });
+  }
+  function hpCardFor(it) { return acApplyOv(hpCardForRaw(it), it); }
+  function hpCardForRaw(it) {
     const p = (typeof hpProductsDb !== 'undefined' ? hpProductsDb : []).find(x => String(x.id) === String(it._hpid));
     if (!p || !['zestaw', 'jedn_zew', 'jedn_wew', 'zbiornik_cwu', 'inne'].includes(p.kategoria)) return null;
     if (p.kategoria === 'inne') {
@@ -12782,7 +12872,7 @@ async function generatePdf() {
       let mc = (typeof acCatalogCard === 'function') ? acCatalogCard(pm.cat, ((pm.marka || '') + ' ' + (pm.model || '')).trim()) : null;
       if (!mc) { const m0 = getMiniCard(sb); if (m0 && !miniCardIsEmpty(m0)) mc = m0; }
       if (!mc) return;
-      cards.push({ mc, cat: pm.cat, room: String(it.room || '').trim(), qty: parseInt(it.qty) || 1, meta: pm });
+      cards.push(acApplyOv({ mc, cat: pm.cat, room: String(it.room || '').trim(), qty: parseInt(it.qty) || 1, meta: pm }, it));
     });
     cards.sort((a, b) => (a.cat === 'multi_zew' ? 0 : 1) - (b.cat === 'multi_zew' ? 0 : 1));
     return cards;
@@ -13743,6 +13833,14 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
   {
     // Warianty z state.variants (type='custom_kit') — warianty z state.variants (type='custom_kit')
     const customVariants = state.variants.filter(v => v && v.type === 'custom_kit');
+    /* Warianty w ofercie od najdroższego do najtańszego (numeracja po sortowaniu) */
+    const _pdfVarTotal = (v) => {
+      const its = v.customItems || [];
+      const net = its.reduce((sm, it) => sm + (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * (parseInt(it.qty) || 1), 0)
+        + (v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0));
+      return net * (1 - (parseFloat(v.variantDiscount) || 0) / 100);
+    };
+    customVariants.sort((a, b) => _pdfVarTotal(b) - _pdfVarTotal(a));
 
     if (customVariants.length > 0) {
       customVariants.forEach((v, vIdx) => {
@@ -13767,7 +13865,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
 
         // Nagłówek wariantu — spójny ze stylem split/multi/HP
         variantStack.push({
-          text: uniVarTitle(vIdx + 1, v.name),
+          text: 'Wariant ' + (vIdx + 1),
           fontSize: 14, bold: true, color: '#1B4F8C', characterSpacing: 0.3,
           margin: [0, 0, 0, 10]
         });
@@ -13987,7 +14085,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
             flow: !uniMulti,
             head: () => pdfClone({ stack: variantStack }),
             cards: (level) => pdfScale({ stack: [
-              { text: 'KARTY PRODUKTÓW  ·  ' + uniVarTitle(vIdx + 1, v.name), fontSize: 11, bold: true, color: '#1B4F8C', margin: [0, 0, 0, 4] },
+              { text: 'KARTY PRODUKTÓW  ·  Wariant ' + (vIdx + 1), fontSize: 11, bold: true, color: '#1B4F8C', margin: [0, 0, 0, 4] },
               ...uniCardNodes(level)
             ] }, level.k)
           };
@@ -15597,11 +15695,33 @@ const WZ_STORAGE_KEY = '4climat_wz_state_v1';
 const SALES_PROFILE_KEY = '4climat_sales_profile_v1';
 
 /* Profil handlowca — przechowywany lokalnie, auto-prefill wizarda */
+/* Profile przypisane do kont — po zalogowaniu dane handlowca wypełniają się same */
+const ACCOUNT_PROFILES = {
+  'b.przybylski@4climat.pl': {
+    salesName: 'Bartosz Przybylski',
+    salesRole: 'Doradca techniczno-handlowy',
+    salesPhone: '+48 500 191 918',
+    salesEmail: 'b.przybylski@4climat.pl'
+  }
+};
+
+function getAccountProfile() {
+  const em = ((typeof currentUser !== 'undefined' && currentUser && currentUser.email) || '').trim().toLowerCase();
+  return em ? (ACCOUNT_PROFILES[em] || null) : null;
+}
+
 function loadSalesProfile() {
+  let local = null;
   try {
     const raw = localStorage.getItem(SALES_PROFILE_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch(e) { return null; }
+    local = raw ? JSON.parse(raw) : null;
+  } catch(e) { local = null; }
+  const acc = getAccountProfile();
+  if (!acc) return local;
+  /* dane konta są podstawą, ręcznie zapisane w Ustawieniach (niepuste) mają pierwszeństwo */
+  const merged = Object.assign({}, acc);
+  if (local) for (const k of Object.keys(acc)) if (local[k] && String(local[k]).trim()) merged[k] = local[k];
+  return merged;
 }
 
 function saveSalesProfile(profile) {
@@ -16528,6 +16648,79 @@ function wzCustomVariantUpdateItem(vid, idx, field, value) {
   if (typeof wzUpdateNav === 'function') wzUpdateNav();
 }
 
+/* Edycja karty produktu: tytuł, opis, zdjęcie (np. gdy katalog nie ma zdjęcia) */
+let _wzCardEdit = null;
+function wzCardEditOpen(vid, idx) {
+  const v = (wzState.variants || []).find(x => x.id === vid);
+  const it = v && v.items && v.items[idx];
+  if (!it) return;
+  _wzCardEdit = { vid, idx, photo: it.cardPhoto || '' };
+  const old = document.getElementById('wzCardEditModal'); if (old) old.remove();
+  const el = document.createElement('div');
+  el.id = 'wzCardEditModal';
+  el.style.cssText = 'position:fixed;inset:0;background:rgba(10,38,71,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+  el.innerHTML = `
+    <div style="background:#fff;border-radius:8px;width:560px;max-width:100%;max-height:92vh;overflow:auto;padding:20px;box-shadow:0 10px 40px rgba(0,0,0,.25);">
+      <div style="font-size:15px;font-weight:700;color:#0A2647;margin-bottom:4px;">Karta produktu w ofercie</div>
+      <div style="font-size:12px;color:#52627A;margin-bottom:14px;">${escapeHtml(it.name || '')}. Puste pola zostają domyślne (z katalogu).</div>
+      <label class="wz-lbl">Tytuł karty</label>
+      <input id="wzCeTitle" class="wz-in" type="text" value="${escapeHtml(it.cardTitle || '')}" placeholder="Domyślnie: nazwa z katalogu" style="margin-bottom:12px;">
+      <label class="wz-lbl">Opis</label>
+      <textarea id="wzCeDesc" class="wz-in" rows="5" placeholder="Domyślnie: opis z katalogu" style="margin-bottom:12px;resize:vertical;">${escapeHtml(it.cardDesc || '')}</textarea>
+      <label class="wz-lbl">Zdjęcie</label>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+        <div id="wzCePrev" style="width:150px;height:100px;border:1px dashed #CBD5E1;border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;color:#64748B;background:#F8FAFC;overflow:hidden;"></div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="padding:7px 12px;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;cursor:pointer;color:#0F3461;font-weight:600;">Wybierz zdjęcie
+            <input id="wzCeFile" type="file" accept="image/*" style="display:none;" onchange="wzCardEditPhoto(this)"></label>
+          <button type="button" onclick="wzCardEditClearPhoto()" style="padding:7px 12px;background:#fff;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;cursor:pointer;color:#52627A;">Usuń własne zdjęcie</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" onclick="wzCardEditClose()" style="padding:8px 16px;background:#fff;border:1px solid #CBD5E1;border-radius:4px;font-size:13px;cursor:pointer;">Anuluj</button>
+        <button type="button" onclick="wzCardEditSave()" style="padding:8px 18px;background:#0F3461;color:#fff;border:none;border-radius:4px;font-size:13px;font-weight:600;cursor:pointer;">Zapisz</button>
+      </div>
+    </div>`;
+  document.body.appendChild(el);
+  wzCardEditPreview();
+}
+function wzCardEditPreview() {
+  const p = document.getElementById('wzCePrev'); if (!p || !_wzCardEdit) return;
+  p.innerHTML = _wzCardEdit.photo ? '<img src="' + _wzCardEdit.photo + '" style="max-width:100%;max-height:100%;">' : 'zdjęcie z katalogu';
+}
+function wzCardEditPhoto(inp) {
+  const f = inp.files && inp.files[0]; if (!f || !_wzCardEdit) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 700 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      _wzCardEdit.photo = c.toDataURL('image/jpeg', 0.85);
+      wzCardEditPreview();
+    };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function wzCardEditClearPhoto() { if (_wzCardEdit) { _wzCardEdit.photo = ''; wzCardEditPreview(); } }
+function wzCardEditClose() { const m = document.getElementById('wzCardEditModal'); if (m) m.remove(); _wzCardEdit = null; }
+function wzCardEditSave() {
+  if (!_wzCardEdit) return;
+  const v = (wzState.variants || []).find(x => x.id === _wzCardEdit.vid);
+  const it = v && v.items && v.items[_wzCardEdit.idx];
+  if (it) {
+    it.cardTitle = (document.getElementById('wzCeTitle').value || '').trim();
+    it.cardDesc = (document.getElementById('wzCeDesc').value || '').trim();
+    it.cardPhoto = _wzCardEdit.photo || '';
+    wzSaveDraft();
+  }
+  wzCardEditClose();
+  wzRenderStepContent();
+}
+
 function wzCustomVariantUpdateField(vid, field, value) {
   const v = (wzState.variants || []).find(x => x.id === vid);
   if (!v) return;
@@ -17073,7 +17266,7 @@ function wzRenderCustomVariantCard(v, idx) {
               </div>
             ` : `
               <div style="display:flex;flex-direction:column;gap:6px;">
-                <div style="display:grid;grid-template-columns:40px 1fr 60px 70px 110px 100px 76px;gap:6px;font-size:11px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;padding:0 8px;">
+                <div style="display:grid;grid-template-columns:40px 1fr 60px 70px 110px 100px 104px;gap:6px;font-size:11px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;padding:0 8px;">
                   <div style="text-align:center;">Lp.</div>
                   <div>Nazwa pozycji</div>
                   <div style="text-align:center;">Ilość</div>
@@ -17092,7 +17285,7 @@ function wzRenderCustomVariantCard(v, idx) {
                   const installTotal = installPerItem * q;
                   return `${uniGroupHeader(v, items, i)}
                     <div style="background:#fff;padding:8px;border-radius:5px;${disc > 0 ? 'border-left:3px solid #16A34A;' : ''}${installPerItem > 0 ? 'border-right:3px solid #D97706;' : ''}">
-                      <div style="display:grid;grid-template-columns:40px 1fr 60px 70px 110px 100px 76px;gap:6px;align-items:center;">
+                      <div style="display:grid;grid-template-columns:40px 1fr 60px 70px 110px 100px 104px;gap:6px;align-items:center;">
                         <div style="text-align:center;font-size:12px;color:#43536A;font-weight:600;">${i + 1}</div>
                         <input type="text" value="${escapeHtml(it.name || '')}"
                           onblur="wzCustomVariantUpdateItem('${v.id}', ${i}, 'name', this.value); wzRenderStepContent();"
@@ -17116,6 +17309,10 @@ function wzRenderCustomVariantCard(v, idx) {
                           ${disc > 0 ? `<div style="font-size:12px;color:#047857;font-weight:600;">po rabacie ${disc.toString().replace('.', ',')}%</div>` : ''}
                         </div>
                         <div style="display:flex;gap:2px;justify-content:flex-end;">
+                          ${(it.kind === 'work' || it.kind === 'extra') ? '' : `<button onclick="wzCardEditOpen('${v.id}', ${i})" title="Edytuj kartę produktu w ofercie (zdjęcie, tytuł, opis)"
+                            style="padding:5px 6px;background:${(it.cardPhoto || it.cardTitle || it.cardDesc) ? '#E0ECF9' : 'transparent'};color:#0F3461;border:1px solid #EAF1F8;border-radius:4px;font-size:12px;cursor:pointer;">
+                            <i class="ti ti-photo-edit" style="font-size:12px;"></i>
+                          </button>`}
                           <button onclick="wzCustomVariantMoveItem('${v.id}', ${i}, 'up')" title="Przesuń w górę"
                             ${i === 0 ? 'disabled' : ''}
                             style="padding:5px 6px;background:transparent;color:${i === 0 ? '#CBD5E1' : '#0F3461'};border:1px solid ${i === 0 ? '#F1F5F9' : '#EAF1F8'};border-radius:4px;font-size:12px;cursor:${i === 0 ? 'not-allowed' : 'pointer'};">
@@ -25186,7 +25383,10 @@ async function wzGeneratePdf(opts) {
               note: (it.note || '').trim(),
               room: (it.room || '').trim(),
               _sbid: it._sbid || null,
-              _hpid: it._hpid || null
+              _hpid: it._hpid || null,
+              cardTitle: (it.cardTitle || '').trim(),
+              cardDesc: (it.cardDesc || '').trim(),
+              cardPhoto: it.cardPhoto || ''
             })),
             groups: (v.groups || []).map(g => ({ id: g.id, name: g.name || '', kind: g.kind || 'other' })),
             priceNet: itemsNet,              // suma pozycji po rabacie (klasyk patrzy na priceNet)
