@@ -1307,6 +1307,10 @@ body.v2-layout { background: var(--page-bg); }
         <i class="ti ti-file-invoice v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Oferty</span>
       </button>
+      <button class="v2-sidebar__item" data-section="hp_sizing" onclick="v2ShowSection('hp_sizing')" title="Dobór pompy ciepła">
+        <i class="ti ti-calculator v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Dobór pompy ciepła</span>
+      </button>
       <div class="v2-sidebar__group-label">Planowanie</div>
       <button class="v2-sidebar__item" data-section="calendar" onclick="v2ShowSection('calendar')" title="Kalendarz">
         <i class="ti ti-calendar v2-sidebar__item-icon" aria-hidden="true"></i>
@@ -1919,6 +1923,15 @@ body.v2-layout { background: var(--page-bg); }
             <option value="multi_zew">Multi — jedn. zewnętrzna</option>
             <option value="multi_wew">Multi — jedn. wewnętrzna</option>
           </select>
+          <label class="v2-toolbar__label">Typ:</label>
+          <select id="acProdTypFilter" class="v2-toolbar__select" onchange="renderAcProductsList()">
+            <option value="all">Wszystkie</option>
+            <option value="nascienny">Naścienny</option>
+            <option value="kanalowy">Kanałowy</option>
+            <option value="kaseta">Kaseta</option>
+            <option value="przypodlogowy">Przypodłogowy</option>
+            <option value="multi">Multi (agregat)</option>
+          </select>
           <label class="v2-toolbar__label">Marka:</label>
           <select id="acProdBrandFilter" class="v2-toolbar__select" onchange="renderAcProductsList()">
             <option value="all">Wszystkie</option>
@@ -1964,6 +1977,7 @@ body.v2-layout { background: var(--page-bg); }
       <section id="v2-section-hp_products" class="v2-section">
         <h1 class="v2-page-title">Pompy ciepła — urządzenia</h1>
         <p class="v2-page-subtitle">Baza pozycji do ofert HP: jednostki, zbiorniki, bufory, pompy, sterowanie. Ceny widoczne tylko dla handlowców — klient ich nie widzi w PDF.</p>
+        <div id="hpSectionTabs" style="display:flex;gap:8px;margin:0 0 12px;"></div>
         <div class="v2-toolbar">
           <label class="v2-toolbar__label">Producent:</label>
           <select id="hpProdBrandFilter" class="v2-toolbar__select" onchange="renderHpProductsList()" title="Producent">
@@ -1982,6 +1996,10 @@ body.v2-layout { background: var(--page-bg); }
             <option value="sterownik">Sterownik</option>
             <option value="modul_internet">Moduł internetowy</option>
             <option value="inne">Inne</option>
+            <option value="g:hydraulika">Hydraulika</option>
+            <option value="g:klimakonwektor">Klimakonwektory</option>
+            <option value="g:solar">Solar</option>
+            <option value="g:osprzet_montazowy">Osprzęt montażowy</option>
           </select>
           <select id="hpProdSerFilter" class="v2-toolbar__select" onchange="renderHpProductsList()" title="Seria">
             <option value="all">Wszystkie serie</option>
@@ -2006,6 +2024,13 @@ body.v2-layout { background: var(--page-bg); }
         <div class="v2-panel" id="hpProductsListWrap" style="margin-top:16px;">
           <div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div>
         </div>
+      </section>
+
+      <!-- SEKCJA: DOBÓR POMPY CIEPŁA -->
+      <section id="v2-section-hp_sizing" class="v2-section">
+        <h1 class="v2-page-title">Dobór pompy ciepła</h1>
+        <p class="v2-page-subtitle">Obliczenie zapotrzebowania na moc, propozycje zestawów z bazy i raport PDF dla klienta.</p>
+        <div id="hpszRoot"></div>
       </section>
 
       <!-- SEKCJA: PRACE DODATKOWE KLIMATYZACJA -->
@@ -5418,7 +5443,7 @@ async function loadHpProducts() {
     }
     hpProductsDb = all;
     await hpLoadPhotos();
-    setTimeout(() => { try { hpAutoEurRate(false); hpImportSourcePhotos(); } catch (_) {} }, 0);
+    setTimeout(() => { try { hpAutoEurRate(false); hpImportSourcePhotos(); hpImportAfrisoSpecs(); } catch (_) {} }, 0);
     return hpProductsDb;
   } catch(e) {
     console.warn('Load hp_products error:', e);
@@ -5452,7 +5477,17 @@ function renderHpProductsList() {
 
   let filtered = hpProductsDb.slice();
   if (brandFilter !== 'all') filtered = filtered.filter(p => p.marka === brandFilter);
-  if (catFilter !== 'all') filtered = filtered.filter(p => p.kategoria === catFilter);
+  window._hpSection = window._hpSection || 'dev';
+  const _isDev = p => ['zestaw', 'jedn_zew', 'jedn_wew', 'zbiornik_cwu', 'bufor_co'].includes(p.kategoria) || p.grupa === 'klimakonwektor';
+  const _secEl = document.getElementById('hpSectionTabs');
+  if (_secEl) {
+    const nDev = hpProductsDb.filter(_isDev).length, nAcc = hpProductsDb.length - nDev;
+    const tab = (k, l, n) => `<button onclick="window._hpSection='${k}';renderHpProductsList()" style="padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;border-radius:4px;border:1px solid #1B4F8C;${window._hpSection === k ? 'background:#1B4F8C;color:#fff;' : 'background:#fff;color:#1B4F8C;'}">${l} <span style="font-weight:500;opacity:.8;">(${n})</span></button>`;
+    _secEl.innerHTML = tab('dev', 'Urządzenia', nDev) + tab('acc', 'Osprzęt', nAcc) + tab('all', 'Wszystko', hpProductsDb.length);
+  }
+  if (window._hpSection === 'dev') filtered = filtered.filter(_isDev);
+  else if (window._hpSection === 'acc') filtered = filtered.filter(p => !_isDev(p));
+  if (catFilter !== 'all') filtered = catFilter.startsWith('g:') ? filtered.filter(p => p.grupa === catFilter.slice(2)) : filtered.filter(p => p.kategoria === catFilter);
   if (serFilter !== 'all') filtered = filtered.filter(p => hpSerOf(p) === serFilter);
   if (search) {
     const words = search.split(/\s+/);
@@ -5478,7 +5513,9 @@ function renderHpProductsList() {
     wrap.innerHTML = '<div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Brak wyników dla wybranych filtrów.</div>';
     return;
   }
-  const LIMIT = 250;
+  const _fk = [window._hpSection, catFilter, document.getElementById('hpProdBrandFilter')?.value, document.getElementById('hpProdSerFilter')?.value, document.getElementById('hpProdSearch')?.value, filtered.length].join('|');
+  if (window._hpListKey !== _fk) { window._hpListKey = _fk; window._hpListLimit = 250; }
+  const LIMIT = window._hpListLimit || 250;
   const shown = filtered.slice(0, LIMIT);
   const fmtPl = (x) => Number(x||0).toLocaleString('pl-PL', {minimumFractionDigits:0, maximumFractionDigits:2});
   const th = (t, al) => `<th style="padding:10px 12px;text-align:${al||'left'};font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;">${t}</th>`;
@@ -5486,7 +5523,7 @@ function renderHpProductsList() {
     <table style="width:100%;border-collapse:collapse;">
       <thead>
         <tr style="background:#F1F5F9;border-bottom:1px solid #E2E8F0;">
-          ${th('Zdjęcie','center')}${th('Kategoria')}${th('Marka / Model')}${th('Pełna nazwa (w PDF)')}${th('Cena katalogowa','right')}${th('Cena dla klienta','right')}${th('Rabat','right')}${th('Link','center')}${th('Akcje','center')}
+          ${th('Zdjęcie','center')}${th('Kategoria')}${th('Marka / Model')}${th('Nr kat.')}${th('Pełna nazwa (w PDF)')}${th('Cena katalogowa','right')}${th('Cena dla klienta','right')}${th('Rabat','right')}${th('Link','center')}${th('Akcje','center')}
         </tr>
       </thead>
       <tbody>
@@ -5503,6 +5540,7 @@ function renderHpProductsList() {
                 ${p.marka ? `<strong>${escapeHtml(p.marka)}</strong>` : ''}${p.seria ? ` <span style="font-size:12px;color:#52627A;">${escapeHtml(p.seria)}</span>` : ''}
                 ${p.model ? `<br><span style="font-size:12px;color:#43536A;">${escapeHtml(p.model)}</span>` : ''}
               </td>
+              <td style="padding:8px 12px;font-size:12px;color:#0A2647;white-space:nowrap;font-family:ui-monospace,Consolas,monospace;">${p.kod ? escapeHtml(p.kod) : '<span style="color:#CBD5E1;">—</span>'}</td>
               <td style="padding:8px 12px;font-size:12px;color:#334155;">
                 ${escapeHtml(p.nazwa || '')}
                 ${p.notatki ? `<br><span style="font-size:12px;color:#52627A;font-style:italic;">${escapeHtml(p.notatki.slice(0,80))}${p.notatki.length>80?'…':''}</span>` : ''}
@@ -5524,7 +5562,8 @@ function renderHpProductsList() {
       </tbody>
     </table>
     <div style="padding:10px 14px;background:#F1F5F9;border-top:1px solid #E2E8F0;font-size:12px;color:#43536A;">
-      Wyświetlono ${shown.length} z ${filtered.length} pozycji${filtered.length > LIMIT ? ' (zawęź filtrem lub wyszukiwaniem)' : ''}, w bazie łącznie ${hpProductsDb.length}
+      Wyświetlono ${shown.length} z ${filtered.length} pozycji, w bazie łącznie ${hpProductsDb.length}
+      ${filtered.length > LIMIT ? `<button onclick="window._hpListLimit=(window._hpListLimit||250)+250;renderHpProductsList()" style="margin-left:14px;padding:5px 12px;background:#1B4F8C;color:#fff;border:none;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Pokaż następne 250</button><button onclick="window._hpListLimit=100000;renderHpProductsList()" style="margin-left:8px;padding:5px 12px;background:#fff;color:#1B4F8C;border:1px solid #1B4F8C;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Pokaż wszystkie (${filtered.length})</button>` : ''}
     </div>`;
 }
 
@@ -5624,6 +5663,117 @@ async function hpImportSourcePhotos() {
     if (typeof renderHpProductsList === 'function') renderHpProductsList();
   } catch (e) { console.warn('hpImportSourcePhotos error:', e); }
   finally { _hpImgBusy = false; }
+}
+
+// Dane techniczne produktów Afriso: pobierane ze strony producenta (afriso.pl/produkt/<nr kat.>) przez img-proxy
+function afLines(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  const m = d.querySelector('main') || d.body;
+  m.querySelectorAll('script,style,svg,noscript').forEach(e => e.remove());
+  const IN = new Set(['A', 'B', 'STRONG', 'EM', 'SUB', 'SUP', 'I', 'SMALL', 'U']);
+  const out = []; let cur = '';
+  const flush = () => { const t = cur.replace(/\s+/g, ' ').trim(); if (t) out.push(t); cur = ''; };
+  const w = n => {
+    if (n.nodeType === 3) { cur += n.nodeValue; return; }
+    if (n.nodeType !== 1) return;
+    const br = !IN.has(n.tagName) || n.tagName === 'BR';
+    if (br) flush();
+    for (const c of n.childNodes) w(c);
+    if (br) flush();
+  };
+  w(m);
+  return out;
+}
+function afParse(L) {
+  const H = ['Zastosowanie', 'Opis', 'Elementy dostawy', 'Dane techniczne', 'Budowa', 'Wymiary (mm)', 'Cechy', 'Zalety', 'Funkcje', 'Wersje', 'Wyposażenie', 'Karta PDF', 'Dokumentacja', 'Schematy', 'Filmy'];
+  const TAB = new Set(['Dane techniczne', 'Karta PDF', 'Dokumentacja', 'Schematy', 'Filmy', 'Opis', 'Zastosowanie']);
+  const i0 = L.indexOf('O produkcie');
+  let b = i0 >= 0 ? L.slice(i0 + 1) : L;
+  let j = 0; while (j < b.length && TAB.has(b[j]) && !(j > 0 && b[j] === 'Zastosowanie')) j++;
+  b = b.slice(j);
+  const sec = {}; let cur = null;
+  for (const l of b) {
+    if (l === 'Karta PDF' || l === 'Dokumentacja' || l === 'Schematy' || l === 'Filmy') break;
+    if (H.includes(l)) { cur = l; if (!sec[cur]) sec[cur] = []; continue; }
+    if (cur) sec[cur].push(l);
+  }
+  const dt = []; const s = sec['Dane techniczne'] || [];
+  for (let i = 0; i + 1 < s.length; i += 2) {
+    if (/^(lat|lata|rok)\s+gwarancji$/.test(s[i + 1])) dt.push(['Gwarancja', s[i] + ' ' + s[i + 1].replace(/\s+gwarancji$/, '')]); else dt.push([s[i], s[i + 1]]);
+  }
+  return { zast: sec['Zastosowanie'] || [], opis: sec['Opis'] || [], dost: sec['Elementy dostawy'] || [], dt };
+}
+async function afCrawl(hdr) {
+  const base = '/katalog-produktow-afriso';
+  const seen = new Set();
+  const queue = [base + '/i-instalacje-co-cwu-solarne-geotermalne', base + '/ii-instalacje-olejowe-wyposazenie-zbiornikow-olejowych-wodnych-i-innych', base + '/iii-przenosne-urzadzenia-pomiarowe'];
+  const arts = {};
+  async function one(p) {
+    if (seen.has(p)) return; seen.add(p);
+    const res = await fetch(SUPABASE_URL + '/functions/v1/img-proxy?url=' + encodeURIComponent('https://afriso.pl' + p), { headers: hdr });
+    if (!res.ok) return;
+    const d = new DOMParser().parseFromString(await res.text(), 'text/html');
+    d.querySelectorAll('a[href]').forEach(a => {
+      let h = a.getAttribute('href') || '';
+      try { h = new URL(h, 'https://afriso.pl').pathname.replace(/\/$/, ''); } catch (_) { return; }
+      if (!h.startsWith(base + '/')) return;
+      const last = h.split('/').pop();
+      if (/^\d{5,8}-/.test(last)) arts[last.split('-')[0]] = h;
+      else if (!seen.has(h) && !queue.includes(h) && h.split('/').length <= 5) queue.push(h);
+    });
+  }
+  while (queue.length) { const b = queue.splice(0, 6); await Promise.all(b.map(p => one(p).catch(() => {}))); }
+  return arts;
+}
+let _afBusy = false;
+async function hpImportAfrisoSpecs() {
+  if (_afBusy) return;
+  _afBusy = true;
+  try {
+    const todo = (hpProductsDb || []).filter(p => p.marka === 'Afriso' && p.kod && !(p.specs && p.specs.dane_v));
+    if (!todo.length) return;
+    showToast('Afriso: pobieram dane techniczne (' + todo.length + ' prod.)...');
+    const hdr = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + (_authToken || SUPABASE_KEY) };
+    const map = await afCrawl(hdr);
+    if (Object.keys(map).length < 100) throw new Error('katalog Afriso niedostępny');
+    let ok = 0, fail = 0, i = 0;
+    async function worker() {
+      while (i < todo.length) {
+        const p = todo[i++];
+        try {
+          const path = map[String(p.kod).replace(/\s+/g, '')];
+          if (!path) {
+            const sp1 = Object.assign({}, p.specs || {}, { dane_v: -1 });
+            await fetch(SUPABASE_URL + '/rest/v1/hp_products?id=eq.' + encodeURIComponent(p.id), { method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, hdr), body: JSON.stringify({ specs: sp1 }) });
+            p.specs = sp1; fail++; continue;
+          }
+          const res = await fetch(SUPABASE_URL + '/functions/v1/img-proxy?url=' + encodeURIComponent('https://afriso.pl' + path), { headers: hdr });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const q = afParse(afLines(await res.text()));
+          const dane = q.dt.filter(r => r[0] && r[1] && r[1] !== '×' && !/^(Wyślij|Zapytaj)/.test(r[0])).slice(0, 40);
+          if (!dane.length && !q.zast.length && !q.opis.length) throw new Error('brak danych');
+          const sp = Object.assign({}, p.specs || {});
+          sp.dane = dane; sp.dane_v = 1;
+          if (q.zast.length) sp.zastosowanie = q.zast.join(' ').slice(0, 700);
+          const opis = q.zast.concat(q.opis).join(' ').slice(0, 900);
+          if (opis) sp.opis = opis;
+          const body = { specs: sp, link: 'https://afriso.pl' + path };
+          const pj = dane.find(r => /^Pojemność/i.test(r[0]));
+          if (pj && (p.kategoria === 'bufor_co' || p.kategoria === 'zbiornik_cwu') && p.nazwa && p.nazwa.indexOf(pj[1]) < 0) body.nazwa = p.nazwa + ', ' + pj[1];
+          const up = await fetch(SUPABASE_URL + '/rest/v1/hp_products?id=eq.' + encodeURIComponent(p.id), {
+            method: 'PATCH', headers: Object.assign({ 'Content-Type': 'application/json', 'Prefer': 'return=minimal' }, hdr), body: JSON.stringify(body)
+          });
+          if (!up.ok) throw new Error('zapis HTTP ' + up.status);
+          p.specs = sp; p.link = body.link; if (body.nazwa) p.nazwa = body.nazwa;
+          ok++;
+        } catch (e) { fail++; console.warn('hpImportAfrisoSpecs', p.kod, e); }
+      }
+    }
+    await Promise.all([worker(), worker(), worker(), worker()]);
+    showToast('Afriso: uzupełniono dane techniczne ' + ok + (fail ? ', błędy: ' + fail : ''));
+    if (typeof renderHpProductsList === 'function') renderHpProductsList();
+  } catch (e) { console.warn('hpImportAfrisoSpecs error:', e); }
+  finally { _afBusy = false; }
 }
 
 // Ceny w EUR (Afriso itd.): zapisane w PLN, przeliczane kursem sprzedaży NBP (tabela C)
@@ -6232,6 +6382,7 @@ async function loadProductsFromSupabase() {
         link: p.link || '',
         _sbid: p.id,
         category: p.category,
+        typ: p.typ || '', rola: p.rola || '', seria: p.seria || '', kod: p.kod || '',
         moc_kw: p.moc_kw != null ? parseFloat(p.moc_kw) : null,
         konfig: p.konfig || '',
         card_photos: Array.isArray(p.card_photos) ? p.card_photos : [],
@@ -7375,7 +7526,17 @@ function getMergedPool(type) {
    PRODUKTY KLIMATYZACJI — widok inline z filtrami
    ============================================================ */
 
-const AC_CAT_LABELS = { split: 'Split', multi_zew: 'Multi zew.', multi_wew: 'Multi wew.' };
+const AC_CAT_LABELS = { split: 'Zestaw', multi_zew: 'Agregat multi', multi_wew: 'Jedn. wewn.' };
+const AC_TYP_LABELS = { nascienny: 'naścienny', kanalowy: 'kanałowy', kaseta: 'kaseta', przypodlogowy: 'przypodłogowy', multi: 'multi' };
+let _acSort = { key: 'model', dir: 1 };
+function _acSortBy(k) { _acSort = { key: k, dir: _acSort.key === k ? -_acSort.dir : 1 }; renderAcProductsList(); }
+function _acSortVal(p, k) {
+  if (k === 'moc') { const x = _acExtractPower(p); return x === null ? -1 : x; }
+  if (k === 'cena') return Number(p.cena) || 0;
+  if (k === 'cena_kat') return Number(p.cena_kat) || 0;
+  if (k === 'typ') return (AC_TYP_LABELS[p.typ] || p.typ || '') + '|' + (p._type || '');
+  return String(p.model || '').toLowerCase();
+}
 const AC_CAT_COLORS = { split: '#0369A1', multi_zew: '#059669', multi_wew: '#7C3AED' };
 
 const AC_BRAND_COLORS = {
@@ -7460,9 +7621,10 @@ function renderAcProductsList() {
   const catFilter    = document.getElementById('acProdCatFilter')?.value || 'all';
   const brandFilter  = document.getElementById('acProdBrandFilter')?.value || 'all';
   const powerFilter  = document.getElementById('acProdPowerFilter')?.value || 'all';
+  const typFilter    = document.getElementById('acProdTypFilter')?.value || 'all';
   const search       = (document.getElementById('acProdSearch')?.value || '').toLowerCase().trim();
 
-  const filterKey = [catFilter, brandFilter, powerFilter, search].join('|');
+  const filterKey = [catFilter, brandFilter, powerFilter, typFilter, search].join('|');
   if (filterKey !== _acFilterKey) { _acShownPerBrand.clear(); _acFilterKey = filterKey; }
 
   // Zbuduj listę z odpowiednich pooli (wyłącznie produkty z Supabase — bez custom localStorage)
@@ -7474,6 +7636,7 @@ function renderAcProductsList() {
   else addItems(catFilter);
 
   if (brandFilter !== 'all') items = items.filter(p => String(p.marka || '').toUpperCase() === brandFilter.toUpperCase());
+  if (typFilter !== 'all') items = items.filter(p => p.typ === typFilter);
 
   if (powerFilter !== 'all') {
     const [minStr, maxStr] = powerFilter.split('-');
@@ -7486,7 +7649,7 @@ function renderAcProductsList() {
 
   if (search) {
     items = items.filter(p => {
-      const blob = [p.marka, p.model].filter(Boolean).join(' ').toLowerCase();
+      const blob = [p.marka, p.model, p.kod, p.seria, AC_TYP_LABELS[p.typ]].filter(Boolean).join(' ').toLowerCase();
       return blob.includes(search);
     });
   }
@@ -7514,8 +7677,12 @@ function renderAcProductsList() {
   });
   const brandsSorted = Array.from(byBrand.keys()).sort();
   const typeOrder = { split: 0, multi_zew: 1, multi_wew: 2 };
-  byBrand.forEach(list => list.sort((a, b) => typeOrder[a._type] - typeOrder[b._type] || crmProductCompare(a, b)));
-  const narrowed = brandFilter !== 'all' || !!search;
+  byBrand.forEach(list => list.sort((a, b) => {
+    const va = _acSortVal(a, _acSort.key), vb = _acSortVal(b, _acSort.key);
+    const c = (typeof va === 'number') ? va - vb : String(va).localeCompare(String(vb), 'pl', { numeric: true });
+    return (c * _acSort.dir) || typeOrder[a._type] - typeOrder[b._type] || crmProductCompare(a, b);
+  }));
+  const narrowed = brandFilter !== 'all' || !!search || typFilter !== 'all';
 
   // Statystyka na górze
   const statsHtml = `
@@ -7580,10 +7747,10 @@ function renderAcProductsList() {
             <table style="width:100%;border-collapse:collapse;">
               <thead>
                 <tr style="background:#F1F5F9;border-bottom:1px solid #E2E8F0;">
-                  <th style="padding:8px 12px;text-align:left;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:110px;">Kategoria</th>
-                  <th style="padding:8px 12px;text-align:left;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;">Model</th>
-                  <th style="padding:8px 12px;text-align:center;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:70px;">Moc</th>
-                  <th style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:130px;" title="Cena netto dla klienta">Cena klienta</th>
+                  <th style="padding:8px 12px;text-align:left;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:150px;cursor:pointer;" onclick="_acSortBy('typ')">Typ${_acSort.key==='typ'?(_acSort.dir>0?' ▲':' ▼'):''}</th>
+                  <th style="padding:8px 12px;text-align:left;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;" onclick="_acSortBy('model')">Model${_acSort.key==='model'?(_acSort.dir>0?' ▲':' ▼'):''}</th>
+                  <th style="padding:8px 12px;text-align:center;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:70px;cursor:pointer;" onclick="_acSortBy('moc')">Moc${_acSort.key==='moc'?(_acSort.dir>0?' ▲':' ▼'):''}</th>
+                  <th style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:130px;cursor:pointer;" onclick="_acSortBy('cena')" title="Cena netto dla klienta">Cena klienta${_acSort.key==='cena'?(_acSort.dir>0?' ▲':' ▼'):''}</th>
                   <th style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:120px;" title="Cena katalogowa netto — do liczenia marży">Cena kat.</th>
                   <th style="padding:8px 12px;text-align:right;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:110px;" title="Twój koszt zakupu">Koszt / marża</th>
                   <th style="padding:8px 12px;text-align:center;font-size:12px;font-weight:700;color:#43536A;text-transform:uppercase;letter-spacing:.04em;width:70px;">Link</th>
@@ -7606,7 +7773,7 @@ function renderAcProductsList() {
                   return `
                     <tr id="acProdRow_${rowKey}" style="border-bottom:1px solid #F1F5F9;">
                       <td style="padding:6px 12px;font-size:12px;white-space:nowrap;">
-                        <span style="padding:2px 8px;background:${catColor}15;color:${catColor};border-radius:6px;font-weight:600;">${escapeHtml(catLabel)}${escapeHtml(konfig)}</span>
+                        <span style="padding:2px 8px;background:${catColor}15;color:${catColor};border-radius:6px;font-weight:600;">${escapeHtml(p._type === 'split' ? (AC_TYP_LABELS[p.typ] || catLabel) : (p._type === 'multi_zew' ? catLabel : catLabel + (p.typ ? ' · ' + (AC_TYP_LABELS[p.typ] || p.typ) : '')))}${escapeHtml(konfig)}</span>
                       </td>
                       <td style="padding:6px 12px;font-size:12px;color:#334155;">
                         ${hasSbid ? `
@@ -12805,13 +12972,13 @@ async function generatePdf() {
   function hpCardFor(it) { return acApplyOv(hpCardForRaw(it), it); }
   function hpCardForRaw(it) {
     const p = (typeof hpProductsDb !== 'undefined' ? hpProductsDb : []).find(x => String(x.id) === String(it._hpid));
-    if (!p || !['zestaw', 'jedn_zew', 'jedn_wew', 'zbiornik_cwu', 'inne'].includes(p.kategoria)) return null;
-    if (p.kategoria === 'inne') {
+    if (!p || !['zestaw', 'jedn_zew', 'jedn_wew', 'zbiornik_cwu', 'inne', 'bufor_co', 'sterownik'].includes(p.kategoria)) return null;
+    if (['inne', 'bufor_co', 'sterownik'].includes(p.kategoria)) {
       const sp0 = p.specs || {};
       const photo0 = (p.photo_key && window.hpPhotoCache[p.photo_key]) || '';
       const nm = String(p.nazwa || ((p.marka || '') + ' ' + (p.model || ''))).trim();
-      return { mc: { specs: { catalog_name: nm, catalog_number: p.kod || p.model || '', description: sp0.opis || '', rows: [['Producent', p.marka || ''], ['Kod / model', p.model || '']].filter(r => r[1]) }, photo_set: photo0, _catalog: true },
-        cat: 'hp', head: p.seria || 'Wyposażenie dodatkowe', room: '', qty: parseInt(it.qty) || 1, meta: { marka: p.marka, model: p.model }, _acc: true };
+      return { mc: { specs: { catalog_name: nm, catalog_number: p.kod || p.model || '', description: sp0.opis || '', rows: [['Producent', p.marka || ''], ['Nr katalogowy', p.kod || ''], ['Model', p.model || '']].filter(r => r[1]).concat((Array.isArray(sp0.dane) ? sp0.dane : []).slice(0, 14).map(r => [String(r[0]), String(r[1])])) }, photo_set: photo0, _catalog: true },
+        cat: 'hp', head: p.seria || (p.kategoria === 'bufor_co' ? 'Bufor CO' : 'Wyposażenie dodatkowe'), room: '', qty: parseInt(it.qty) || 1, meta: { marka: p.marka, model: p.model }, _acc: true };
     }
     const sp = p.specs || {}, rows = [];
     const add = (l, v) => { if (v !== null && v !== undefined && v !== '') rows.push([l, String(v)]); };
@@ -15178,6 +15345,7 @@ const V2_SECTION_LABELS = {
   'services': 'Serwisy',
   'products': 'Produkty klimatyzacji',
   'hp_products': 'Pompy ciepła',
+  'hp_sizing': 'Dobór pompy ciepła',
   'extras_ac': 'Prace dodatkowe — klimatyzacja',
   'extras_hp': 'Prace dod. PC',
   'tasks': 'Zadania',
@@ -15231,6 +15399,8 @@ function v2ShowSection(id) {
   if (id === 'funnel' && typeof openFunnelModal === 'function') {
     setTimeout(() => openFunnelModal(), 50);
   }
+  // Hook: Dobór pompy ciepła
+  if (id === 'hp_sizing' && typeof hpszEnter === 'function') setTimeout(hpszEnter, 30);
   // Hook: gdy wchodzimy w Produkty HP — załaduj bazę i wyrenderuj listę
   if (id === 'hp_products' && typeof loadHpProducts === 'function') {
     setTimeout(() => loadHpProducts().then(() => renderHpProductsList()), 50);
@@ -16913,7 +17083,8 @@ function wzCustomVariantPickHpFromDb(vid) {
     const chip = t => `<span style="display:inline-block;padding:1px 7px;border:1px solid #D5DEE9;border-radius:3px;font-size:11px;color:#43536A;background:#fff;">${escapeHtml(t)}</span>`;
     $('#wzHpPickList').innerHTML = list.length ? list.map(p => {
       const kw = kwOf(p);
-      return `<div data-hpid="${escapeHtml(String(p.id))}" style="display:grid;grid-template-columns:110px 1fr 80px 120px;gap:12px;align-items:center;padding:9px 18px;border-bottom:1px solid #F1F5F9;cursor:pointer;" onmouseover="this.style.background='#F4F8FC'" onmouseout="this.style.background='transparent'">
+      return `<div data-hpid="${escapeHtml(String(p.id))}" style="display:grid;grid-template-columns:72px 100px 1fr 80px 120px;gap:12px;align-items:center;padding:9px 18px;border-bottom:1px solid #F1F5F9;cursor:pointer;" onmouseover="this.style.background='#F4F8FC'" onmouseout="this.style.background='transparent'">
+        <div style="width:72px;height:72px;display:flex;align-items:center;justify-content:center;background:#fff;border:1px solid #E2E8F0;border-radius:4px;overflow:hidden;">${(p.photo_key && window.hpPhotoCache && window.hpPhotoCache[p.photo_key]) ? `<img src="${window.hpPhotoCache[p.photo_key]}" alt="" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;display:block;">` : '<span style="font-size:10px;color:#94A3B8;">brak zdjęcia</span>'}</div>
         <div style="font-size:12px;font-weight:700;color:#0F3461;">${escapeHtml(p.marka || '')}</div>
         <div style="min-width:0;"><div style="font-size:13px;font-weight:700;color:#0A2647;">${escapeHtml(p.model || '')}</div>
           <div style="font-size:12px;color:#43536A;margin-top:1px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${escapeHtml(p.nazwa || '')}</div>
@@ -16960,7 +17131,7 @@ function uniProductName(brand, model) {
 }
 function uniVarTitle(n, name) {
   const s = String(name || '').trim();
-  return (!s || /^(wariant|opcja|konfiguracja)\s*\d+$/i.test(s)) ? 'Wariant ' + n : 'Wariant ' + n + ' \u2014 ' + s;
+  return 'Wariant ' + n;
 }
 const UNI_KINDS = { ac: 'Klimatyzacja', multi: 'Multisplit', split: 'Split', hp: 'Pompa ciepła', hrv: 'Rekuperacja', other: 'Inne' };
 /* Automatyczne nazwy: system powstaje przy dodaniu pierwszego urządzenia (Klimatyzacja / Pompa ciepła), nazwa wariantu składa się z nazw systemów */
@@ -17238,16 +17409,6 @@ function wzRenderCustomVariantCard(v, idx) {
 
       ${expanded ? `
         <div style="padding:16px;">
-          <!-- Nazwa + opis wariantu -->
-          <div class="wz-grid-2" style="margin-bottom:14px;">
-            <div style="grid-column:1/-1;">
-              <label class="wz-lbl">Nazwa wariantu (widoczna w PDF${v._nameAuto ? ' — uzupełniona automatycznie' : ''})</label>
-              <input class="wz-in" type="text" value="${escapeHtml(v.name || '')}"
-                onblur="if (this.value !== this.defaultValue) { wzCustomVariantUpdateField('${v.id}', 'name', this.value); wzRenderStepContent(); }"
-                placeholder="Uzupełni się sama po dodaniu urządzenia (np. Klimatyzacja, Pompa ciepła)">
-            </div>
-          </div>
-
           <!-- Lista pozycji -->
           <div style="background:#F1F5F9;border:1px solid #E2E8F0;border-radius:6px;padding:12px;margin-bottom:14px;">
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -17462,7 +17623,6 @@ function wzRenderHpVariantCard(v, idx) {
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;">
         <div style="flex:1;">
           <div style="font-size:12px;color:#52627A;font-weight:700;letter-spacing:.06em;text-transform:uppercase;">Wariant ${idx+1}</div>
-          <input type="text" value="${escapeHtml(v.name || '')}" onchange="wzUpdateHpVariantName(${idx}, this.value)" placeholder="Nazwa wariantu (np. Pompa ciepła Daikin Altherma 3 R 8kW)" style="width:100%;padding:6px 8px;border:1px solid #E2E8F0;border-radius:4px;font-size:14px;font-weight:700;color:#0A2647;font-family:inherit;margin-top:2px;">
         </div>
         <div style="display:flex;gap:6px;">
           <button onclick="wzSaveHpVariantAsTemplate(${idx})" style="padding:6px 10px;background:#fff;border:1px solid #E2E8F0;color:#0F3461;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600;" title="Zapisz ten wariant jako szablon do ponownego użycia">
@@ -24042,14 +24202,6 @@ function wzRenderMultiVariantCard(v, idx) {
         </div>
       </div>
 
-      <!-- Ręczna zmiana nazwy wariantu multisplit -->
-      <div style="margin-bottom:12px;">
-        <label class="wzn-field__label">Nazwa wariantu (widoczna w PDF — zostaw puste dla auto-nazwy)</label>
-        <input class="wzn-field__input" type="text" value="${escapeHtml(v.displayName || '')}"
-          onblur="wzUpdateMultiVariantName('${v.id}', this.value); wzRenderStepContent();"
-          placeholder="np. ${escapeHtml(wzMultiDisplayName(v) || 'Zestaw multisplit ' + brand)}">
-      </div>
-
       <div style="background:#F1F5F9;padding:14px;border-radius:6px;margin-bottom:12px;border:1px solid #C9D9EA;">
         <div style="font-size:12px;font-weight:700;color:#0A2647;text-transform:uppercase;letter-spacing:.05em;margin-bottom:10px;">
           <svg class="wzn-icon wzn-icon--sm" style="vertical-align:-3px;"><use href="#wzn-i-package"/></svg>
@@ -25274,7 +25426,7 @@ async function wzGeneratePdf(opts) {
         const variantIncludesInstall = v.excludeInstall ? false : includeInstall;
         return {
           id: idx + 1,
-          name: v.displayName || v.name || 'Wariant ' + (idx + 1),
+          name: 'Wariant ' + (idx + 1),
           type: 'split',
           excludeInstall: !!v.excludeInstall,
           units: [{
@@ -32146,6 +32298,1157 @@ async function ssxBuildDocument(ctx, d) {
   const who = type === 'supplier' ? ref : (ssxClientName(s) || ref).replace(/[^0-9A-Za-zĄąĆćĘęŁłŃńÓóŚśŹźŻż\- ]/g, '').trim().slice(0, 40) || ref;
   return { blob: new Blob([bytes], { type: 'application/pdf' }), name: `${meta.file}_${who}_${date.replace(/\./g, '-')}.pdf`.replace(/ /g, '_'), mail: ssxMail(type, s) };
 }
+</script>
+
+<script>
+/* ============================================================================
+   HPSZ — dobór pompy ciepła: obliczenie zapotrzebowania mocy + silnik propozycji
+   Czysta logika (bez DOM). Działa w przeglądarce (window.HPSZ) i w Node (module.exports).
+   Wszystkie współczynniki w jednym miejscu (HPSZ.DEFAULTS / HPSZ.STANDARDS),
+   żeby można je było skorygować po sprawdzeniu na realnych ofertach.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const HPSZ = {};
+
+  /* Strefy klimatyczne wg PN-EN 12831 (temperatura obliczeniowa zewnętrzna, °C) */
+  HPSZ.ZONES = {
+    1: { te: -16, label: 'Strefa I (−16 °C): Szczecin, Gdańsk, Koszalin' },
+    2: { te: -18, label: 'Strefa II (−18 °C): Wrocław, Poznań, Zielona Góra' },
+    3: { te: -20, label: 'Strefa III (−20 °C): Warszawa, Łódź, Kraków, Katowice' },
+    4: { te: -22, label: 'Strefa IV (−22 °C): Białystok, Łomża' },
+    5: { te: -24, label: 'Strefa V (−24 °C): Suwałki, Zakopane' }
+  };
+
+  /* Standard budynku: U [W/m²K] przegród, ΔU mostków, infiltracja n_inf [1/h],
+     wskaźnik q40 [W/m²] przy ΔT = 40 K (metoda szybka).
+     norm=true: wartości graniczne z WT; norm=false: typowe, orientacyjne (do weryfikacji na wizji). */
+  HPSZ.STANDARDS = {
+    wt2021:    { label: 'WT 2021 (od 2021)',                   norm: true,  U: { wall: 0.20, roof: 0.15, floor: 0.30, win: 0.90, door: 1.30 }, tb: 0.05, ninf: 0.10, q40: 30 },
+    wt2017:    { label: 'WT 2017 (2017–2020)',                 norm: true,  U: { wall: 0.23, roof: 0.18, floor: 0.30, win: 1.10, door: 1.50 }, tb: 0.05, ninf: 0.12, q40: 40 },
+    wt2014:    { label: 'WT 2014 (2014–2016)',                 norm: true,  U: { wall: 0.25, roof: 0.20, floor: 0.30, win: 1.30, door: 1.70 }, tb: 0.07, ninf: 0.15, q40: 45 },
+    wt2008:    { label: 'WT 2008 (2009–2013)',                 norm: true,  U: { wall: 0.30, roof: 0.25, floor: 0.45, win: 1.80, door: 2.60 }, tb: 0.10, ninf: 0.20, q40: 55 },
+    ocieplony: { label: 'Ocieplony 5–10 cm (1998–2008)',       norm: false, U: { wall: 0.38, roof: 0.30, floor: 0.60, win: 1.60, door: 2.00 }, tb: 0.10, ninf: 0.25, q40: 75 },
+    stary:     { label: 'Nieocieplony (przed 1998)',           norm: false, U: { wall: 1.00, roof: 0.60, floor: 0.90, win: 2.60, door: 3.00 }, tb: 0.15, ninf: 0.35, q40: 120 }
+  };
+
+  /* Odbiorniki ciepła -> projektowa temperatura zasilania [°C] */
+  HPSZ.EMITTERS = {
+    floor:    { label: 'Ogrzewanie podłogowe / płaszczyznowe', tz: 35 },
+    lowtemp:  { label: 'Grzejniki niskotemperaturowe / fan-coile', tz: 45 },
+    mixed:    { label: 'Podłogówka + grzejniki (mieszane)', tz: 50 },
+    radiator: { label: 'Istniejące grzejniki płytowe / żeberkowe', tz: 55 },
+    hightemp: { label: 'Stare grzejniki, wysoka temperatura (60 °C)', tz: 60 }
+  };
+
+  HPSZ.VENT = {
+    grav: { label: 'Wentylacja grawitacyjna' },
+    mech: { label: 'Wentylacja mechaniczna bez odzysku' },
+    hr:   { label: 'Rekuperacja (wentylacja z odzyskiem ciepła)' }
+  };
+
+  HPSZ.DEFAULTS = {
+    thetaI: 20,          // temperatura wewnętrzna [°C]
+    h: 2.6,              // wysokość pomieszczeń [m]
+    winPct: 18,          // okna jako % powierzchni ogrzewanej
+    doorsArea: 4,        // drzwi zewnętrzne [m²]
+    footprintRatio: 1.3, // proporcje rzutu (dłuższy/krótszy bok)
+    slab: 0.3,           // grubość stropu doliczana do wysokości kondygnacji [m]
+    roofB: 1.0,          // 1.0 dach/stropodach ogrzewany; 0.9 strop pod nieogrzewanym poddaszem
+    floorF: 0.5,         // uproszczony współczynnik redukcji dla podłogi na gruncie
+    nHyg: 0.5,           // minimalna krotność wymian (higiena) [1/h]
+    hrEff: 0.80,         // sprawność rekuperatora
+    cwuLPerson: 40,      // l CWU (45 °C) na osobę na dobę
+    cwuDT: 35,           // 45 °C − 10 °C
+    cwuCirc: 0.15,       // narzut na cyrkulację, gdy jest
+    cwuKwPerPerson: 0.2, // dodatek mocy na CWU [kW/os] — założenie doboru
+    tankLPerPerson: 50,  // pojemność zasobnika [l/os]
+    tankMin: 150,        // minimalny zasobnik [l]
+    degreeDays: 3500,    // stopniodni [K·d/rok] — orientacyjnie, do korekty
+    powerPrice: 1.00     // cena energii [zł/kWh brutto] — wpisać taryfę klienta
+  };
+
+  const num = (v, d) => { const x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isFinite(x) ? x : (d === undefined ? 0 : d); };
+  const r1 = x => Math.round(x * 10) / 10;
+  const r2 = x => Math.round(x * 100) / 100;
+  HPSZ.num = num;
+
+  /* ---------- 1. Zapotrzebowanie na moc ---------- */
+  HPSZ.calcLoad = function (inp) {
+    const D = HPSZ.DEFAULTS;
+    const std = HPSZ.STANDARDS[inp.standard] || HPSZ.STANDARDS.wt2017;
+    const te = inp.thetaE != null ? num(inp.thetaE) : (HPSZ.ZONES[inp.zone] || HPSZ.ZONES[2]).te;
+    const ti = num(inp.thetaI, D.thetaI);
+    const dT = ti - te;
+    const A = num(inp.area);
+    const nF = Math.max(1, Math.round(num(inp.floors, 1)));
+    const h = num(inp.height, D.h);
+    const V = A * h;
+    const out = { thetaE: te, thetaI: ti, dT, area: A, volume: V, standard: inp.standard, method: inp.method };
+
+    if (!(A > 0)) { out.error = 'Brak powierzchni ogrzewanej'; out.phiHL = 0; return out; }
+
+    if (inp.method === 'manual') {
+      out.phiHL = num(inp.manualKw) * 1000;
+      out.parts = [{ key: 'manual', label: 'Obciążenie cieplne podane (audyt / projekt)', phi: out.phiHL }];
+    } else if (inp.method === 'quick') {
+      const q = num(inp.q40, std.q40);
+      out.qSpec = q;
+      out.phiHL = q * A * (dT / 40) * (h / D.h);
+      out.parts = [{ key: 'quick', label: 'Wskaźnik ' + r1(q) + ' W/m² (przy ΔT = 40 K), przeliczony na ΔT = ' + dT + ' K', phi: out.phiHL }];
+    } else {
+      const U = Object.assign({}, std.U, inp.U || {});
+      const tb = inp.tb != null ? num(inp.tb) : std.tb;
+      const ninf = inp.ninf != null ? num(inp.ninf) : std.ninf;
+      const ratio = num(inp.footprintRatio, D.footprintRatio);
+      const fp = A / nF;
+      const side = Math.sqrt(fp / ratio);
+      const perim = 2 * (side + ratio * side);
+      const wallGross = perim * (h + D.slab) * nF;
+      const winA = (num(inp.winPct, D.winPct) / 100) * A;
+      const doorA = num(inp.doorsArea, D.doorsArea);
+      const wallNet = Math.max(0, wallGross - winA - doorA);
+      const roofB = num(inp.roofB, D.roofB);
+      const floorF = num(inp.floorF, D.floorF);
+
+      const parts = [];
+      const add = (key, label, area, u, f) => parts.push({ key, label, area: r1(area), U: r2(u), f: f == null ? 1 : f, phi: area * u * dT * (f == null ? 1 : f) });
+      add('wall',  'Ściany zewnętrzne',          wallNet, U.wall + tb);
+      add('roof',  'Dach / strop nad ostatnią kondygnacją', fp, U.roof + tb, roofB);
+      add('floor', 'Podłoga na gruncie / nad piwnicą',     fp, U.floor + tb, floorF);
+      add('win',   'Okna',                       winA, U.win);
+      add('door',  'Drzwi zewnętrzne',           doorA, U.door);
+
+      let nEff;
+      const vt = inp.vent || 'grav';
+      if (vt === 'hr') { const eta = num(inp.hrEff, D.hrEff); nEff = ninf + D.nHyg * (1 - eta); }
+      else nEff = Math.max(D.nHyg, ninf);
+      if (inp.nOverride != null && inp.nOverride !== '') nEff = num(inp.nOverride);
+      parts.push({ key: 'vent', label: 'Wentylacja i infiltracja', n: r2(nEff), volume: r1(V), phi: 0.34 * nEff * V * dT });
+
+      out.parts = parts;
+      out.geometry = { footprint: r1(fp), perimeter: r1(perim), wallGross: r1(wallGross), winArea: r1(winA), doorArea: r1(doorA) };
+      out.U = U; out.tb = tb; out.ninf = ninf; out.nEff = nEff;
+      out.phiHL = parts.reduce((s, p) => s + p.phi, 0);
+    }
+    out.phiHL = Math.round(out.phiHL);
+    out.qSpecResult = out.phiHL / A;
+    out.parts.forEach(p => { p.phi = Math.round(p.phi); p.share = out.phiHL ? p.phi / out.phiHL : 0; });
+    return out;
+  };
+
+  /* ---------- 2. CWU ---------- */
+  HPSZ.calcDhw = function (inp) {
+    const D = HPSZ.DEFAULTS;
+    const n = Math.max(0, Math.round(num(inp.persons)));
+    if (!inp.dhw || n === 0) return { enabled: false, persons: 0, kwDay: 0, kwYear: 0, addKw: 0, tankL: 0 };
+    const lpp = num(inp.cwuLPerson, D.cwuLPerson);
+    const circ = inp.circulation ? D.cwuCirc : 0;
+    const kwDay = n * lpp * D.cwuDT * 0.001163 * (1 + circ);
+    return {
+      enabled: true, persons: n, lPerPerson: lpp, circulation: !!inp.circulation,
+      kwDay: r2(kwDay), kwYear: Math.round(kwDay * 365),
+      addKw: r2(n * num(inp.cwuKwPerPerson, D.cwuKwPerPerson)),
+      tankL: Math.max(D.tankMin, Math.ceil(n * D.tankLPerPerson / 10) * 10)
+    };
+  };
+
+  /* ---------- 3. Wymagania do doboru ---------- */
+  HPSZ.buildRequirement = function (inp, load, dhw) {
+    const D = HPSZ.DEFAULTS;
+    const em = HPSZ.EMITTERS[inp.emitter] || HPSZ.EMITTERS.mixed;
+    const tz = inp.tzOverride ? num(inp.tzOverride) : em.tz;
+    const heatKw = load.phiHL / 1000;
+    const reqKw = heatKw + (dhw.enabled ? dhw.addKw : 0);
+    return {
+      heatKw: r2(heatKw), cwuKw: dhw.enabled ? dhw.addKw : 0, reqKw: r2(reqKw),
+      tz, thetaE: load.thetaE, thetaI: load.thetaI, bivMin: inp.bivMin != null ? num(inp.bivMin) : HPSZ.BIV_MIN, bivMax: inp.bivMax != null ? num(inp.bivMax) : HPSZ.BIV_MAX, phase: inp.phase === 3 || inp.phase === '3' ? 3 : 1,
+      dhw: dhw.enabled, tankL: dhw.tankL, persons: dhw.persons,
+      brands: inp.brands && inp.brands.length ? inp.brands : null,
+      type: inp.hpType || 'any', // any | mono | split
+      tankMode: inp.tankMode || 'any' // any | aio (zasobnik w zestawie) | ext (zasobnik zewnętrzny)
+    };
+  };
+
+  /* ---------- 4. Normalizacja zestawu z bazy ---------- */
+  const parseDec = v => { if (v == null || v === '') return null; const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : null; };
+  HPSZ.normSet = function (p) {
+    const s = p.specs || {};
+    const tank = num(s.zbiornik_l, 0);
+    return {
+      id: p.id, p, marka: p.marka, seria: p.seria || '', model: p.model, nazwa: p.nazwa,
+      kw: num(p.moc_kw), price: num(p.cena_kat),
+      phase: s.faza ? Number(s.faza) : null,
+      tz: parseDec(s.t_zasilania), tmin: parseDec(s.t_min),
+      scop35: parseDec(s.scop35), scop55: parseDec(s.scop55),
+      klasa35: s.klasa35 || null, klasa55: s.klasa55 || null,
+      tank, noTank: !(tank > 0), mono: s.monoblok === true || s.monoblok === 'true',
+      grzalka: parseDec(s.grzalka_kw), czynnik: s.czynnik || null,
+      ground: /300-G|gruntow/i.test(p.seria || '') || /gruntow/i.test(p.nazwa || ''),
+      cascade: /kaskad/i.test(p.seria || ''),
+      /* wersja minimalna: jednostka zewnętrzna + sam sterownik (bez modułu hydraulicznego) — nie jest kompletnym rozwiązaniem */
+      minimal: /controller/i.test(p.seria || '') || /^CZ-RTW2/i.test(s.in || ''),
+      curve: curveOf(s), photoKey: p.photo_key || null, specs: s
+    };
+  };
+
+
+  /* Zasobniki zewnętrzne z bazy (kategoria zbiornik_cwu): tylko zwykłe zasobniki CWU o znanej pojemności */
+  HPSZ.normTank = function (p) {
+    const s = p.specs || {};
+    const l = parseDec(s.pojemnosc_l);
+    if (!(l > 0) || !(num(p.cena_kat) > 0)) return null;
+    if (/pompa ciepła do c|multi\+|kombinow|solarn|BIW|bufor/i.test((p.nazwa || '') + ' ' + (p.seria || ''))) return null;
+    return { id: p.id, p, marka: p.marka, model: p.model, nazwa: p.nazwa, l, price: num(p.cena_kat),
+      grzalka: /grzałk[aą]\s*([\d,]+)\s*kW/i.test(p.nazwa || '') ? parseDec(RegExp.$1) : null,
+      stal: /nierdzewn|duplex/i.test(p.nazwa || '') ? 'stal nierdzewna' : /emali/i.test(p.nazwa || '') ? 'emaliowany' : '' };
+  };
+  /* Zgodność wg marki: zasobnik Termaco SSWT oferowany jest jako uzupełnienie do Panasonic */
+  HPSZ.tankFits = (t, n) => t.marka === n.marka || (t.marka === 'Termaco' && n.marka === 'Panasonic');
+  HPSZ.pickTank = function (tanks, n, req) {
+    const seen = new Set();
+    const c = (tanks || []).map(HPSZ.normTank).filter(t => t && HPSZ.tankFits(t, n)
+      && t.l >= req.tankL * 0.9 && t.l <= req.tankL * 2.6)
+      .filter(t => { const k = t.model + '|' + t.l; if (seen.has(k)) return false; seen.add(k); return true; });
+    if (!c.length) return null;
+    /* najpierw pojemność >= wymaganej, potem najtańszy */
+    c.sort((a, b) => ((a.l < req.tankL) - (b.l < req.tankL)) || (a.total != null ? a.total : a.price) - (b.total != null ? b.total : b.price) || a.l - b.l);
+    return c[0];
+  };
+
+
+  /* ---------- Parametry pracy w funkcji temperatury (krzywe z kart katalogowych) ---------- */
+  /* EN 14825 / rozp. 811/2013, tab. 12: godziny w przedziałach temperatury, klimat umiarkowany (Strasburg).
+     Kontrola: suma h*(16-Tj)/(16+10) = 2066 h = HHE z rozporządzenia. */
+  HPSZ.BINS = { '-10': 1, '-9': 25, '-8': 23, '-7': 24, '-6': 27, '-5': 68, '-4': 91, '-3': 89, '-2': 165, '-1': 173, '0': 240, '1': 280, '2': 320, '3': 357, '4': 356, '5': 303, '6': 330, '7': 326, '8': 348, '9': 335, '10': 315, '11': 215, '12': 169, '13': 151, '14': 105, '15': 74 };
+
+  function curveOf(s) {
+    let k = s && s.moc_krzywa; if (!k) return null;
+    if (typeof k === 'string') { try { k = JSON.parse(k); } catch (e) { return null; } }
+    return (k && k.pkt && (k.pkt['35'] || k.pkt['55'])) ? k : null;
+  }
+  /* interpolacja w temperaturze zewnętrznej dla jednej temperatury zasilania; ext = poza zakresem tabeli */
+  function interpT(pts, T, tcap) {
+    const ks = Object.keys(pts).map(Number).sort((a, b) => a - b);
+    const kwAt = k => pts[String(k)][0];
+    const copPts = ks.filter(k => pts[String(k)][1] != null);
+    const lin = (x, x0, y0, x1, y1) => x1 === x0 ? y0 : y0 + (y1 - y0) * (x - x0) / (x1 - x0);
+    let kw, cop, ext = false, tc = false;
+    const lo = ks[0], hi = ks[ks.length - 1];
+    if (T >= hi) { kw = kwAt(hi); }
+    else if (T >= lo) { let i = 0; while (i < ks.length - 2 && T > ks[i + 1]) i++; kw = lin(T, ks[i], kwAt(ks[i]), ks[i + 1], kwAt(ks[i + 1])); }
+    else {
+      ext = true;
+      if (tcap && T >= -15 && ks.length >= 1) { kw = kwAt(lo); tc = true; }          /* deklaracja producenta: stała moc do -15 °C */
+      else if (ks.length >= 2) { const s = (kwAt(ks[1]) - kwAt(ks[0])) / (ks[1] - ks[0]); kw = Math.max(kwAt(lo) * 0.3, kwAt(lo) + s * (T - lo)); }
+      else kw = kwAt(lo);
+    }
+    if (copPts.length) {
+      const cl = copPts[0], ch = copPts[copPts.length - 1], cv = k => pts[String(k)][1];
+      if (T >= ch) cop = cv(ch);
+      else if (T >= cl) { let i = 0; while (i < copPts.length - 2 && T > copPts[i + 1]) i++; cop = lin(T, copPts[i], cv(copPts[i]), copPts[i + 1], cv(copPts[i + 1])); }
+      else { ext = true; if (copPts.length >= 2) { const s = (cv(copPts[1]) - cv(copPts[0])) / (copPts[1] - copPts[0]); cop = Math.max(1, cv(cl) + s * (T - cl)); } else cop = cv(cl); }
+    } else cop = null;
+    return { kw, cop, ext, tc };
+  }
+  /* moc [kW] i COP pompy przy temperaturze zewnętrznej T i zasilaniu tz [°C] */
+  HPSZ.perfAt = function (n, T, tz) {
+    const cv = n.curve; if (!cv) return null;
+    const P = cv.pkt, a = P['35'], b = P['55'];
+    const one = w => interpT(w, T, cv.tcap);
+    let r;
+    if (a && b) {
+      const x = one(a), y = one(b);
+      if (tz <= 35) r = x; else if (tz >= 55) { r = y; if (tz > 55) r = Object.assign({}, y, { ext: true, over: true }); }
+      else { const f = (tz - 35) / 20; r = { kw: x.kw + (y.kw - x.kw) * f, cop: (x.cop != null && y.cop != null) ? x.cop + (y.cop - x.cop) * f : (x.cop != null ? x.cop : y.cop), ext: x.ext || y.ext, tc: x.tc || y.tc }; }
+    } else r = one(a || b);
+    return r;
+  };
+  /* punkt biwalentny: temperatura, przy której moc pompy zrównuje się z obciążeniem budynku */
+  HPSZ.bivalent = function (n, req, tz) {
+    const thetaE = req.thetaE, P = req.heatKw, T0 = HPSZ.T_BAL;
+    const load = T => Math.max(0, P * (T0 - T) / (T0 - thetaE));
+    const atE = HPSZ.perfAt(n, thetaE, tz); if (!atE) return null;
+    const grz = n.grzalka || 0;
+    let tb = thetaE, pumpAlone = false;
+    if (atE.kw >= load(thetaE)) { pumpAlone = true; tb = thetaE; }
+    else {
+      for (let T = thetaE; T <= T0; T += 0.1) { const p = HPSZ.perfAt(n, T, tz); if (p.kw >= load(T)) { tb = T; break; } tb = T; }
+    }
+    tb = Math.round(tb * 10) / 10; const atB = HPSZ.perfAt(n, tb, tz);
+    return { tb, pumpAlone, capE: atE.kw, loadE: load(thetaE), grz, covE: (atE.kw + grz) / load(thetaE), shortE: Math.max(0, load(thetaE) - atE.kw), uncovered: Math.max(0, load(thetaE) - atE.kw - grz), ext: atE.ext, tbExt: !!(atB && atB.ext), tc: atE.tc, load };
+  };
+  /* roczny bilans (metoda przedziałowa): udział grzałki, średni COP pompy i SCOP obiektowy */
+  HPSZ.seasonal = function (n, req, tz) {
+    if (!n.curve) return null;
+    const grz = n.grzalka || 0, thetaE = req.thetaE, T0 = HPSZ.T_BAL;
+    let qLoad = 0, qPump = 0, qHeat = 0, elPump = 0, qUnmet = 0, extH = 0, allH = 0;
+    Object.keys(HPSZ.BINS).forEach(k => {
+      const T = Number(k), h = HPSZ.BINS[k];
+      const load = Math.max(0, req.heatKw * (T0 - T) / (T0 - thetaE));
+      const p = HPSZ.perfAt(n, T, tz);
+      const cap = Math.min(p.kw, load);
+      const rest = load - cap, heat = Math.min(rest, grz);
+      qLoad += load * h; qPump += cap * h; qHeat += heat * h; qUnmet += (rest - heat) * h;
+      elPump += p.cop ? cap * h / p.cop : cap * h / 3; allH += load * h; if (p.ext) extH += load * h;
+    });
+    const el = elPump + qHeat;
+    return { fHeat: qLoad ? qHeat / qLoad : 0, copPump: elPump ? qPump / elPump : null, scopObj: el ? (qLoad - qUnmet) / el : null, unmet: qLoad ? qUnmet / qLoad : 0, extShare: allH ? extH / allH : 0 };
+  };
+
+  HPSZ.scopFor = function (n, tz) {
+    const a = n.scop35, b = n.scop55;
+    if (a == null && b == null) return null;
+    if (a == null) return b; if (b == null) return a;
+    if (tz <= 35) return a; if (tz >= 55) return b;
+    return a + (b - a) * (tz - 35) / 20;
+  };
+
+  /* ---------- 5. Silnik propozycji ---------- */
+  HPSZ.BIV_MIN = -13;     // zalecany zakres punktu biwalentnego [°C]
+  HPSZ.BIV_MAX = -7;
+  HPSZ.T_BAL = 16;        // temperatura graniczna ogrzewania (EN 14825: obciążenie = 0 przy +16 °C)
+  HPSZ.RATIO_MIN = 0.90;   // minimalne pokrycie (moc znamionowa / wymagana)
+  HPSZ.RATIO_MAX = 1.60;   // powyżej: ryzyko przewymiarowania (taktowanie)
+  HPSZ.RATIO_TARGET = 1.15;
+
+  HPSZ.filterCandidates = function (sets, req, tanks) {
+    const stats = { total: 0, ground: 0, brand: 0, type: 0, phase: 0, power: 0, tz: 0, tmin: 0, tank: 0, nodata: 0, ok: 0, ext: 0 };
+    const ok = [];
+    sets.forEach(p => {
+      const n = HPSZ.normSet(p); stats.total++;
+      if (!(n.kw > 0) || !(n.price > 0)) { stats.power++; return; }
+      if (n.ground) { stats.ground++; return; }
+      if (n.cascade && req.reqKw < 20) { stats.type++; return; }
+      if (req.brands && req.brands.indexOf(n.marka) < 0) { stats.brand++; return; }
+      if (req.type === 'mono' && !n.mono) { stats.type++; return; }
+      if (req.type === 'split' && n.mono) { stats.type++; return; }
+      if (req.phase === 1 && n.phase === 3) { stats.phase++; return; }
+      if (n.tz == null || (n.scop35 == null && n.scop55 == null)) { stats.nodata++; return; }
+      const r = n.kw / req.reqKw; n.ratio = r;
+      if (n.curve && !n.minimal) {
+        /* dobór wg punktu biwalentnego: pompa + grzałka muszą pokryć obciążenie przy temperaturze projektowej */
+        n.biv = HPSZ.bivalent(n, req, req.tz);
+        if (n.biv.covE < 1.0) { stats.power++; return; }
+        if (n.biv.tb > req.bivMax + 3 || n.kw / req.heatKw > 2.2) { stats.power++; return; }
+        n.bivOk = n.biv.tb >= req.bivMin - 0.05 && n.biv.tb <= req.bivMax + 0.05;
+        n.bivDist = n.bivOk ? Math.abs(n.biv.tb - (req.bivMin + req.bivMax) / 2) / 30 : (n.biv.tb > req.bivMax ? n.biv.tb - req.bivMax : req.bivMin - n.biv.tb);
+      } else {
+        if (r < HPSZ.RATIO_MIN || r > HPSZ.RATIO_MAX) { stats.power++; return; }
+      }
+      if (n.tz < req.tz) { stats.tz++; return; }
+      if (n.tmin != null && n.tmin > req.thetaE) { stats.tmin++; return; }
+      n.total = n.price; n.extTank = null;
+      if (req.dhw) {
+        const mode = req.tankMode || 'any';
+        if (n.tank > 0) {
+          if (mode === 'ext') { stats.tank++; return; }
+          if (n.tank < req.tankL * 0.9 || n.tank > req.tankL * 2.6) { stats.tank++; return; }
+          n._tankOver = Math.max(0, n.tank / req.tankL - 1.5) * 0.3;
+        } else {
+          /* jednostka bez zasobnika: dobór zasobnika zewnętrznego z bazy */
+          if (mode === 'aio' || n.minimal) { stats.tank++; return; }
+          const t = HPSZ.pickTank(tanks, n, req);
+          if (!t) { stats.tank++; return; }
+          n.extTank = t; n.total = n.price + t.price; stats.ext++;
+          n._tankOver = Math.max(0, t.l / req.tankL - 1.5) * 0.3;
+        }
+      } else if (n.tank > 0) { n.withTank = true; }
+      n.scop = HPSZ.scopFor(n, req.tz);
+      if (n.curve) { n.seas = HPSZ.seasonal(n, req, req.tz); n.copA7 = HPSZ.perfAt(n, 7, req.tz).cop; }
+      ok.push(n);
+    });
+    /* Gdy CWU niepotrzebne: najpierw zestawy bez zasobnika (taniej); z zasobnikiem tylko, gdy brak innych */
+    let list = ok;
+    if (!req.dhw) { const nt = ok.filter(n => n.noTank); if (nt.length) list = nt; }
+    stats.ok = list.length;
+    return { list, stats };
+  };
+
+  /* Im niższy wynik, tym lepsze dopasowanie: moc blisko celu 115% oraz zasobnik bez dużego przewymiarowania */
+const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivDist * 0.1 : 0.6 + Math.abs(n.ratio - HPSZ.RATIO_TARGET)) + (n._tankOver || 0);
+
+  HPSZ.rank = function (list, req) {
+    const used = new Set();
+    const take = (arr) => { const x = arr.find(n => !used.has(n.id)); if (x) used.add(x.id); return x || null; };
+    const full = list.filter(n => !n.minimal);
+    const curveOk = full.filter(n => n.curve && n.bivOk);
+    const pool = curveOk.length ? curveOk : (full.length ? full : list);
+    const byFit = pool.slice().sort((a, b) => fitScore(a) - fitScore(b) || (b.scop || 0) - (a.scop || 0) || (a.total != null ? a.total : a.price) - (b.total != null ? b.total : b.price));
+    const byPrice = pool.filter(n => n.curve ? true : (n.ratio >= 0.95 && n.ratio <= 1.35)).sort((a, b) => (a.total != null ? a.total : a.price) - (b.total != null ? b.total : b.price) || fitScore(a) - fitScore(b));
+    const sc = n => (n.seas && n.seas.scopObj) || n.scop || 0;
+    const byScop = pool.filter(n => n.curve ? true : (n.ratio >= 1.0 && n.ratio <= 1.45)).sort((a, b) => sc(b) - sc(a) || (b.total != null ? b.total : b.price) - (a.total != null ? a.total : a.price));
+    const rec = take(byFit);
+    const eco = take(byPrice.length ? byPrice : byFit);
+    const prem = take(byScop.length ? byScop : byFit);
+    const allFit = (full.length ? full : list).slice().sort((a, b2) => fitScore(a) - fitScore(b2) || (a.total != null ? a.total : a.price) - (b2.total != null ? b2.total : b2.price));
+    const rec2 = rec || take(allFit), eco2 = eco || take(allFit), prem2 = prem || take(allFit);
+    const props = [];
+    if (rec2) props.push({ role: 'rec', label: 'Zalecane', n: rec2 });
+    if (eco2) props.push({ role: 'eco', label: 'Ekonomiczne', n: eco2 });
+    if (prem2) props.push({ role: 'prem', label: 'Wysoka efektywność', n: prem2 });
+    return { proposals: props, all: list.slice().sort((a, b) => (a.minimal - b.minimal) || fitScore(a) - fitScore(b) || (a.total != null ? a.total : a.price) - (b.total != null ? b.total : b.price)) };
+  };
+
+  /* Podpowiedź, co zmienić, gdy brak propozycji: sprawdza pojedyncze złagodzenia warunków */
+  HPSZ.suggestRelaxations = function (sets, req, tanks) {
+    const tries = [];
+    if (req.phase === 1) tries.push({ label: 'przyłącze 3-fazowe', req: Object.assign({}, req, { phase: 3 }) });
+    if (req.brands) tries.push({ label: 'wszystkie marki', req: Object.assign({}, req, { brands: null }) });
+    if (req.type !== 'any') tries.push({ label: 'dowolny typ (monoblok i split)', req: Object.assign({}, req, { type: 'any' }) });
+    const lowTz = [35, 45, 55].filter(t => t < req.tz);
+    if (lowTz.length) { const t = lowTz[lowTz.length - 1]; tries.push({ label: 'niższa temperatura zasilania (' + t + ' °C, np. po wymianie grzejników)', req: Object.assign({}, req, { tz: t }) }); }
+    if (req.dhw) tries.push({ label: 'bez zasobnika w zestawie (zasobnik dobrany osobno)', req: Object.assign({}, req, { dhw: false }) });
+    return tries.map(t => ({ label: t.label, count: HPSZ.filterCandidates(sets, t.req, tanks).list.length })).filter(t => t.count > 0);
+  };
+
+  /* Uzasadnienie: lista zdań wynikających z danych (bez ozdobników) */
+  HPSZ.reasons = function (n, req, load, dhw) {
+    const out = [];
+    const pct = Math.round(n.ratio * 100);
+    out.push('Moc znamionowa ' + r1(n.kw).toString().replace('.', ',') + ' kW stanowi ' + pct + '% wymaganej mocy ' + String(req.reqKw).replace('.', ',') + ' kW'
+      + (req.cwuKw ? ' (ogrzewanie ' + String(req.heatKw).replace('.', ',') + ' kW + dodatek na CWU ' + String(req.cwuKw).replace('.', ',') + ' kW).' : '.'));
+    if (n.tz != null) out.push('Maksymalna temperatura zasilania ' + n.tz + ' °C przy wymaganej ' + req.tz + ' °C.');
+    if (req.dhw && n.extTank) out.push('Zasobnik zewnętrzny ' + n.extTank.model + ', ' + n.extTank.l + ' l dla ' + req.persons + ' os. (zalecane min. ' + req.tankL + ' l); do potwierdzenia: zawór przełączający 3D i czujnik zasobnika dla wybranego modułu.');
+    if (req.dhw && n.tank) out.push('Zasobnik ' + n.tank + ' l dla ' + req.persons + ' os. (zalecane min. ' + req.tankL + ' l).');
+    if (n.tmin != null) out.push('Praca w temperaturze zewnętrznej do ' + n.tmin + ' °C (projektowa ' + req.thetaE + ' °C).');
+    if (n.grzalka) out.push('Wbudowana grzałka ' + String(n.grzalka).replace('.', ',') + ' kW jako rezerwa szczytowa.');
+    if (n.biv) {
+      const b = n.biv, f1 = x => String(r1(x)).replace('.', ',');
+      if (b.pumpAlone) out.push('Przy temperaturze projektowej ' + req.thetaE + ' °C pompa (zasilanie ' + req.tz + ' °C) daje ' + f1(b.capE) + ' kW wobec obciążenia ' + f1(b.loadE) + ' kW; grzałka nie jest potrzebna.');
+      else out.push('Punkt biwalentny ok. ' + f1(b.tb) + ' °C (zalecany ' + req.bivMin + ' ... ' + req.bivMax + ' °C). Przy ' + req.thetaE + ' °C pompa daje ' + f1(b.capE) + ' kW z ' + f1(b.loadE) + ' kW; brak ' + f1(b.shortE) + ' kW pokrywa grzałka ' + f1(b.grz) + ' kW (pokrycie ' + Math.round(b.covE * 100) + '%).');
+      if (!n.bivOk) out.push('Uwaga: punkt biwalentny poza zalecanym zakresem ' + req.bivMin + ' ... ' + req.bivMax + ' °C.');
+      if (n.seas) out.push('Udział grzałki w rocznym zapotrzebowaniu ciepła ok. ' + (n.seas.fHeat * 100 < 0.5 ? '<1' : String(r1(n.seas.fHeat * 100)).replace('.', ',')) + '%, średni COP pompy ' + String(r2(n.seas.copPump)).replace('.', ',') + ', sezonowy COP obiektu z grzałką ' + String(r2(n.seas.scopObj)).replace('.', ',') + '.');
+      if (b.tbExt && !b.pumpAlone) out.push('Punkt biwalentny leży poniżej najniższego punktu tabeli producenta, więc wynika z ekstrapolacji krzywej mocy.');
+      if (b.ext) out.push('Moc przy temperaturze projektowej wyznaczona przez ekstrapolację poza tabelą producenta; do potwierdzenia na danych technicznych.');
+    }
+    if (n.scop != null) out.push('SCOP ' + String(r2(n.scop)).replace('.', ',') + ' przy temperaturze zasilania ' + req.tz + ' °C.');
+    return out;
+  };
+
+  /* ---------- 6. Szacunek zużycia energii i kosztu ---------- */
+  HPSZ.estimateEnergy = function (n, req, load, dhw, inp) {
+    const D = HPSZ.DEFAULTS;
+    const sd = num(inp && inp.degreeDays, D.degreeDays);
+    const price = num(inp && inp.powerPrice, D.powerPrice);
+    const heatYear = (load.phiHL / 1000) * 24 * sd / load.dT;           // kWh ciepła/rok
+    const scopH = n.curve && n.seas && n.seas.scopObj ? n.seas.scopObj : HPSZ.scopFor(n, req.tz);
+    const scopW = n.scop55 != null ? n.scop55 : scopH;
+    if (!scopH) return null;
+    const sea = n.seas;
+    const elH = sea && sea.copPump ? heatYear * ((1 - sea.fHeat) / sea.copPump + sea.fHeat) : heatYear / scopH;
+    const elW = dhw.enabled && scopW ? dhw.kwYear / scopW : 0;
+    const el = elH + elW;
+    return { bin: !!(sea && sea.copPump), fHeat: sea ? sea.fHeat : null, scopObj: sea && sea.scopObj, heatYear: Math.round(heatYear), dhwYear: dhw.kwYear || 0, elHeat: Math.round(elH), elDhw: Math.round(elW), el: Math.round(el), cost: Math.round(el * price), price, sd, scopH, scopW };
+  };
+
+  HPSZ.fmtKw = (x) => String(r1(x)).replace('.', ',');
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = HPSZ;
+  else root.HPSZ = HPSZ;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ============================================================================
+   HPSZ report — raport doboru pompy ciepła dla klienta (pdfMake docDefinition)
+   Czysta funkcja: ctx -> docDefinition. Bez DOM; testowana w Node.
+   Uwaga na znaki: Roboto w pdfMake nie ma ✓ → ani − (U+2212): używamy tylko
+   znaków Latin-1 / Latin Extended oraz zwykłego myślnika.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const HPSZ = root.HPSZ || (typeof require !== 'undefined' ? require('./hpsz_core.js') : null);
+
+  const C = { navy: '#0F3461', blue: '#1B4F8C', sky: '#4FA8D8', ink: '#1A2332', mute: '#52627A', line: '#D5DCE6', soft: '#F1F5F9', ok: '#2E7D4F', warn: '#B45309' };
+  const fmt = (x, d) => (x == null || !isFinite(x)) ? '-' : Number(x).toLocaleString('pl-PL', { minimumFractionDigits: d || 0, maximumFractionDigits: d == null ? 0 : d });
+  const kw1 = x => fmt(x, 1);
+  const noDash = s => String(s == null ? '' : s).replace(/−/g, '-').replace(/→/g, '>').replace(/✓/g, '');
+
+  const hLine = (w, color) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: w || 515, y2: 0, lineWidth: 0.7, lineColor: color || C.line }], margin: [0, 2, 0, 6] });
+  const sectionH = (num, text) => ({
+    stack: [
+      { columns: [
+        { width: 20, table: { widths: [20], body: [[{ text: String(num), color: '#fff', bold: true, fontSize: 10, alignment: 'center', fillColor: C.blue, margin: [0, 2, 0, 2] }]] }, layout: 'noBorders' },
+        { width: '*', text: text.toUpperCase(), bold: true, fontSize: 11, color: C.navy, margin: [8, 4, 0, 0], characterSpacing: 0.4 }
+      ] },
+      { canvas: [{ type: 'line', x1: 0, y1: 4, x2: 515, y2: 4, lineWidth: 1.2, lineColor: C.blue }, { type: 'line', x1: 0, y1: 7, x2: 70, y2: 7, lineWidth: 1, lineColor: C.sky }] }
+    ], margin: [0, 14, 0, 8], unbreakable: true
+  });
+
+  const kv = (rows, widths) => ({
+    table: { widths: widths || [170, '*'], body: rows.map(r => [{ text: r[0], color: C.mute, fontSize: 9 }, { text: r[1], bold: !!r[2], fontSize: 9.5 }]) },
+    layout: { hLineWidth: (i, n) => (i === 0 || i === n.table.body.length) ? 0 : 0.5, vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 3.5, paddingBottom: () => 3.5, paddingLeft: () => 4, paddingRight: () => 4 }
+  });
+
+  /* Wykres: zapotrzebowanie na moc w funkcji temperatury zewnętrznej */
+  function demandChartSvg(load, req) {
+    const W = 500, H = 190, L = 44, R = 14, T = 14, B = 34;
+    const te = load.thetaE, ti = load.thetaI, phi = load.phiHL / 1000, tMax = 16;
+    const x = t => L + (t - te) / (tMax - te) * (W - L - R);
+    const yMax = Math.ceil(Math.max(phi, req.reqKw) * 1.15);
+    const y = p => H - B - p / yMax * (H - T - B);
+    const demand = t => Math.max(0, phi * (HPSZ.T_BAL - t) / (HPSZ.T_BAL - te));
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    s += `<rect x="0" y="0" width="${W}" height="${H}" fill="#FFFFFF"/>`;
+    for (let g = 0; g <= yMax; g += (yMax > 12 ? 4 : 2)) {
+      s += `<line x1="${L}" y1="${y(g)}" x2="${W - R}" y2="${y(g)}" stroke="#E2E8F0" stroke-width="0.6"/>`;
+      s += `<text x="${L - 6}" y="${y(g) + 3}" font-size="8" fill="#52627A" text-anchor="end">${g}</text>`;
+    }
+    for (let t = Math.ceil(te / 4) * 4; t <= tMax; t += 4) {
+      s += `<line x1="${x(t)}" y1="${T}" x2="${x(t)}" y2="${H - B}" stroke="#EEF2F7" stroke-width="0.6"/>`;
+      s += `<text x="${x(t)}" y="${H - B + 12}" font-size="8" fill="#52627A" text-anchor="middle">${t}</text>`;
+    }
+    s += `<line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="#52627A" stroke-width="0.8"/>`;
+    s += `<line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="#52627A" stroke-width="0.8"/>`;
+    s += `<text x="${(L + W - R) / 2}" y="${H - 6}" font-size="8.5" fill="#1A2332" text-anchor="middle">Temperatura zewnetrzna [C]</text>`;
+    s += `<text x="10" y="${(T + H - B) / 2}" font-size="8.5" fill="#1A2332" text-anchor="middle" transform="rotate(-90 10 ${(T + H - B) / 2})">Moc [kW]</text>`;
+    s += `<polyline points="${[te, 0, tMax].map(t => x(t) + ',' + y(demand(t))).join(' ')}" fill="none" stroke="#1B4F8C" stroke-width="2"/>`;
+    /* linia mocy wymaganej do doboru */
+    s += `<line x1="${L}" y1="${y(req.reqKw)}" x2="${W - R}" y2="${y(req.reqKw)}" stroke="#4FA8D8" stroke-width="1" stroke-dasharray="4 3"/>`;
+    s += `<text x="${W - R - 2}" y="${y(req.reqKw) - 4}" font-size="8" fill="#1B4F8C" text-anchor="end">Moc wymagana do doboru: ${kw1(req.reqKw)} kW</text>`;
+    s += `<circle cx="${x(te)}" cy="${y(phi)}" r="3.6" fill="#B45309"/>`;
+    s += `<text x="${x(te) + 7}" y="${y(phi) + 13}" font-size="8" fill="#B45309">Punkt projektowy: ${kw1(phi)} kW przy ${te} C</text>`;
+    s += `</svg>`;
+    return s;
+  }
+
+  function shareBar(share) {
+    const w = Math.max(1, Math.round(share * 110));
+    return { canvas: [{ type: 'rect', x: 0, y: 2, w: 110, h: 6, color: '#E7EDF4' }, { type: 'rect', x: 0, y: 2, w: w, h: 6, color: C.blue }], margin: [0, 1, 0, 0] };
+  }
+
+  function loadTable(ctx) {
+    const { load, req } = ctx;
+    const th = t => ({ text: t, bold: true, fontSize: 8.5, color: '#fff', fillColor: C.navy, margin: [0, 2, 0, 2] });
+    const head = [th('Przegroda / składnik'), th('Pow. / kubatura'), th('U [W/m²K]'), th('Strata [W]'), th('Udział')];
+    const rows = [head];
+    (load.parts || []).forEach((p, i) => {
+      const area = p.area != null ? fmt(p.area, 1) + ' m²' : (p.volume != null ? fmt(p.volume, 0) + ' m³ · n=' + fmt(p.n, 2) + ' 1/h' : '-');
+      rows.push([
+        { text: p.label, fontSize: 9, fillColor: i % 2 ? C.soft : null },
+        { text: area, fontSize: 9, fillColor: i % 2 ? C.soft : null },
+        { text: p.U != null ? fmt(p.U, 2) : '-', fontSize: 9, fillColor: i % 2 ? C.soft : null },
+        { text: fmt(p.phi), fontSize: 9, alignment: 'right', fillColor: i % 2 ? C.soft : null },
+        { columns: [{ width: 112, stack: [shareBar(p.share)] }, { width: 30, text: fmt(p.share * 100) + '%', fontSize: 8, alignment: 'right' }], fillColor: i % 2 ? C.soft : null }
+      ]);
+    });
+    rows.push([
+      { text: 'Obciążenie cieplne budynku (przy ' + load.thetaE + ' °C)', bold: true, fontSize: 9.5, colSpan: 3, color: C.navy }, {}, {},
+      { text: fmt(load.phiHL), bold: true, fontSize: 9.5, alignment: 'right', color: C.navy },
+      { text: kw1(load.phiHL / 1000) + ' kW · ' + fmt(load.qSpecResult) + ' W/m²', bold: true, fontSize: 8.5, color: C.navy }
+    ]);
+    return {
+      table: { headerRows: 1, widths: [150, 92, 50, 55, '*'], body: rows },
+      layout: { hLineWidth: (i, n) => (i === 0 || i === 1 || i === n.table.body.length - 1 || i === n.table.body.length) ? 0.9 : 0.4, vLineWidth: () => 0, hLineColor: () => C.line, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 3, paddingBottom: () => 3 }
+    };
+  }
+
+
+  /* Wykres: moc pompy (z krzywej producenta) i obciążenie budynku, punkt biwalentny */
+  function bivChartSvg(n, req) {
+    const W = 330, H = 150, L = 34, R = 10, T = 10, B = 30, te = req.thetaE, tMax = 16;
+    const x = t => L + (t - te) / (tMax - te) * (W - L - R);
+    const pump = t => HPSZ.perfAt(n, t, req.tz).kw, grz = n.grzalka || 0;
+    const load = t => Math.max(0, req.heatKw * (HPSZ.T_BAL - t) / (HPSZ.T_BAL - te));
+    let ymax = Math.ceil(Math.max(req.heatKw, pump(7), pump(te) + grz) * 1.1 + 0.2);
+    const y = p => H - B - p / ymax * (H - T - B);
+    const pts = f => { const a = []; for (let t = te; t <= tMax + 0.01; t += 1) a.push(x(t).toFixed(1) + ',' + y(f(t)).toFixed(1)); return a.join(' '); };
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="#FFFFFF"/>`;
+    const step = ymax > 12 ? 4 : 2;
+    for (let g = 0; g <= ymax; g += step) { s += `<line x1="${L}" y1="${y(g)}" x2="${W - R}" y2="${y(g)}" stroke="#E2E8F0" stroke-width="0.6"/><text x="${L - 5}" y="${y(g) + 3}" font-size="7.5" fill="#52627A" text-anchor="end">${g}</text>`; }
+    for (let t = Math.ceil(te / 4) * 4; t <= tMax; t += 4) { s += `<line x1="${x(t)}" y1="${T}" x2="${x(t)}" y2="${H - B}" stroke="#EEF2F7" stroke-width="0.6"/><text x="${x(t)}" y="${H - B + 11}" font-size="7.5" fill="#52627A" text-anchor="middle">${t}</text>`; }
+    s += `<line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="#52627A" stroke-width="0.8"/><line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="#52627A" stroke-width="0.8"/>`;
+    s += `<text x="${(L + W - R) / 2}" y="${H - 4}" font-size="8" fill="#1A2332" text-anchor="middle">Temperatura zewnetrzna [C]</text><text x="8" y="${(T + H - B) / 2}" font-size="8" fill="#1A2332" text-anchor="middle" transform="rotate(-90 8 ${(T + H - B) / 2})">Moc [kW]</text>`;
+    if (grz > 0) s += `<polyline points="${pts(t => pump(t) + grz)}" fill="none" stroke="#9AA9BC" stroke-width="1.2" stroke-dasharray="3 2"/>`;
+    s += `<polyline points="${pts(load)}" fill="none" stroke="#B45309" stroke-width="1.8"/>`;
+    s += `<polyline points="${pts(pump)}" fill="none" stroke="#1B4F8C" stroke-width="2"/>`;
+    if (n.biv) { const bx = x(n.biv.tb), by = y(load(n.biv.tb)); s += `<line x1="${bx}" y1="${T}" x2="${bx}" y2="${H - B}" stroke="#2E7D4F" stroke-width="0.9" stroke-dasharray="2 2"/><circle cx="${bx}" cy="${by}" r="3" fill="#2E7D4F"/><text x="${Math.min(bx + 4, W - R - 62)}" y="${T + 8}" font-size="7.5" fill="#2E7D4F">punkt biwalentny ${String(Math.round(n.biv.tb * 10) / 10).replace('.', ',')} C</text>`; }
+    s += `<text x="${L + 4}" y="${H - B - 4}" font-size="7" fill="#1B4F8C">moc pompy</text><text x="${L + 46}" y="${H - B - 4}" font-size="7" fill="#B45309">obciazenie budynku</text>${grz > 0 ? `<text x="${L + 116}" y="${H - B - 4}" font-size="7" fill="#7B8CA3">pompa + grzalka</text>` : ''}</svg>`;
+    return s;
+  }
+  function perfTable(n, req) {
+    const temps = [7, 2, -7, -10, -15].filter(t => t >= req.thetaE).concat([req.thetaE]);
+    const body = [[{ text: 'Temp. zewn.', bold: true }, { text: 'Moc pompy', bold: true }, { text: 'COP', bold: true }, { text: 'Obciazenie', bold: true }, { text: 'Bilans', bold: true }].map(c => Object.assign({ fontSize: 8, color: C.navy }, c))];
+    let anyExt = false;
+    temps.forEach(t => {
+      const p = HPSZ.perfAt(n, t, req.tz), ld = Math.max(0, req.heatKw * (HPSZ.T_BAL - t) / (HPSZ.T_BAL - req.thetaE));
+      const mark = p.ext ? '*' : ''; if (p.ext) anyExt = true;
+      const grz = n.grzalka || 0;
+      const bil = p.kw >= ld ? 'pompa' : (p.kw + grz >= ld ? '+ grzalka ' + kw1(ld - p.kw) + ' kW' : 'niedobor ' + kw1(ld - p.kw - grz) + ' kW');
+      body.push([t + ' C', kw1(p.kw) + ' kW' + mark, p.cop != null ? fmt(p.cop, 2) + mark : '-', kw1(ld) + ' kW', bil].map(x => ({ text: x, fontSize: 8 })));
+    });
+    return { anyExt, node: { table: { headerRows: 1, widths: [34, 44, 30, 44, '*'], body },
+      layout: { hLineWidth: (i, nn) => (i === 0 || i === 1 || i === nn.table.body.length) ? 0.8 : 0.3, vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 2, paddingBottom: () => 2, paddingLeft: () => 3, paddingRight: () => 3 } } };
+  }
+
+  function paramRows(n, req, e, showPrice) {
+    const rows = [
+      ['Moc znam. (A7/W35)', kw1(n.kw) + ' kW'],
+      ['Pokrycie mocy wymag.', fmt(n.ratio * 100) + '%'],
+      ['SCOP (zasilanie ' + req.tz + ' °C)', n.scop != null ? fmt(n.scop, 2) : '-'],
+    ];
+    if (n.copA7 != null) rows.push(['COP (A7/W' + req.tz + ')', fmt(n.copA7, 2)]);
+    if (n.seas) rows.push(['Sezonowy COP obiektu', fmt(n.seas.scopObj, 2)]);
+    if (n.biv) rows.push(['Punkt biwalentny', fmt(n.biv.tb, 1) + ' °C']);
+    if (n.klasa35) rows.push(['Klasa efekt. (35 °C)', n.klasa35]);
+    if (n.czynnik) rows.push(['Czynnik chłodniczy', n.czynnik]);
+    rows.push(['Zasilanie', (n.phase === 3 ? '3-fazowe 400 V' : n.phase === 1 ? '1-fazowe 230 V' : '-')]);
+    if (n.tank) rows.push(['Zasobnik CWU', n.tank + ' l (w zestawie)']);
+    if (n.extTank) rows.push(['Zasobnik CWU zewnętrzny', n.extTank.model + ', ' + n.extTank.l + ' l' + (n.extTank.stal ? ', ' + n.extTank.stal : '')]);
+    if (n.tz != null) rows.push(['Maks. zasilanie CO', n.tz + ' °C']);
+    if (n.tmin != null) rows.push(['Min. temp. pracy', n.tmin + ' °C']);
+    if (n.grzalka) rows.push(['Grzałka (rezerwa)', kw1(n.grzalka) + ' kW']);
+    rows.push(['Wykonanie', n.mono ? 'Monoblok' : 'Split']);
+    if (showPrice) rows.push(['Cena katalogowa netto' + (n.extTank ? ' (jednostka + zasobnik)' : ''), fmt(n.total != null ? n.total : n.price) + ' zł', true]);
+    return rows;
+  }
+
+  function proposalBlock(pr, idx, ctx) {
+    const n = pr.n, req = ctx.req;
+    const mdl = String(n.model || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+    const title = noDash((n.seria && mdl.indexOf(n.seria) < 0) ? (n.marka + ' ' + n.seria + '  ' + mdl) : (n.marka + ' ' + mdl));
+    const roleColor = pr.role === 'rec' ? C.blue : pr.role === 'eco' ? C.ok : C.navy;
+    const photo = pr.photo;
+    const left = photo ? { width: 120, stack: [{ image: photo, fit: [112, 112], alignment: 'center' }, { text: n.marka, alignment: 'center', bold: true, fontSize: 9, color: C.navy, margin: [0, 4, 0, 0] }] }
+                       : { width: 120, stack: [{ text: n.marka, alignment: 'center', bold: true, fontSize: 12, color: C.navy, margin: [0, 30, 0, 0] }] };
+    return {
+      unbreakable: true, margin: [0, 0, 0, 12],
+      stack: [
+        { table: { widths: ['*'], body: [[{ columns: [
+          { width: '*', text: 'WARIANT ' + (idx + 1) + ' - ' + pr.label.toUpperCase(), bold: true, color: '#fff', fontSize: 10, margin: [6, 3, 0, 3] },
+          { width: 'auto', text: kw1(n.kw) + ' kW', bold: true, color: '#fff', fontSize: 10, margin: [0, 3, 6, 3] }
+        ], fillColor: roleColor }]] }, layout: 'noBorders' },
+        { text: title, bold: true, fontSize: 10.5, color: C.ink, margin: [0, 6, 0, 6] },
+        { columns: [
+          left,
+          (function () { const rws = paramRows(n, req, pr.energy, ctx.opts.showPrice), half = Math.ceil(rws.length / 2);
+            return { width: '*', columns: [{ width: '*', stack: [kv(rws.slice(0, half), [92, '*'])] }, { width: '*', stack: [kv(rws.slice(half), [92, '*'])] }], columnGap: 10 }; })()
+        ], columnGap: 12 },
+        (n.curve && n.biv) ? (function () { const pt = perfTable(n, req);
+          return { margin: [0, 8, 0, 0], stack: [
+            { text: 'Parametry pracy w funkcji temperatury (zasilanie ' + req.tz + ' C)', bold: true, fontSize: 9, color: C.navy, margin: [0, 0, 0, 3] },
+            { columns: [{ width: 250, stack: [pt.node] }, { width: '*', svg: bivChartSvg(n, req), fit: [260, 130], alignment: 'right' }], columnGap: 8 },
+            { text: 'Zrodlo krzywej: ' + noDash((n.curve.zrodlo || 'dane producenta') + (n.curve.uwaga ? ' (' + n.curve.uwaga + ')' : '')) + '. Wartosci miedzy punktami tabeli (A+7, A+2, A-7' + (n.curve.pkt['35'] && n.curve.pkt['35']['-15'] ? ', A-15' : '') + '; W35, W55) interpolowane liniowo' + (pt.anyExt ? '; * wartosc poza tabela producenta, wyznaczona ekstrapolacja' : '') + '. COP dla pracy z pelna moca.', fontSize: 7.5, color: C.mute, margin: [0, 3, 0, 0] }
+          ] }; })() : { text: 'Brak krzywej mocy tego zestawu w bazie: dobor wg mocy znamionowej, bez wyznaczenia punktu biwalentnego.', fontSize: 8, color: C.warn, margin: [0, 8, 0, 0] },
+        { text: 'Uzasadnienie doboru', bold: true, fontSize: 9, color: C.navy, margin: [0, 8, 0, 3] },
+        { ul: pr.reasons.map(noDash), fontSize: 9, color: C.ink, markerColor: C.blue, margin: [4, 0, 0, 0] }
+      ]
+    };
+  }
+
+  HPSZ.buildReportDoc = function (ctx) {
+    const { load, dhw, req, inp, proposals, opts, seller, client, obj } = ctx;
+    const std = HPSZ.STANDARDS[inp.standard] || {};
+    const content = [];
+
+    /* --- Tytuł --- */
+    content.push({ columns: [
+      ctx.logo ? { width: 120, image: ctx.logo, fit: [118, 52] } : { width: 120, text: '4Climat', bold: true, fontSize: 18, color: C.navy },
+      { width: '*', stack: [
+        { text: 'RAPORT DOBORU POMPY CIEPŁA', bold: true, fontSize: 17, color: C.navy, alignment: 'right' },
+        { text: 'Wstępne obliczenie zapotrzebowania mocy i propozycja rozwiązania', fontSize: 9.5, color: C.mute, alignment: 'right', margin: [0, 2, 0, 0] }
+      ] }
+    ] });
+    content.push({ canvas: [{ type: 'line', x1: 0, y1: 8, x2: 515, y2: 8, lineWidth: 2, lineColor: C.blue }, { type: 'line', x1: 0, y1: 12, x2: 80, y2: 12, lineWidth: 1, lineColor: C.sky }], margin: [0, 0, 0, 10] });
+
+    /* --- Klient / obiekt / opracowanie --- */
+    const col = (label, lines) => ({ width: '*', stack: [{ text: label, bold: true, fontSize: 8, color: C.sky, characterSpacing: 0.6, margin: [0, 0, 0, 3] }].concat(lines.filter(Boolean).map((t, i) => ({ text: t, fontSize: i === 0 ? 10.5 : 9, bold: i === 0, color: i === 0 ? C.ink : C.mute, margin: [0, 0, 0, 1] }))) });
+    content.push({ columns: [
+      col('KLIENT', [client.name || '-', client.phone, client.email]),
+      col('OBIEKT', [obj.address || client.address || '-', obj.description]),
+      col('OPRACOWAŁ', [seller.name || '4Climat', seller.role, [seller.phone, seller.email].filter(Boolean).join(' · ')])
+    ], columnGap: 14 });
+    content.push({ text: 'Nr raportu: ' + (ctx.number || '-') + '   ·   Data: ' + (ctx.date || ''), fontSize: 8.5, color: C.mute, margin: [0, 8, 0, 0] });
+
+    /* --- Podsumowanie wyników --- */
+    const metric = (v, l, sub) => ({ width: '*', stack: [{ text: v, bold: true, fontSize: 19, color: C.navy, alignment: 'center' }, { text: l, fontSize: 8.5, color: C.mute, alignment: 'center', margin: [0, 1, 0, 0] }, sub ? { text: sub, fontSize: 8, color: C.mute, alignment: 'center' } : null].filter(Boolean) });
+    const recoRange = proposals.length ? (proposals.length === 1 ? kw1(proposals[0].n.kw) : kw1(Math.min.apply(null, proposals.map(p => p.n.kw))) + ' - ' + kw1(Math.max.apply(null, proposals.map(p => p.n.kw)))) + ' kW' : '-';
+    content.push({
+      margin: [0, 12, 0, 0],
+      table: { widths: ['*'], body: [[{ columns: [
+        metric(kw1(load.phiHL / 1000) + ' kW', 'Obciążenie cieplne budynku', 'przy ' + load.thetaE + ' °C zewnętrznej'),
+        metric(kw1(req.reqKw) + ' kW', 'Moc wymagana do doboru', dhw.enabled ? 'z dodatkiem na CWU ' + kw1(req.cwuKw) + ' kW' : 'bez CWU'),
+        metric(recoRange, 'Proponowana moc pompy', proposals.length + ' ' + (proposals.length === 1 ? 'wariant' : proposals.length < 5 ? 'warianty' : 'wariantów'))
+      ], columnGap: 8, margin: [4, 10, 4, 10] }]] },
+      layout: { fillColor: () => C.soft, hLineWidth: () => 0, vLineWidth: () => 0 }
+    });
+
+    if (proposals.length) {
+      const rec = proposals.find(p => p.role === 'rec') || proposals[0];
+      content.push({ text: 'Dla przyjętych założeń zalecamy pompę ciepła o mocy znamionowej ok. ' + kw1(rec.n.kw) + ' kW (' + fmt(rec.n.ratio * 100) + '% mocy wymaganej)' + (dhw.enabled ? ', z zasobnikiem CWU min. ' + dhw.tankL + ' l' : '') + '. Poniżej przedstawiamy obliczenia i ' + (proposals.length === 1 ? 'proponowany zestaw.' : 'warianty do wyboru.'), fontSize: 9.5, color: C.ink, margin: [0, 10, 0, 0], lineHeight: 1.3 });
+    }
+
+    /* --- 1. Dane wejściowe --- */
+    content.push(sectionH(1, 'Dane przyjęte do obliczeń'));
+    const em = HPSZ.EMITTERS[inp.emitter] || {};
+    const ventLabel = (HPSZ.VENT[inp.vent] || {}).label || '-';
+    const rows = [
+      ['Powierzchnia ogrzewana', fmt(load.area, 1) + ' m²  (' + inp.floors + ' kond., wys. ' + fmt(HPSZ.num(inp.height, 2.6), 2) + ' m, kubatura ' + fmt(load.volume, 0) + ' m³)'],
+      ['Standard budynku', (std.label || '-') + (std.norm === false ? ' (wartości orientacyjne)' : '')],
+      ['Temperatura obliczeniowa zewnętrzna', load.thetaE + ' °C (strefa klimatyczna ' + (['', 'I', 'II', 'III', 'IV', 'V'][inp.zone] || '-') + ' wg PN-EN 12831)'],
+      ['Temperatura wewnętrzna', load.thetaI + ' °C'],
+      ['Wentylacja', ventLabel],
+      ['Odbiorniki ciepła', (em.label || '-') + ', temperatura zasilania ' + req.tz + ' °C'],
+      ['Ciepła woda użytkowa', dhw.enabled ? dhw.persons + ' os., ok. ' + fmt(dhw.persons * dhw.lPerPerson) + ' l/dobę, ' + (dhw.circulation ? 'z cyrkulacją' : 'bez cyrkulacji') + ', zasobnik min. ' + dhw.tankL + ' l' : 'nie uwzględniono'],
+      ['Zasilanie elektryczne', req.phase === 3 ? 'Przyłącze 3-fazowe' : 'Przyłącze 1-fazowe']
+    ];
+    if (load.method === 'manual') rows.splice(1, 1, ['Metoda', 'Obciążenie cieplne przyjęte z audytu / projektu']);
+    content.push(kv(rows, [170, '*']));
+
+    /* --- 2. Zapotrzebowanie --- */
+    const s2 = [sectionH(2, 'Zapotrzebowanie na moc cieplną')];
+    if (load.method === 'detailed') {
+      s2.push({ text: 'Obliczenie metodą uproszczoną wg założeń PN-EN 12831: straty przez przegrody (powierzchnia · U · różnica temperatur) oraz straty wentylacyjne. Wynik jest wartością wstępną i podlega weryfikacji na wizji lokalnej.', fontSize: 8.5, color: C.mute, margin: [0, 0, 0, 6] });
+    } else if (load.method === 'quick') {
+      s2.push({ text: 'Obliczenie wskaźnikowe: jednostkowe obciążenie cieplne dla danego standardu budynku, przeliczone na różnicę temperatur obliczeniowych. Metoda orientacyjna, do zweryfikowania na wizji lokalnej.', fontSize: 8.5, color: C.mute, margin: [0, 0, 0, 6] });
+    }
+    s2.push(loadTable(ctx));
+    if (dhw.enabled) {
+      s2.push({ margin: [0, 8, 0, 0], ...kv([
+        ['Dobowe zapotrzebowanie ciepła na CWU', fmt(dhw.kwDay, 1) + ' kWh'],
+        ['Dodatek mocy na ładowanie zasobnika', kw1(req.cwuKw) + ' kW'],
+        ['Moc wymagana do doboru (ogrzewanie + CWU)', kw1(req.reqKw) + ' kW', true]
+      ], [260, '*']) });
+    }
+    s2.push({ text: 'Zapotrzebowanie na moc w zależności od temperatury zewnętrznej', bold: true, fontSize: 9, color: C.navy, margin: [0, 12, 0, 4] });
+    s2.push({ svg: demandChartSvg(load, req), width: 500, margin: [0, 0, 0, 0] });
+
+    content.push({ stack: s2, unbreakable: true });
+
+    /* --- 3. Propozycje --- */
+    const s3 = [sectionH(3, 'Proponowane rozwiązania')];
+    if (!proposals.length) {
+      s3.push({ text: 'Dla przyjętych danych nie wybrano zestawu. Szczegóły do ustalenia z doradcą.', fontSize: 10 });
+      content.push({ stack: s3, unbreakable: true });
+    } else {
+      s3.push({ text: 'Poniższe zestawy dobrano z oferty 4Climat na podstawie mocy pompy w funkcji temperatury zewnętrznej: punkt biwalentny w zalecanym zakresie, pokrycie obciążenia przy temperaturze projektowej pompą z grzałką, temperatura zasilania i zasobnik CWU zgodne z założeniami obiektu. Zestawy bez krzywej mocy w bazie dobrano wg mocy znamionowej.', fontSize: 9, color: C.mute, margin: [0, 0, 0, 8] });
+      s3.push(proposalBlock(proposals[0], 0, ctx));
+      content.push({ stack: s3, unbreakable: true });
+      proposals.slice(1).forEach((pr, i) => content.push(proposalBlock(pr, i + 1, ctx)));
+    }
+
+    /* --- 4. Koszty eksploatacji --- */
+    if (opts.showEnergy && proposals.some(p => p.energy)) {
+      content.push(sectionH(4, 'Szacunkowy koszt energii elektrycznej'));
+      const th = t => ({ text: t, bold: true, fontSize: 8.5, color: '#fff', fillColor: C.navy, margin: [0, 2, 0, 2] });
+      const body = [[th('Wariant'), th('Ciepło na CO [kWh/rok]'), th('Ciepło na CWU [kWh/rok]'), th('Energia elektryczna [kWh/rok]'), th('Koszt [zł/rok]')]];
+      proposals.forEach((p, i) => { if (!p.energy) return; const e = p.energy; body.push([{ text: (i + 1) + '. ' + p.label + ' - ' + p.n.marka + ' ' + kw1(p.n.kw) + ' kW', fontSize: 9 }, { text: fmt(e.heatYear), fontSize: 9, alignment: 'right' }, { text: fmt(e.dhwYear), fontSize: 9, alignment: 'right' }, { text: fmt(e.el), fontSize: 9, alignment: 'right', bold: true }, { text: fmt(e.cost), fontSize: 9, alignment: 'right', bold: true }]); });
+      content.push({ table: { headerRows: 1, widths: ['*', 78, 78, 88, 62], body }, layout: { hLineWidth: () => 0.4, vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 3, paddingBottom: () => 3 } });
+      const e0 = proposals.find(p => p.energy).energy;
+      content.push({ text: 'Założenia: ' + fmt(e0.sd) + ' stopniodni/rok, cena energii elektrycznej ' + fmt(e0.price, 2) + ' zł/kWh brutto, SCOP z danych producenta dla temperatury zasilania ' + req.tz + ' °C (CWU wg SCOP przy 55 °C). Wartości orientacyjne - rzeczywiste zużycie zależy od warunków pogodowych, sposobu użytkowania i nastaw.', fontSize: 8, color: C.mute, margin: [0, 5, 0, 0] });
+    }
+
+    /* --- 5. Uwagi --- */
+    content.push(sectionH(opts.showEnergy && proposals.some(p => p.energy) ? 5 : 4, 'Uwagi i dalsze kroki'));
+    const notes = [
+      'Raport ma charakter wstępny. Dobór mocy opiera się na uproszczonym obliczeniu i danych podanych przez klienta; nie zastępuje projektu instalacji ani audytu energetycznego.',
+      'Podane moce są mocami znamionowymi (A7/W35). Moc urządzenia przy temperaturze obliczeniowej zależy od modelu i zostanie potwierdzona w programie doborowym producenta.',
+      'Ostateczny dobór potwierdzamy podczas wizji lokalnej: weryfikujemy przegrody, grzejniki, miejsce na jednostkę zewnętrzną i zasobnik oraz przyłącze elektryczne.',
+      'Zalecane wartości (temperatura zasilania, zasobnik CWU) wynikają z przyjętych założeń i mogą ulec zmianie po wizji lokalnej.'
+    ].concat((opts.notes ? [opts.notes] : []));
+    content.push({ ul: notes.map(noDash), fontSize: 9, color: C.ink, markerColor: C.blue, lineHeight: 1.25 });
+    content.push({ margin: [0, 14, 0, 0], unbreakable: true, table: { widths: ['*'], body: [[{ stack: [
+      { text: 'Następny krok: wizja lokalna i oferta', bold: true, fontSize: 10.5, color: C.navy },
+      { text: 'Po potwierdzeniu założeń przygotujemy szczegółową ofertę z kosztem urządzeń, montażu i uruchomienia. ' + (seller.name ? 'Kontakt: ' + seller.name + (seller.phone ? ', ' + seller.phone : '') + (seller.email ? ', ' + seller.email : '') + '.' : ''), fontSize: 9, color: C.ink, margin: [0, 3, 0, 0] }
+    ], margin: [10, 8, 10, 8] }]] }, layout: { fillColor: () => C.soft, hLineWidth: () => 0, vLineWidth: (i) => i === 0 ? 3 : 0, vLineColor: () => C.sky } });
+
+    return {
+      pageSize: 'A4', pageMargins: [40, 40, 40, 52],
+      defaultStyle: { font: 'Roboto', fontSize: 9.5, color: C.ink, lineHeight: 1.2 },
+      info: { title: 'Raport doboru pompy ciepła - ' + (client.name || ''), author: '4Climat' },
+      footer: (cur, total) => ({ margin: [40, 10, 40, 0], columns: [
+        { text: '4Climat · ul. Braniborska 14, 53-680 Wrocław · +48 500 191 918 · kontakt@4climat.pl · www.4climat.pl', fontSize: 7.5, color: C.mute },
+        { text: cur + ' / ' + total, fontSize: 7.5, color: C.mute, alignment: 'right', width: 50 }
+      ] }),
+      content
+    };
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = HPSZ;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+/* ============================================================================
+   HPSZ UI — sekcja „Dobór pompy ciepła” w programie 4Climat
+   Zależności z programu: hpProductsDb, loadHpProducts, clientsDb, loadSalesProfile,
+   LOGO_DATA_URL, hpPhotoCache, showToast, v2ShowSection, wzState/wzAddCustomVariant/wzUniAddHpItem.
+   ========================================================================== */
+(function () {
+  'use strict';
+  const H = window.HPSZ;
+  const KEY = '4climat_hpsz_v1';
+  const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
+  const fk = x => String(Math.round(x * 10) / 10).replace('.', ',');
+  const fz = x => Number(x || 0).toLocaleString('pl-PL', { maximumFractionDigits: 0 });
+
+  const DEF = {
+    clientId: null, client: { name: '', phone: '', email: '', address: '' }, objDesc: '', objAddr: '',
+    area: '150', floors: '2', height: '2.6', standard: 'wt2017', zone: 2, method: 'detailed', manualKw: '',
+    thetaI: '20', vent: 'grav', hrEff: '80', winPct: '18', roofB: '1', floorF: '0.5', U: {}, tb: '', ninf: '',
+    emitter: 'floor', tzOverride: '', phase: 3, hpType: 'any', tankMode: 'any', bivMin: '-13', bivMax: '-7', brands: ['Daikin', 'Panasonic', 'Viessmann'],
+    dhw: true, persons: '4', circulation: false, degreeDays: '3500', powerPrice: '1.00',
+    showPrice: false, showEnergy: true, notes: '', sel: null
+  };
+  let S = null;
+  let LAST = null; // ostatni wynik obliczeń
+
+  function load() {
+    try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); S = Object.assign({}, DEF, raw || {}); } catch (e) { S = Object.assign({}, DEF); }
+    S.client = Object.assign({}, DEF.client, S.client || {}); S.U = S.U || {};
+    if (!Array.isArray(S.brands)) S.brands = DEF.brands.slice();
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  /* ---------- obliczenia ---------- */
+  function inputs() {
+    const num = H.num;
+    const inp = {
+      area: num(S.area), floors: num(S.floors, 1), height: num(S.height, 2.6), standard: S.standard, zone: S.zone, method: S.method, manualKw: S.manualKw,
+      thetaI: num(S.thetaI, 20), vent: S.vent, hrEff: num(S.hrEff, 80) / 100, winPct: num(S.winPct, 18), roofB: num(S.roofB, 1), floorF: num(S.floorF, 0.5),
+      emitter: S.emitter, tzOverride: S.tzOverride, phase: S.phase, hpType: S.hpType, tankMode: S.tankMode, bivMin: num(S.bivMin, -13), bivMax: num(S.bivMax, -7), brands: S.brands,
+      dhw: S.dhw, persons: num(S.persons, 0), circulation: S.circulation, degreeDays: S.degreeDays, powerPrice: S.powerPrice
+    };
+    const U = {}; ['wall', 'roof', 'floor', 'win', 'door'].forEach(k => { if (S.U[k] !== undefined && S.U[k] !== '') U[k] = num(S.U[k]); });
+    if (Object.keys(U).length) inp.U = U;
+    if (S.tb !== '' && S.tb != null) inp.tb = num(S.tb);
+    if (S.ninf !== '' && S.ninf != null) inp.ninf = num(S.ninf);
+    return inp;
+  }
+
+  function tanksDb() { return (typeof hpProductsDb !== 'undefined' ? hpProductsDb : []).filter(p => p.kategoria === 'zbiornik_cwu' && p.active !== false); }
+  function sets() { return (typeof hpProductsDb !== 'undefined' ? hpProductsDb : []).filter(p => p.kategoria === 'zestaw' && p.active !== false); }
+  function photoOf(n) {
+    const c = (window.hpPhotoCache || {})[n.photoKey];
+    return (typeof c === 'string' && /^data:image\/(jpeg|png)/.test(c)) ? c : null;
+  }
+
+  function compute() {
+    const inp = inputs();
+    const load_ = H.calcLoad(inp), dhw = H.calcDhw(inp), req = H.buildRequirement(inp, load_, dhw);
+    const pool = sets();
+    const res = { inp, load: load_, dhw, req, pool };
+    if (load_.phiHL > 0 && pool.length) {
+      const f = H.filterCandidates(pool, req, tanksDb());
+      const rk = H.rank(f.list, req);
+      res.stats = f.stats; res.all = rk.all; res.proposals = rk.proposals;
+      if (!rk.proposals.length) res.relax = H.suggestRelaxations(pool, req, tanksDb());
+    } else { res.all = []; res.proposals = []; }
+    /* kontrola krzyżowa: metoda wskaźnikowa obok dokładnej */
+    if (inp.method === 'detailed' && load_.phiHL > 0) {
+      const q = H.calcLoad(Object.assign({}, inp, { method: 'quick' }));
+      res.quickCheck = q.phiHL;
+    }
+    /* wybór do raportu: domyślnie propozycje */
+    const idsAll = new Set(res.all.map(n => String(n.id)));
+    if (!Array.isArray(S.sel)) res.sel = res.proposals.map(p => String(p.n.id));
+    else res.sel = S.sel.map(String).filter(id => idsAll.has(id));
+    window.__hpszLast = res;
+    return res;
+  }
+
+  /* ---------- pomocnicze UI ---------- */
+  const lab = 'display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#43536A;min-width:0;';
+  const inpCss = 'padding:7px 8px;border:1px solid #CBD5E1;border-radius:4px;font-size:13px;background:#fff;width:100%;min-width:0;box-sizing:border-box;font-weight:400;text-transform:none;letter-spacing:0;color:#1A2332;';
+  const grp = (title) => `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0F3461;border-bottom:1px solid #E2E8F0;padding:14px 0 6px;margin-bottom:10px;">${title}</div>`;
+  const field = (label, html, span) => `<label style="${lab}${span ? 'grid-column:span ' + span + ';' : ''}">${label}${html}</label>`;
+  const inputF = (key, label, type, extra) => field(label, `<input type="${type || 'text'}" value="${esc(S[key])}" ${extra || ''} oninput="hpszSet('${key}',this.value)" style="${inpCss}">`);
+  const selectF = (key, label, opts, numeric, span) => field(label, `<select onchange="hpszSet('${key}',${numeric ? 'Number(this.value)' : 'this.value'},true)" style="${inpCss}">${opts.map(o => `<option value="${esc(o[0])}" ${String(S[key]) === String(o[0]) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`, span);
+  const checkF = (key, label) => `<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#1A2332;cursor:pointer;"><input type="checkbox" ${S[key] ? 'checked' : ''} onchange="hpszSet('${key}',this.checked,true)"> ${label}</label>`;
+  const g2 = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;';
+
+  /* ---------- formularz (lewa kolumna) ---------- */
+  function formHtml() {
+    const std = Object.keys(H.STANDARDS).map(k => [k, H.STANDARDS[k].label]);
+    const zones = Object.keys(H.ZONES).map(k => [k, H.ZONES[k].label]);
+    const em = Object.keys(H.EMITTERS).map(k => [k, H.EMITTERS[k].label + ' (' + H.EMITTERS[k].tz + ' °C)']);
+    const vent = Object.keys(H.VENT).map(k => [k, H.VENT[k].label]);
+    const stdObj = H.STANDARDS[S.standard] || {};
+    const Uph = (k) => (stdObj.U ? stdObj.U[k] : '');
+    const Uf = (k, l) => field(l, `<input type="number" step="0.01" value="${esc(S.U[k] == null ? '' : S.U[k])}" placeholder="${Uph(k)}" oninput="hpszSetU('${k}',this.value)" style="${inpCss}">`);
+    const brandBox = ['Daikin', 'Panasonic', 'Viessmann'].map(b => `<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" ${S.brands.indexOf(b) >= 0 ? 'checked' : ''} onchange="hpszBrand('${b}',this.checked)"> ${b}</label>`).join('');
+    return `
+      ${grp('Klient i obiekt')}
+      <div style="display:grid;gap:10px;">
+        ${field('Klient z bazy (wyszukiwanie)', `<div style="position:relative;"><input id="hpszClientQ" type="text" autocomplete="off" placeholder="Wpisz nazwisko, firmę, telefon, e-mail lub miasto" value="" oninput="hpszClientSearch(this.value)" onfocus="hpszClientSearch(this.value)" onblur="setTimeout(hpszClientHide,180)" style="${inpCss}"><div id="hpszClientList" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:30;background:#fff;border:1px solid #C8D3E0;border-top:none;border-radius:0 0 6px 6px;box-shadow:0 6px 16px rgba(15,52,97,.15);max-height:260px;overflow:auto;"></div></div>${S.clientId ? `<div style="font-size:11px;color:#1B4F8C;margin-top:4px;">Powiązano z klientem z bazy. <a href="#" onclick="hpszPickClient('');return false;" style="color:#B42318;">odepnij</a></div>` : ''}`)}
+        <div style="${g2}">${field('Imię i nazwisko / firma', `<input type="text" value="${esc(S.client.name)}" oninput="hpszSetClient('name',this.value)" style="${inpCss}">`)}${field('Telefon', `<input type="text" value="${esc(S.client.phone)}" oninput="hpszSetClient('phone',this.value)" style="${inpCss}">`)}</div>
+        <div style="${g2}">${field('E-mail', `<input type="text" value="${esc(S.client.email)}" oninput="hpszSetClient('email',this.value)" style="${inpCss}">`)}${field('Adres obiektu', `<input type="text" value="${esc(S.objAddr)}" oninput="hpszSet('objAddr',this.value)" style="${inpCss}">`)}</div>
+        ${inputF('objDesc', 'Opis obiektu (opcjonalnie)', 'text', 'placeholder="np. dom jednorodzinny, parter + poddasze"')}
+      </div>
+
+      ${grp('Budynek')}
+      <div style="${g2}">
+        ${inputF('area', 'Powierzchnia ogrzewana [m²]', 'number', 'min="0" step="1"')}
+        ${inputF('floors', 'Kondygnacje ogrzewane', 'number', 'min="1" step="1"')}
+        ${inputF('height', 'Wysokość pomieszczeń [m]', 'number', 'step="0.05"')}
+        ${selectF('zone', 'Strefa klimatyczna', zones, true)}
+        ${selectF('standard', 'Standard budynku', std, false, 2)}
+        ${selectF('method', 'Metoda obliczenia', [['detailed', 'Dokładna (przegrody, EN 12831 uproszczona)'], ['quick', 'Szybka (wskaźnik W/m²)'], ['manual', 'Obciążenie podane (audyt / projekt)']], false, 2)}
+        ${S.method === 'manual' ? inputF('manualKw', 'Obciążenie cieplne budynku [kW]', 'number', 'step="0.1"') : ''}
+      </div>
+      ${stdObj.norm === false ? `<div style="margin-top:8px;font-size:11.5px;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:4px;padding:6px 8px;">Dla tego standardu współczynniki są orientacyjne (typowe wartości). Zweryfikuj grubość ocieplenia i wymianę okien na wizji lokalnej.</div>` : ''}
+      ${S.method === 'detailed' ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#0F3461;">Szczegóły przegród i wentylacji</summary>
+        <div style="${g2}margin-top:8px;">
+          ${Uf('wall', 'U ściany [W/m²K]')}${Uf('roof', 'U dachu / stropu')}${Uf('floor', 'U podłogi')}${Uf('win', 'U okien')}${Uf('door', 'U drzwi')}
+          ${inputF('winPct', 'Okna [% pow. ogrzewanej]', 'number', 'step="1"')}
+          ${selectF('roofB', 'Strop / dach', [['1', 'Dach / stropodach ogrzewany'], ['0.9', 'Strop pod nieogrzewanym poddaszem']], false)}
+          ${selectF('floorF', 'Podłoga', [['0.5', 'Na gruncie'], ['0.6', 'Nad piwnicą nieogrzewaną'], ['0.3', 'Nad piwnicą ogrzewaną']], false)}
+          ${selectF('vent', 'Wentylacja', vent, false, 2)}
+          ${S.vent === 'hr' ? inputF('hrEff', 'Sprawność rekuperatora [%]', 'number', 'step="1"') : ''}
+          ${field('ΔU mostków [W/m²K]', `<input type="number" step="0.01" value="${esc(S.tb)}" placeholder="${stdObj.tb != null ? stdObj.tb : ''}" oninput="hpszSet('tb',this.value)" style="${inpCss}">`)}
+          ${field('Infiltracja n [1/h]', `<input type="number" step="0.01" value="${esc(S.ninf)}" placeholder="${stdObj.ninf != null ? stdObj.ninf : ''}" oninput="hpszSet('ninf',this.value)" style="${inpCss}">`)}
+          ${inputF('thetaI', 'Temperatura wewnętrzna [°C]', 'number', 'step="1"')}
+        </div>
+        <div style="font-size:11px;color:#52627A;margin-top:6px;">Puste pola = wartości standardowe dla wybranego standardu (podgląd w polu).</div></details>` : ''}
+
+      ${grp('Instalacja')}
+      <div style="${g2}">
+        ${selectF('emitter', 'Odbiorniki ciepła', em, false, 2)}
+        ${inputF('tzOverride', 'Temp. zasilania - własna [°C]', 'number', 'placeholder="auto"')}
+        ${selectF('phase', 'Przyłącze elektryczne', [[1, '1-fazowe'], [3, '3-fazowe']], true)}
+        ${selectF('hpType', 'Wykonanie pompy', [['any', 'Dowolne'], ['mono', 'Monoblok'], ['split', 'Split (moduł wewnętrzny)']], false, 2)}
+        ${inputF('bivMin', 'Punkt biwalentny od [°C]', 'number')}
+        ${inputF('bivMax', 'Punkt biwalentny do [°C]', 'number')}
+        ${S.dhw ? selectF('tankMode', 'Zasobnik CWU', [['any', 'Dowolny'], ['aio', 'W zestawie (All in One)'], ['ext', 'Zewnętrzny (osobny)']], false, 2) : ''}
+      </div>
+      <div style="display:flex;gap:16px;margin-top:10px;flex-wrap:wrap;"><span style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#43536A;">Marki:</span>${brandBox}</div>
+
+      ${grp('Ciepła woda użytkowa')}
+      <div style="display:grid;gap:10px;">
+        ${checkF('dhw', 'Pompa ma przygotowywać CWU')}
+        ${S.dhw ? `<div style="${g2}">${inputF('persons', 'Liczba osób', 'number', 'min="1" step="1"')}<div style="display:flex;align-items:flex-end;padding-bottom:6px;">${checkF('circulation', 'Cyrkulacja CWU')}</div></div>` : ''}
+      </div>
+
+      ${grp('Założenia kosztów energii')}
+      <div style="${g2}">${inputF('degreeDays', 'Stopniodni [K·d/rok]', 'number', 'step="50"')}${inputF('powerPrice', 'Cena energii [zł/kWh brutto]', 'number', 'step="0.01"')}</div>
+      <div style="font-size:11px;color:#52627A;margin-top:6px;">Stopniodni: wartość orientacyjna, do skorygowania. Cenę wpisz wg taryfy klienta.</div>
+    `;
+  }
+
+  /* ---------- wyniki (prawa kolumna) ---------- */
+  function tile(v, l, s, c) { return `<div style="flex:1;min-width:140px;background:#F1F5F9;border-radius:6px;padding:10px 12px;"><div style="font-size:22px;font-weight:700;color:${c || '#0F3461'};line-height:1.1;">${v}</div><div style="font-size:11px;font-weight:600;color:#43536A;margin-top:3px;">${l}</div>${s ? `<div style="font-size:11px;color:#52627A;">${s}</div>` : ''}</div>`; }
+
+  function candCard(pr, R) {
+    const n = pr.n, ph = photoOf(n), roleCol = pr.role === 'rec' ? '#1B4F8C' : pr.role === 'eco' ? '#2E7D4F' : '#0F3461';
+    const checked = R.sel.indexOf(String(n.id)) >= 0;
+    const e = H.estimateEnergy(n, R.req, R.load, R.dhw, R.inp);
+    const title = esc(n.marka + ' ' + (n.seria && String(n.model).indexOf(n.seria) < 0 ? n.seria + ' ' : '') + String(n.model).replace(/\s*\([^)]*\)\s*/g, ' ').trim());
+    return `<div style="border:1px solid #D5DCE6;border-radius:6px;overflow:hidden;background:#fff;">
+      <div style="background:${roleCol};color:#fff;padding:5px 10px;display:flex;justify-content:space-between;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;"><span>${esc(pr.label)}</span><span>${fk(n.kw)} kW</span></div>
+      <div style="display:flex;gap:12px;padding:10px;">
+        <div style="width:84px;height:84px;flex:none;background:#fff;border:1px solid #E2E8F0;border-radius:4px;display:flex;align-items:center;justify-content:center;overflow:hidden;">${ph ? `<img src="${ph}" style="max-width:100%;max-height:100%;object-fit:contain;">` : '<span style="font-size:10px;color:#94A3B8;">brak zdjęcia</span>'}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:13px;font-weight:700;color:#0A2647;">${title}</div>
+          <div style="font-size:12px;color:#43536A;margin-top:3px;line-height:1.5;">Pokrycie mocy wymaganej ${Math.round(n.ratio * 100)}% · SCOP ${n.scop != null ? String(Math.round(n.scop * 100) / 100).replace('.', ',') : '-'} · zasilanie do ${n.tz} °C · ${n.phase === 3 ? '3-fazowa' : '1-fazowa'}${n.tank ? ' · zasobnik ' + n.tank + ' l w zestawie' : ''}${n.extTank ? ' · zasobnik zewnętrzny ' + n.extTank.l + ' l' : ''}${n.mono ? ' · monoblok' : ''}</div>
+          ${n.biv ? `<div style="font-size:12px;color:${n.bivOk ? '#1F5D3A' : '#9A3412'};margin-top:3px;line-height:1.5;">Punkt biwalentny ${String(Math.round(n.biv.tb * 10) / 10).replace('.', ',')} °C${n.bivOk ? '' : ' (poza zakresem ' + R.req.bivMin + ' ... ' + R.req.bivMax + ' °C)'} · przy ${R.req.thetaE} °C pompa ${fk(n.biv.capE)} kW z ${fk(n.biv.loadE)} kW${n.biv.pumpAlone ? '' : ' + grzałka ' + fk(n.biv.grz) + ' kW'} · COP A7/W${R.req.tz} ${n.copA7 != null ? String(Math.round(n.copA7 * 100) / 100).replace('.', ',') : '-'}${n.seas ? ' · sezonowy COP obiektu ' + String(Math.round(n.seas.scopObj * 100) / 100).replace('.', ',') + ' · grzałka ' + (n.seas.fHeat * 100 < 0.5 ? '<1' : String(Math.round(n.seas.fHeat * 1000) / 10).replace('.', ',')) + '% energii' : ''}</div>` : `<div style="font-size:12px;color:#7C6A2D;margin-top:3px;">Brak krzywej mocy w bazie: dobór wg mocy znamionowej, bez punktu biwalentnego.</div>`}
+          <div style="font-size:12px;color:#43536A;">Cena katalogowa netto: <b style="color:#0F3461;">${fz(n.total != null ? n.total : n.price)} zł</b>${n.extTank ? ' <span style="color:#52627A;">(jednostka ' + fz(n.price) + ' + zasobnik ' + esc(n.extTank.model) + ' ' + fz(n.extTank.price) + ')</span>' : ''}${e ? ' · energia ok. ' + fz(e.el) + ' kWh/rok (' + fz(e.cost) + ' zł)' : ''}</div>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" ${checked ? 'checked' : ''} onchange="hpszToggleSel('${esc(n.id)}',this.checked)"> w raporcie</label>
+            <button type="button" class="v2-btn v2-btn--ghost" style="padding:4px 10px;min-height:28px;font-size:12px;" onclick="hpszToOffer('${esc(n.id)}')"><i class="ti ti-file-plus"></i> Do oferty</button>
+          </div>
+        </div>
+      </div></div>`;
+  }
+
+  function resultsHtml(R) {
+    const { load: L, dhw, req } = R;
+    if (!(L.phiHL > 0)) return `<div class="v2-panel" style="padding:24px;color:#52627A;font-size:13px;">Podaj powierzchnię ogrzewaną, aby obliczyć zapotrzebowanie na moc.</div>`;
+    let h = '';
+    h += `<div style="display:flex;gap:10px;flex-wrap:wrap;">
+      ${tile(fk(L.phiHL / 1000) + ' kW', 'Obciążenie cieplne budynku', fz(L.qSpecResult) + ' W/m² przy ' + L.thetaE + ' °C')}
+      ${tile(dhw.enabled ? '+' + fk(req.cwuKw) + ' kW' : '-', 'Dodatek na CWU', dhw.enabled ? dhw.persons + ' os.' : 'bez CWU')}
+      ${tile(fk(req.reqKw) + ' kW', 'Moc wymagana do doboru', 'zasilanie CO ' + req.tz + ' °C' + (dhw.enabled ? ' · zasobnik min. ' + dhw.tankL + ' l' : ''), '#1B4F8C')}
+    </div>`;
+    if (R.quickCheck != null) {
+      const d = (L.phiHL - R.quickCheck) / R.quickCheck;
+      h += `<div style="font-size:12px;color:${Math.abs(d) > 0.3 ? '#92400E' : '#52627A'};margin-top:8px;">Kontrola wskaźnikowa: ${fk(R.quickCheck / 1000)} kW (${fz(R.quickCheck / L.area)} W/m²). ${Math.abs(d) > 0.3 ? 'Różnica ' + Math.round(Math.abs(d) * 100) + '% - sprawdź dane budynku.' : 'Wyniki zgodne w granicach ' + Math.round(Math.abs(d) * 100) + '%.'}</div>`;
+    }
+    /* tabela strat */
+    h += `<details style="margin-top:10px;" ${L.method === 'detailed' ? 'open' : ''}><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#0F3461;text-transform:uppercase;letter-spacing:.05em;">Bilans strat ciepła</summary>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px;">
+      ${(L.parts || []).map(p => `<tr style="border-bottom:1px solid #E2E8F0;"><td style="padding:5px 4px;">${esc(p.label)}</td><td style="padding:5px 4px;color:#52627A;">${p.area != null ? fk(p.area) + ' m²' : (p.n != null ? 'n=' + String(p.n).replace('.', ',') + ' 1/h' : '')}</td><td style="padding:5px 4px;text-align:right;font-weight:600;">${fz(p.phi)} W</td><td style="padding:5px 4px;width:120px;"><div style="background:#E7EDF4;height:6px;border-radius:3px;"><div style="background:#1B4F8C;height:6px;border-radius:3px;width:${Math.round(p.share * 100)}%;"></div></div></td><td style="padding:5px 4px;text-align:right;color:#52627A;width:40px;">${Math.round(p.share * 100)}%</td></tr>`).join('')}
+      </table></details>`;
+
+    /* propozycje */
+    h += `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0F3461;border-bottom:1px solid #E2E8F0;padding:16px 0 6px;margin-bottom:10px;">Propozycje z bazy produktów</div>`;
+    if (!R.pool.length) {
+      h += `<div style="font-size:13px;color:#52627A;">Ładowanie bazy produktów HP…</div>`;
+    } else if (!R.proposals.length) {
+      const s = R.stats || {};
+      h += `<div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:6px;padding:12px;font-size:13px;color:#7C2D12;line-height:1.5;">Brak zestawów spełniających wszystkie warunki (moc ${fk(req.reqKw * H.RATIO_MIN)} - ${fk(req.reqKw * H.RATIO_MAX)} kW${req.dhw ? ', zasobnik ' + Math.round(req.tankL * 0.9) + ' - ' + Math.round(req.tankL * 2.6) + ' l' : ''}, zasilanie ≥ ${req.tz} °C, ${req.phase}-fazowe).<div style="font-size:12px;color:#52627A;margin-top:6px;">Odrzucone: moc ${s.power || 0}, faza ${s.phase || 0}, zasilanie ${s.tz || 0}, zasobnik ${s.tank || 0}, marka/typ ${(s.brand || 0) + (s.type || 0)}, brak danych w bazie ${s.nodata || 0}.</div></div>`;
+      if (R.relax && R.relax.length) h += `<div style="margin-top:10px;font-size:13px;color:#1A2332;"><b>Co można zmienić:</b><ul style="margin:6px 0 0 18px;padding:0;">${R.relax.map(r => `<li>${esc(r.label)} - ${r.count} zestawów</li>`).join('')}</ul></div>`;
+    } else {
+      h += `<div style="display:grid;gap:10px;">${R.proposals.map(p => candCard(p, R)).join('')}</div>`;
+      const rest = R.all.filter(n => !R.proposals.some(p => p.n.id === n.id));
+      if (rest.length) {
+        h += `<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#0F3461;">Pozostałe pasujące zestawy (${rest.length})</summary>
+          <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+            <tr style="color:#43536A;text-align:left;border-bottom:1px solid #CBD5E1;"><th style="padding:4px;"></th><th style="padding:4px;">Zestaw</th><th style="padding:4px;">kW</th><th style="padding:4px;">Pokrycie</th><th style="padding:4px;">SCOP</th><th style="padding:4px;text-align:right;">Cena kat. netto</th><th></th></tr>
+            ${rest.slice(0, 40).map(n => `<tr style="border-bottom:1px solid #EEF2F7;${n.minimal ? 'color:#94A3B8;' : ''}"><td style="padding:4px;"><input type="checkbox" ${R.sel.indexOf(String(n.id)) >= 0 ? 'checked' : ''} onchange="hpszToggleSel('${esc(n.id)}',this.checked)"></td><td style="padding:4px;">${esc(n.marka)} ${esc(String(n.model).replace(/\s*\([^)]*\)\s*/g, ' ').trim())}${n.minimal ? ' <i>(wersja minimalna: sam sterownik)</i>' : ''}</td><td style="padding:4px;">${fk(n.kw)}</td><td style="padding:4px;">${Math.round(n.ratio * 100)}%</td><td style="padding:4px;">${n.scop != null ? String(Math.round(n.scop * 100) / 100).replace('.', ',') : '-'}</td><td style="padding:4px;text-align:right;">${fz(n.total != null ? n.total : n.price)} zł${n.extTank ? '<div style="font-size:10px;color:#52627A;">+ zasobnik ' + n.extTank.l + ' l</div>' : ''}</td><td style="padding:4px;"><button type="button" class="v2-btn v2-btn--ghost" style="padding:2px 8px;min-height:24px;font-size:11px;" onclick="hpszToOffer('${esc(n.id)}')">Do oferty</button></td></tr>`).join('')}
+          </table>${rest.length > 40 ? `<div style="font-size:11px;color:#52627A;margin-top:4px;">Pokazano 40 z ${rest.length}. Zawęź marki lub typ, aby ograniczyć listę.</div>` : ''}</details>`;
+      }
+    }
+
+    /* raport */
+    h += `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0F3461;border-bottom:1px solid #E2E8F0;padding:16px 0 6px;margin-bottom:10px;">Raport dla klienta</div>
+      <div style="display:grid;gap:8px;">
+        <div style="display:flex;gap:18px;flex-wrap:wrap;">${checkF('showPrice', 'Pokaż ceny katalogowe w raporcie')}${checkF('showEnergy', 'Pokaż szacunkowy koszt energii')}</div>
+        ${field('Dodatkowa uwaga w raporcie (opcjonalnie)', `<textarea rows="2" oninput="hpszSet('notes',this.value)" style="${inpCss}resize:vertical;">${esc(S.notes)}</textarea>`)}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;">
+          <button type="button" class="v2-btn v2-btn--primary" onclick="hpszReport('preview')" ${R.sel.length ? '' : 'disabled style="opacity:.5;cursor:not-allowed;"'}><i class="ti ti-eye"></i> Podgląd raportu</button>
+          <button type="button" class="v2-btn v2-btn--ghost" onclick="hpszReport('download')" ${R.sel.length ? '' : 'disabled style="opacity:.5;cursor:not-allowed;"'}><i class="ti ti-download"></i> Pobierz PDF</button>
+          <span style="align-self:center;font-size:12px;color:#52627A;">W raporcie: ${R.sel.length} ${R.sel.length === 1 ? 'wariant' : 'warianty'}</span>
+        </div>
+      </div>`;
+    return h;
+  }
+
+  /* ---------- render ---------- */
+  function renderForm() { const el = document.getElementById('hpszForm'); if (el) el.innerHTML = formHtml(); }
+  function renderResults() {
+    const el = document.getElementById('hpszResults'); if (!el) return;
+    LAST = compute();
+    el.innerHTML = resultsHtml(LAST);
+  }
+  window.hpszRender = function () {
+    if (!S) load();
+    const root = document.getElementById('hpszRoot'); if (!root) return;
+    root.innerHTML = `<div style="display:grid;grid-template-columns:minmax(330px,420px) minmax(0,1fr);gap:16px;align-items:start;">
+      <div class="v2-panel" style="padding:4px 16px 16px;" id="hpszForm"></div>
+      <div class="v2-panel" style="padding:16px;" id="hpszResults"></div></div>`;
+    renderForm(); renderResults();
+  };
+  window.hpszEnter = function () {
+    if (!S) load();
+    window.hpszRender();
+    if (typeof loadHpProducts === 'function' && (!window.hpProductsDb || !hpProductsDb.length)) loadHpProducts().then(() => renderResults());
+    else if (typeof hpLoadPhotos === 'function' && !(window.hpPhotoCache && Object.keys(window.hpPhotoCache).length)) hpLoadPhotos().then(() => renderResults()).catch(() => {});
+  };
+
+  let _t = null;
+  const later = () => { clearTimeout(_t); _t = setTimeout(renderResults, 120); };
+  window.hpszSet = function (key, val, structural) {
+    S[key] = val;
+    if (key === 'standard') { S.U = {}; S.tb = ''; S.ninf = ''; }
+    if (key === 'floors' || key === 'area' || key === 'persons') { /* tylko przeliczenie */ }
+    if (['brands', 'hpType', 'tankMode', 'bivMin', 'bivMax', 'phase', 'emitter', 'tzOverride', 'dhw', 'circulation', 'method', 'vent', 'zone', 'standard'].indexOf(key) >= 0) S.sel = null; // nowy dobór -> propozycje domyślne
+    save();
+    if (structural) { renderForm(); renderResults(); } else later();
+  };
+  window.hpszSetU = function (k, v) { S.U[k] = v; save(); later(); };
+  window.hpszSetClient = function (k, v) { S.client[k] = v; save(); };
+  window.hpszBrand = function (b, on) { const i = S.brands.indexOf(b); if (on && i < 0) S.brands.push(b); if (!on && i >= 0) S.brands.splice(i, 1); S.sel = null; save(); renderResults(); };
+
+  /* wyszukiwarka klientów: bez polskich znaków, po nazwie / telefonie / e-mailu / mieście / adresie */
+  const fold = s => String(s == null ? '' : s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  window.hpszClientHide = function () { const l = document.getElementById('hpszClientList'); if (l) l.style.display = 'none'; };
+  window.hpszClientSearch = function (q) {
+    const box = document.getElementById('hpszClientList'); if (!box) return;
+    const db = (typeof clientsDb !== 'undefined' ? clientsDb : []);
+    const terms = fold(q).split(/\s+/).filter(Boolean);
+    const digits = String(q || '').replace(/\D/g, '');
+    let list = db.map(c => ({ c, hay: fold([c.name, c.company, c.firstName, c.lastName, c.city, c.address, c.email, c.nip].filter(Boolean).join(' ')), ph: String(c.phone || '').replace(/\D/g, '') }));
+    if (terms.length || digits.length >= 3) {
+      list = list.filter(x => terms.every(t => x.hay.indexOf(t) >= 0 || (/^\d+$/.test(t) && x.ph.indexOf(t) >= 0)));
+    }
+    list.sort((a, b) => String(a.c.name || '').localeCompare(String(b.c.name || ''), 'pl'));
+    const total = list.length; list = list.slice(0, 8);
+    if (!list.length) { box.innerHTML = '<div style="padding:9px 12px;font-size:12px;color:#52627A;">Brak klientów pasujących do wyszukiwania. Dane można wpisać ręcznie poniżej.</div>'; box.style.display = 'block'; return; }
+    box.innerHTML = list.map(x => `<div onmousedown="hpszPickClient('${esc(x.c.id)}')" style="padding:7px 12px;cursor:pointer;border-bottom:1px solid #EEF2F7;font-size:13px;color:#1A2B42;" onmouseover="this.style.background='#F1F5FA'" onmouseout="this.style.background='#fff'"><b>${esc(x.c.name || '(bez nazwy)')}</b><div style="font-size:11px;color:#52627A;">${[x.c.city, x.c.phone, x.c.email].filter(Boolean).map(esc).join(' · ')}</div></div>`).join('')
+      + (total > list.length ? `<div style="padding:6px 12px;font-size:11px;color:#52627A;">Pokazano ${list.length} z ${total}. Zawęź wyszukiwanie.</div>` : '');
+    box.style.display = 'block';
+  };
+  window.hpszPickClient = function (id) {
+    S.clientId = id || null;
+    const c = (typeof clientsDb !== 'undefined' ? clientsDb : []).find(x => String(x.id) === String(id));
+    if (c) { S.client = { name: c.name || '', phone: c.phone || '', email: c.email || '', address: c.address || '' }; if (!S.objAddr) S.objAddr = [c.address, c.city].filter(Boolean).join(', '); }
+    save(); renderForm();
+  };
+  window.hpszToggleSel = function (id, on) {
+    const cur = (LAST && LAST.sel) ? LAST.sel.slice() : [];
+    const i = cur.indexOf(String(id));
+    if (on && i < 0) cur.push(String(id)); if (!on && i >= 0) cur.splice(i, 1);
+    S.sel = cur; save(); renderResults();
+  };
+
+  /* ---------- raport PDF ---------- */
+  function nextNumber(commit) {
+    const d = new Date(), k = '4climat_hpsz_cnt_' + d.getFullYear();
+    let n = 1; try { n = (parseInt(localStorage.getItem(k) || '0', 10) || 0) + 1; if (commit) localStorage.setItem(k, String(n)); } catch (e) {}
+    return 'DM-' + d.getFullYear() + '/' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(n).padStart(3, '0');
+  }
+  function buildDoc(commit) {
+    const R = LAST || compute();
+    const byId = {}; R.all.forEach(n => byId[String(n.id)] = n);
+    const roles = {}; R.proposals.forEach(p => roles[String(p.n.id)] = p);
+    const proposals = R.sel.map(id => byId[id]).filter(Boolean).map(n => {
+      const p = roles[String(n.id)];
+      return { role: p ? p.role : 'alt', label: p ? p.label : 'Wariant dodatkowy', n, photo: photoOf(n), reasons: H.reasons(n, R.req, R.load, R.dhw), energy: H.estimateEnergy(n, R.req, R.load, R.dhw, R.inp) };
+    });
+    const order = { rec: 0, eco: 1, prem: 2, alt: 3 };
+    proposals.sort((a, b) => order[a.role] - order[b.role]);
+    const sp = (typeof loadSalesProfile === 'function' ? loadSalesProfile() : null) || {};
+    const d = new Date();
+    return H.buildReportDoc({
+      client: S.client, obj: { address: S.objAddr, description: S.objDesc },
+      seller: { name: sp.salesName || '4Climat', role: sp.salesRole || '', phone: sp.salesPhone || '', email: sp.salesEmail || '' },
+      inp: Object.assign({}, R.inp, { zone: S.zone }), load: R.load, dhw: R.dhw, req: R.req, proposals,
+      opts: { showPrice: !!S.showPrice, showEnergy: !!S.showEnergy, notes: (S.notes || '').trim() },
+      logo: (typeof LOGO_DATA_URL !== 'undefined') ? LOGO_DATA_URL : null,
+      date: d.toLocaleDateString('pl-PL'), number: nextNumber(commit)
+    });
+  }
+  window.hpszReport = async function (mode) {
+    if (!LAST || !LAST.sel.length) { showToast('Wybierz co najmniej jeden wariant do raportu'); return; }
+    try {
+      const doc = buildDoc(mode === 'download');
+      const fname = 'Raport_doboru_PC_' + String(S.client.name || 'klient').replace(/[^\wąćęłńóśźżĄĆĘŁŃÓŚŹŻ-]+/g, '_') + '_' + new Date().toISOString().slice(0, 10) + '.pdf';
+      if (mode === 'download') { pdfMake.createPdf(doc).download(fname); showToast('Raport zapisany'); return; }
+      pdfMake.createPdf(doc).getBlob(blob => {
+        const url = URL.createObjectURL(blob);
+        document.getElementById('hpszPreview')?.remove();
+        const m = document.createElement('div');
+        m.id = 'hpszPreview';
+        m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;';
+        m.innerHTML = `<div style="background:#fff;border-radius:6px;width:min(1000px,100%);height:92vh;display:flex;flex-direction:column;">
+          <div style="padding:12px 16px;border-bottom:1px solid #E2E8F0;display:flex;gap:10px;align-items:center;"><div style="flex:1;font-size:14px;font-weight:700;color:#0A2647;">Raport doboru pompy ciepła</div>
+          <button type="button" class="v2-btn v2-btn--primary" data-act="dl"><i class="ti ti-download"></i> Pobierz PDF</button>
+          <button type="button" class="v2-btn v2-btn--ghost" data-act="x">Zamknij</button></div>
+          <iframe src="${url}" style="flex:1;border:0;width:100%;"></iframe></div>`;
+        m.addEventListener('click', ev => {
+          const a = ev.target.closest('[data-act]'); if (ev.target === m || (a && a.dataset.act === 'x')) { m.remove(); URL.revokeObjectURL(url); }
+          else if (a && a.dataset.act === 'dl') { const link = document.createElement('a'); link.href = url; link.download = fname; link.click(); }
+        });
+        document.body.appendChild(m);
+      });
+    } catch (e) { console.error(e); showToast('Błąd generowania raportu: ' + (e.message || e)); }
+  };
+
+  /* ---------- przeniesienie do oferty ---------- */
+  window.hpszToOffer = function (id) {
+    const p = (typeof hpProductsDb !== 'undefined' ? hpProductsDb : []).find(x => String(x.id) === String(id));
+    const R_ = (window.__hpszLast || {}); const nSel = (R_.all || []).find(x => String(x.id) === String(id));
+    if (!p) { showToast('Nie znaleziono produktu w bazie'); return; }
+    v2ShowSection('offers');
+    if (typeof v2SwitchOfferTab === 'function') v2SwitchOfferTab('wizard');
+    if (!wzState.basics) wzState.basics = {};
+    wzState.basics.scope = 'custom';
+    if (!Array.isArray(wzState.variants)) wzState.variants = [];
+    if (S.client.name && wzState.client && !wzState.client.name) {
+      wzState.client.name = S.client.name; wzState.client.phone = S.client.phone || ''; wzState.client.email = S.client.email || ''; wzState.client.address = S.objAddr || S.client.address || '';
+      if (S.clientId) wzState.client.linkedId = S.clientId;
+    }
+    wzAddCustomVariant();
+    const v = wzState.variants[wzState.variants.length - 1];
+    wzUniAddHpItem(v.id, p.id);
+    if (nSel && nSel.extTank) wzUniAddHpItem(v.id, nSel.extTank.id);
+    wzState.step = 'variants';
+    if (typeof wzSaveDraft === 'function') wzSaveDraft();
+    if (typeof wzRender === 'function') wzRender();
+  };
+})();
+
 </script>
 </body>
 </html>
