@@ -16813,6 +16813,7 @@ function wzCustomVariantUpdateItem(vid, idx, field, value) {
   else if (field === 'priceCat') v.items[idx].priceCat = parseFloat(String(value).replace(',', '.')) || 0;
   else if (field === 'installPrice') v.items[idx].installPrice = parseFloat(String(value).replace(',', '.')) || 0;
   else v.items[idx][field] = value;
+  if ((field === 'room' || field === 'qty') && typeof uniRelabel === 'function') { uniRelabel(v); if (typeof uniAutoName === 'function') uniAutoName(v); }
   wzSaveDraft();
   // Odśwież stan nawigacji — przycisk "Dalej" ma się odblokować gdy walidacja przechodzi
   if (typeof wzUpdateNav === 'function') wzUpdateNav();
@@ -16975,7 +16976,7 @@ function wzCustomVariantPickFromDb(vid, poolType) {
       const price = parseFloat(prod.cena) || 0;
 
       if (!Array.isArray(v.items)) v.items = [];
-      uniEnsureGroup(v, 'ac');
+      uniPickAcGroup(v, poolType);
       v.items.push({
         name: itemName.trim(),
         qty: 1,
@@ -17142,9 +17143,62 @@ function uniEnsureGroup(v, kind) {
   v.activeGroup = g.id;
   return g;
 }
+/* Systemy klimatyzacji: każdy split i każdy agregat multi tworzy własny system (grupę); jednostki wewnętrzne multi trafiają do ostatniego multi */
+function uniCatOf(it) { const c = it && it._dbCategory; return c === 'multi_zew' || c === 'multi_wew' ? 'multi' : (c === 'split' ? 'split' : ''); }
+function uniNewGroup(v, kind) {
+  const g = { id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), kind, name: UNI_KINDS[kind], auto: true };
+  v.groups.push(g); return g;
+}
+function uniPickAcGroup(v, poolType) {
+  if (!Array.isArray(v.groups)) v.groups = [];
+  const items = v.items || [], gs = v.groups;
+  const has = (g, cat) => items.some(it => it.groupId === g.id && it._dbCategory === cat);
+  const act = gs.find(g => g.id === v.activeGroup);
+  let g = null;
+  if (poolType === 'split') {
+    g = (act && act.auto && act.kind === 'split' && !items.some(it => it.groupId === act.id && !uniIsWork(it))) ? act : uniNewGroup(v, 'split');
+  } else if (poolType === 'multi_zew') {
+    g = (act && act.auto && act.kind === 'multi' && !has(act, 'multi_zew')) ? act : uniNewGroup(v, 'multi');
+  } else if (poolType === 'multi_wew') {
+    g = (act && act.kind === 'multi') ? act : ([...gs].reverse().find(x => x.kind === 'multi') || uniNewGroup(v, 'multi'));
+  } else {
+    return uniEnsureGroup(v, 'ac');
+  }
+  v.activeGroup = g.id; return g;
+}
+/* Rozdziela stare grupy, w których wpadły razem split i multi (lub dwa spliity), i nadaje nazwy "System n · Typ · Pomieszczenia" */
+function uniRelabel(v) {
+  if (!Array.isArray(v.groups) || !Array.isArray(v.items)) return;
+  const isAuto = g => g.auto || ['ac', 'multi', 'split'].includes(g.kind) && (!g.name || g.name === UNI_KINDS[g.kind]);
+  [...v.groups].forEach(g => {
+    if (!isAuto(g)) return;
+    const devs = v.items.filter(it => it.groupId === g.id && uniCatOf(it));
+    const splits = devs.filter(it => uniCatOf(it) === 'split'), multi = devs.filter(it => uniCatOf(it) === 'multi');
+    if (!(splits.length > 1 || (splits.length && multi.length))) { if (devs.length) { g.auto = true; g.kind = multi.length ? 'multi' : 'split'; } return; }
+    g.auto = true;
+    const at = v.groups.indexOf(g);
+    const extra = [];
+    const keepMulti = multi.length > 0;
+    g.kind = keepMulti ? 'multi' : 'split';
+    (keepMulti ? splits : splits.slice(1)).forEach(sp => { const ng = uniNewGroup(v, 'split'); v.groups.pop(); extra.push(ng); sp.groupId = ng.id; });
+    v.groups.splice(at + 1, 0, ...extra);
+    // prace/montaż pozostają przy pierwszym systemie
+  });
+  const auto = v.groups.filter(g => g.auto);
+  auto.forEach(g => {
+    const its = v.items.filter(it => it.groupId === g.id);
+    const devs = its.filter(it => !uniIsWork(it));
+    const rooms = [...new Set(devs.map(it => String(it.room || '').trim()).filter(Boolean))];
+    let t = g.kind === 'multi' ? 'Multisplit' : 'Split';
+    if (g.kind === 'multi') { const n = devs.filter(it => it._dbCategory === 'multi_wew').reduce((a, it) => a + (parseInt(it.qty) || 1), 0); if (n) t += ' ' + n + 'x1'; }
+    const rs = rooms.length > 1 ? rooms.slice(0, -1).join(', ') + ' i ' + rooms[rooms.length - 1] : (rooms[0] || '');
+    g._short = t;
+    g.name = (auto.length > 1 ? 'System ' + (auto.indexOf(g) + 1) + ' · ' : '') + t + (rs ? ' · ' + rs : '');
+  });
+}
 function uniAutoName(v) {
   if (v.name && !v._nameAuto && !/^(wariant|opcja|konfiguracja)\s*\d+$/i.test(String(v.name).trim())) return;
-  const n = (v.groups || []).filter(g => (v.items || []).some(it => it.groupId === g.id && !uniIsWork(it))).map(g => g.name).join(' + ');
+  const n = (v.groups || []).filter(g => (v.items || []).some(it => it.groupId === g.id && !uniIsWork(it))).map(g => g._short || g.name).join(' + ');
   v.name = n; v._nameAuto = !!n;
 }
 function uniLegacyNotes(v) {
@@ -17156,6 +17210,7 @@ function uniLegacyNotes(v) {
 }
 function uniIsWork(it) { return !!it && (it.kind === 'work' || it.kind === 'extra'); }
 function uniSortItems(v) {
+  uniRelabel(v);
   const gs = v.groups || [];
   if (!Array.isArray(v.items)) return;
   const kr = it => it.kind === 'extra' ? 2 : (it.kind === 'work' ? 1 : 0);
@@ -25540,7 +25595,7 @@ async function wzGeneratePdf(opts) {
               cardDesc: (it.cardDesc || '').trim(),
               cardPhoto: it.cardPhoto || ''
             })),
-            groups: (v.groups || []).map(g => ({ id: g.id, name: g.name || '', kind: g.kind || 'other' })),
+            groups: (uniRelabel(v), v.groups || []).map(g => ({ id: g.id, name: g.name || '', kind: g.kind || 'other' })),
             priceNet: itemsNet,              // suma pozycji po rabacie (klasyk patrzy na priceNet)
             qty: 1,
             installPrice: installNet,        // suma montaży (per pozycja + ogólny)
