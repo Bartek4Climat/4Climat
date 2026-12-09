@@ -19442,19 +19442,20 @@ function _ctrRenderUmowaFields(c) {
       </div>
     </div>
 
-    <div class="ss-section-h" style="margin:16px 0 8px;">5. Warunki firmowe (§ 1-§ 8, § 3 ust. 3, § 5 ust. 4, § 8 ust. 1)</div>
+    <div class="ss-section-h" style="margin:16px 0 8px;">5. Warunki firmowe</div>
+    ${_ctrUmowaVersionPicker(c)}
     <div style="background:#FFFBEB;border:1px solid #FDE68A;border-radius:4px;padding:10px 12px;margin-bottom:10px;font-size:12px;color:#B45309;">
       <i class="ti ti-info-circle"></i> Domyślne wartości firmowe 4Climat — zwykle nie edytujesz. Zmieniaj tylko jeśli warunki są inne dla tej konkretnej umowy.
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
-      <div>
+      ${_ctrUmowaVersion(c)==='2026' ? `<div>
         <label class="ss-label">Zaliczka (% wynagrodzenia)</label>
         <input type="number" step="1" min="0" max="100" class="ss-input" value="${d.advancePercent || 50}" onchange="_ctrSetData('advancePercent', parseInt(this.value) || 50)">
-      </div>
-      <div>
+      </div>` : ''}
+      ${_ctrUmowaVersion(c)==='2026' ? `<div>
         <label class="ss-label">Nazwa banku</label>
         <input type="text" class="ss-input" value="${escapeHtml(d.bankName || 'Erste Bank Polski')}" onchange="_ctrSetData('bankName', this.value)">
-      </div>
+      </div>` : ''}
       <div>
         <label class="ss-label">VAT %</label>
         <input type="number" step="1" class="ss-input" value="${c.vat_rate || 23}" onchange="_ctrSet('vat_rate', parseFloat(this.value) || 23); _ctrRecalcTotals()">
@@ -19467,18 +19468,18 @@ function _ctrRenderUmowaFields(c) {
         <label class="ss-label">Roboczogodzina prac dodatk. (zł netto)</label>
         <input type="number" step="1" class="ss-input" value="${d.extraWorkRate || 230}" onchange="_ctrSetData('extraWorkRate', parseFloat(this.value) || 230)">
       </div>
-      <div>
+      ${_ctrUmowaVersion(c)==='2026' ? `<div>
         <label class="ss-label">Kara umowna za nieudostępnienie (zł)</label>
         <input type="number" step="1" class="ss-input" value="${d.penaltyNoAccess || 600}" onchange="_ctrSetData('penaltyNoAccess', parseFloat(this.value) || 600)">
-      </div>
-      <div>
+      </div>` : ''}
+      ${_ctrUmowaVersion(c)==='2026' ? `<div>
         <label class="ss-label">Odstępne (% Wynagrodzenia)</label>
         <input type="number" step="1" class="ss-input" value="${d.withdrawalPercent || 20}" onchange="_ctrSetData('withdrawalPercent', parseInt(this.value) || 20)">
-      </div>
-      <div style="grid-column:span 3;">
+      </div>` : ''}
+      ${_ctrUmowaVersion(c)==='2026' ? `<div style="grid-column:span 3;">
         <label class="ss-label">E-mail do zgłoszeń gwarancyjnych (§ 6 ust. 5)</label>
         <input type="email" class="ss-input" value="${escapeHtml(d.warrantyEmail || 'kontakt@4climat.pl')}" onchange="_ctrSetData('warrantyEmail', this.value)">
-      </div>
+      </div>` : ''}
     </div>
 
     <div class="ss-section-h" style="margin:16px 0 8px;">6. Harmonogram realizacji (§ 1 ust. 7 — opcjonalne)</div>
@@ -20203,6 +20204,10 @@ async function previewContractPdf(contractId) {
   try {
     const src = c.snapshot || c;
     if (!src.data) throw new Error('Snapshot dokumentu jest niekompletny — otwórz i zapisz ponownie');
+    if (c.contract_type === 'umowa' && _ctrUmowaVersion(src) === '2027') {
+      const _cl = clientsDb.find(x => x.id === src.client_id) || {};
+      if (!String(_cl.email || '').trim()) showToast('Uwaga: brak e-maila Zamawiającego — we wzorze 2027 jest wymagany (doręczanie protokołu)');
+    }
     const docDef = _ctrBuildDocDef(src, c);
     if (!docDef) throw new Error('Ten typ dokumentu (' + c.contract_type + ') nie ma jeszcze generatora PDF');
 
@@ -20237,7 +20242,34 @@ function _ctrBuildDocDef(src, rec) {
 }
 
 /* PDF: Umowa główna — TEKST 1:1 z wzoru 4Climat */
+function _ctrUmowaVersionPicker(c) {
+  const auto = _ctrUmowaVersion({ contract_date: c.contract_date, data: {} });
+  const cur = (c.data && c.data.templateVersion) || '';
+  const eff = _ctrUmowaVersion(c);
+  const cl = (typeof clientsDb !== 'undefined' && clientsDb.find(x => x.id === c.client_id)) || {};
+  const warn = (eff === '2027' && !String(cl.email || '').trim())
+    ? '<div style="margin-top:8px;padding:8px 10px;background:#FEF2F2;border:1px solid #FECACA;border-radius:4px;font-size:12px;color:#B91C1C;"><i class="ti ti-alert-triangle"></i> Wzór 2027: e-mail Zamawiającego jest wymagany (na ten adres wysyłany jest protokół zakończenia prac). Uzupełnij go w karcie klienta.</div>'
+    : '';
+  return '<div style="margin-bottom:10px;"><label class="ss-label">Wzór umowy</label>'
+    + '<select class="ss-input" onchange="_ctrSetData(\'templateVersion\', this.value); _ctrRenderEditor()">'
+    + '<option value=""' + (cur === '' ? ' selected' : '') + '>Automatycznie wg daty zawarcia (teraz: wzór ' + auto + ')</option>'
+    + '<option value="2026"' + (cur === '2026' ? ' selected' : '') + '>Wzór 2026 (stare OWS, do 31.12.2026)</option>'
+    + '<option value="2027"' + (cur === '2027' ? ' selected' : '') + '>Wzór 2027 (nowe OWS, od 1.01.2027)</option>'
+    + '</select>' + warn + '</div>';
+}
+
+/* Wybór wzoru umowy: ręcznie (data.templateVersion) albo wg daty zawarcia — wzór 2027 od 1.01.2027 (nowe OWS). */
+function _ctrUmowaVersion(src) {
+  const d = (src && src.data) || {};
+  if (d.templateVersion === '2026' || d.templateVersion === '2027') return d.templateVersion;
+  const dt = String((src && src.contract_date) || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+  return dt >= '2027-01-01' ? '2027' : '2026';
+}
 function _ctrDocDefUmowa(src, rec) {
+  return _ctrUmowaVersion(src) === '2027' ? _ctrDocDefUmowa2027(src, rec) : _ctrDocDefUmowa2026(src, rec);
+}
+
+function _ctrDocDefUmowa2026(src, rec) {
   const client = clientsDb.find(x => x.id === src.client_id) || {};
   const d = src.data || {};
   const company = (d.company && typeof d.company === 'object') ? d.company : CTR_COMPANY_DEFAULT;
@@ -20541,6 +20573,189 @@ function _ctrDocDefUmowa(src, rec) {
     'Umowa została sporządzona w dwóch egzemplarzach, po jednym dla każdej ze stron.'
   ];
   p9.forEach((t, i) => content.push({ text: (i + 1) + '.  ' + t, margin: [0, 0, 0, 6] }));
+
+  // Postanowienia szczegółowe (opcjonalne)
+  if (d.specialTerms && String(d.specialTerms).trim()) {
+    content.push({ text: 'Postanowienia szczegółowe', bold: true, alignment: 'center', margin: [0, 14, 0, 8] });
+    content.push({ text: String(d.specialTerms), margin: [0, 0, 0, 10] });
+  }
+
+  // PODPISY
+  content.push({
+    margin: [0, 40, 0, 0],
+    columns: [
+      { width: '*', stack: [
+        { text: 'ZAMAWIAJĄCY', alignment: 'center', bold: true, fontSize: 11, margin: [0, 0, 0, 30] },
+        { text: '_______________________________', alignment: 'center', color: '#94A3B8' }
+      ]},
+      { width: '*', stack: [
+        { text: 'WYKONAWCA', alignment: 'center', bold: true, fontSize: 11, margin: [0, 0, 0, 30] },
+        { text: '_______________________________', alignment: 'center', color: '#94A3B8' }
+      ]}
+    ]
+  });
+
+  return {
+    pageSize: 'A4',
+    pageMargins: [50, 50, 50, 50],
+    defaultStyle: { font: 'Roboto', fontSize: 10.5, color: '#1A2332', lineHeight: 1.35, alignment: 'justify' },
+    content: content
+  };
+}
+
+function _ctrDocDefUmowa2027(src, rec) {
+  const client = clientsDb.find(x => x.id === src.client_id) || {};
+  const d = src.data || {};
+  const company = (d.company && typeof d.company === 'object') ? d.company : CTR_COMPANY_DEFAULT;
+  const items = Array.isArray(d.items) ? d.items : [];
+  const vatRate = parseFloat(src.vat_rate) || 23;
+
+  const totalNet = parseFloat(src.total_net) || 0;
+  const totalGross = parseFloat(src.total_gross) || 0;
+  const advancePct = 50;  // wzór 2027: zaliczka = 50% Wynagrodzenia (brutto)
+  const advanceGross = Math.round(totalGross * advancePct) / 100;
+  const bankAccount = d.bankAccount || '88 1090 2402 0000 0001 5962 4054';
+  const extraRate = parseFloat(d.extraWorkRate) || 230;
+
+  // Checkboxy typu instalacji
+  const chk = (isActive) => isActive ? '[X]' : '[  ]';
+  const isKl = d.scopeType === 'klimatyzacja';
+  const isHp = d.scopeType === 'pompa_ciepla';
+  const isWn = d.scopeType === 'wentylacja';
+  const isIn = d.scopeType === 'inne';
+
+  // Tabela wykazu urządzeń
+  const tableBody = [];
+  tableBody.push([
+    { text: 'Lp.', bold: true, alignment: 'center', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+    { text: 'Wyszczególnienie', bold: true, fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+    { text: 'j.m.', bold: true, alignment: 'center', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+    { text: 'ilość', bold: true, alignment: 'center', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+    { text: 'Cena netto', bold: true, alignment: 'right', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] }
+  ]);
+  items.forEach((it, i) => {
+    tableBody.push([
+      { text: String(i + 1), alignment: 'center', margin: [4, 4, 4, 4] },
+      { text: String(it.name || ''), margin: [4, 4, 4, 4] },
+      { text: String(it.unit || 'szt.'), alignment: 'center', margin: [4, 4, 4, 4] },
+      { text: String(it.qty || 1), alignment: 'center', margin: [4, 4, 4, 4] },
+      { text: _ctrFmtPln((parseFloat(it.qty)||1) * (parseFloat(it.priceNet)||0)), alignment: 'right', margin: [4, 4, 4, 4] }
+    ]);
+  });
+  tableBody.push([
+    { text: 'Suma', colSpan: 4, alignment: 'right', bold: true, margin: [4, 6, 4, 6] },
+    { text: '' }, { text: '' }, { text: '' },
+    { text: _ctrFmtPln(totalNet), alignment: 'right', bold: true, margin: [4, 6, 4, 6] }
+  ]);
+
+  const content = [];
+
+  // NAGŁÓWEK
+  content.push({ text: 'UMOWA nr ' + (src.contract_number || '—'), fontSize: 16, bold: true, alignment: 'center', margin: [0, 0, 0, 12] });
+  content.push({ text: 'zawarta w dniu ' + _ctrFmtDate(src.contract_date) + ' pomiędzy:', margin: [0, 0, 0, 14] });
+
+  // STRONA 1 — Zamawiający
+  content.push({ text: '1.  ' + (client.name || '(imię i nazwisko / nazwa)'), bold: true, margin: [0, 0, 0, 4] });
+  if (client.address) content.push({ text: client.address, margin: [16, 0, 0, 2] });
+  content.push({ text: 'NIP: ' + (client.nip || '…………………………………………………'), margin: [16, 0, 0, 2] });
+  content.push({ text: 'REGON: ' + (client.regon || '…………………………………………'), margin: [16, 0, 0, 2] });
+  content.push({ text: 'telefon: ' + (client.phone || '…………………………………'), margin: [16, 0, 0, 2] });
+  content.push({ text: 'e-mail: ' + (client.email || '…………………………………'), margin: [16, 0, 0, 6] });
+  content.push({ text: 'zwanym/ą dalej Zamawiającym;', margin: [16, 0, 0, 10] });
+
+  content.push({ text: 'a,', margin: [0, 0, 0, 10] });
+
+  // STRONA 2 — Wykonawca
+  content.push({ text: '2.  Firmą ' + _ctrCleanCompanyName(company.name) + ' z siedzibą we Wrocławiu', bold: true, margin: [0, 0, 0, 4] });
+  content.push({ text: company.address || CTR_COMPANY_DEFAULT.address, margin: [16, 0, 0, 2] });
+  content.push({ text: 'NIP: ' + (company.nip || CTR_COMPANY_DEFAULT.nip), margin: [16, 0, 0, 2] });
+  content.push({ text: 'REGON: ' + (company.regon || CTR_COMPANY_DEFAULT.regon), margin: [16, 0, 0, 2] });
+  content.push({ text: 'reprezentowaną przez ' + (company.representedBy || 'Tomasz Dobryniewski'), margin: [16, 0, 0, 6] });
+  content.push({ text: 'zwaną dalej Wykonawcą.', margin: [16, 0, 0, 16] });
+
+  // § 1 PRZEDMIOT UMOWY
+  content.push({ text: '§ 1', bold: true, alignment: 'center', margin: [0, 8, 0, 4] });
+  content.push({ text: 'Przedmiot umowy', bold: true, alignment: 'center', margin: [0, 0, 0, 10] });
+
+  content.push({ text: '1.  Zamawiający zleca Wykonawcy wykonanie przedmiotu umowy, tj. wykonanie instalacji:', margin: [0, 0, 0, 6] });
+  content.push({ text: chk(isHp) + '  pompy ciepła;', margin: [16, 0, 0, 3] });
+  content.push({ text: chk(isKl) + '  klimatyzacji;', margin: [16, 0, 0, 3] });
+  content.push({ text: chk(isWn) + '  wentylacji;', margin: [16, 0, 0, 3] });
+  content.push({ text: chk(isIn) + '  inne' + (isIn && d.scopeOther ? ': ' + d.scopeOther : '') + ';', margin: [16, 0, 0, 8] });
+  content.push({ text: 'w budynku wskazanym w ust. 2 Umowy, składającej się z:', margin: [16, 0, 0, 8] });
+
+  content.push({
+    table: { headerRows: 1, widths: [24, '*', 40, 40, 80], body: tableBody },
+    layout: {
+      hLineColor: function() { return '#C7D8E8'; },
+      vLineColor: function() { return '#C7D8E8'; },
+      hLineWidth: function() { return 0.5; },
+      vLineWidth: function() { return 0.5; }
+    },
+    margin: [0, 0, 0, 10]
+  });
+
+  // § 1 ust. 2 — miejsce wykonania
+  content.push({ text: '2.  Miejscem wykonania przedmiotu umowy jest: ' + (d.buildingAddress || '……………………………………………………………………………………………………………………'), margin: [0, 8, 0, 4] });
+  if (d.buildingDescription) content.push({ text: d.buildingDescription, italics: true, margin: [16, 0, 0, 4] });
+  content.push({ text: '(opis parametrów budynku)', italics: true, fontSize: 9, color: '#94A3B8', alignment: 'center', margin: [0, 0, 0, 8] });
+
+  // § 1 ust. 3-6 — wzór 2027
+  const _s1 = {"3": "Wynagrodzenie Wykonawcy za wykonanie przedmiotu umowy wynosi …………… zł netto, …………… zł brutto (dalej: Wynagrodzenie) i obejmuje cenę urządzeń oraz usługi montażu wskazane w tabeli powyżej. Cena jest wiążąca i nie ulega zmianie z powodu zmiany cen przez producenta po zawarciu umowy, z zastrzeżeniem § 3 ust. 6 i 7 oraz prac dodatkowych, na które Zamawiający wyrazi zgodę. Stawka podatku VAT zostanie ustalona według obowiązujących przepisów prawa. Wynagrodzenie jest płatne w dwóch częściach: 50% Wynagrodzenia jako zaliczka na zasadach określonych w ust. 4 oraz 50% Wynagrodzenia w dniu zakończenia montażu wskazanym w protokole zakończenia prac, na podstawie faktury końcowej. Płatności można dokonać przelewem bankowym, kartą płatniczą stacjonarnie w biurze Wykonawcy przy ul. Braniborskiej 14 we Wrocławiu lub gotówką.", "4": "Zamawiający zobowiązuje się zapłacić Wykonawcy zaliczkę w wysokości 50 % Wynagrodzenia określonego w ust. 3, tj. kwotę …………… zł, przed przystąpieniem Wykonawcy do realizacji, przelewem na rachunek bankowy Wykonawcy prowadzony przez Erste Bank Polska pod numerem: 88 1090 2402 0000 0001 5962 4054. Wykonawca przystępuje do realizacji umowy (w tym do zamówienia urządzeń) po otrzymaniu zaliczki (w przypadku przelewu – po jej zaksięgowaniu na rachunku bankowym) i do tego czasu może wstrzymać jej wykonanie. Zaliczkę można też zapłacić kartą lub gotówką w biurze Wykonawcy. Wpłata zaliczki stanowi podstawę wystawienia faktury zaliczkowej. W tytule przelewu zaliczki Zamawiający wskaże numer umowy oraz dane Wykonawcy, tj. 4Climat Tomasz Dobryniewski Consulting, ul. Braniborska 14, 53-680 Wrocław, NIP: 8970001240. O zmianie numeru rachunku Wykonawca informuje wyłącznie pisemnie lub e-mailem z domeny 4climat.pl.", "5": "Jeżeli Zamawiający nie udostępni miejsca wykonania przedmiotu umowy w ustalonym przez Strony terminie z przyczyn leżących po jego stronie, Wykonawca może żądać zwrotu udokumentowanych kosztów, które w związku z tym poniósł, w szczególności kosztów przechowywania elementów instalacji potrzebnych do wykonania przedmiotu umowy.", "6": "Jeżeli zapłata Wynagrodzenia następuje ze środków pochodzących z kredytu lub pożyczki udzielonej przez osobę trzecią, za dzień zapłaty uważa się dzień wpływu środków na rachunek bankowy Wykonawcy. Odmowa udzielenia kredytu lub pożyczki przez osobę trzecią nie zwalnia Zamawiającego z obowiązku zapłaty Wynagrodzenia, co nie ogranicza uprawnień Zamawiającego będącego konsumentem wynikających z przepisów o umowach powiązanych. Środki, które wpłynęły na rachunek Wykonawcy przed zakończeniem montażu, stanowią zaliczkę na poczet Wynagrodzenia i zostaną objęte fakturą zaliczkową."};
+  const _dots = /…{3,}/;
+  const _fill = (t) => {
+    if (totalGross > 0) {
+      t = t.replace(/…+ zł netto, …+ zł brutto/, _ctrFmtPln(totalNet) + ' netto, ' + _ctrFmtPln(totalGross) + ' brutto');
+      t = t.replace(/tj\. kwotę …+ zł/, 'tj. kwotę ' + _ctrFmtPln(advanceGross));
+    }
+    if (bankAccount !== '88 1090 2402 0000 0001 5962 4054') t = t.split('88 1090 2402 0000 0001 5962 4054').join(bankAccount);
+    return t;
+  };
+  ['3', '4', '5', '6'].forEach(k => content.push({ text: k + '.  ' + _fill(_s1[k]), margin: [0, 0, 0, 8] }));
+
+
+  // § 1 ust. 7 — Harmonogram realizacji (tylko jeśli są etapy)
+  const schedule = Array.isArray(d.scheduleItems) ? d.scheduleItems.filter(s => s.stage || s.description || s.plannedDate) : [];
+  if (schedule.length > 0) {
+    content.push({ text: '7.  Strony ustalają następujący harmonogram realizacji przedmiotu umowy:', margin: [0, 0, 0, 6] });
+    const scheduleTableBody = [[
+      { text: 'Etap', bold: true, alignment: 'center', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+      { text: 'Zakres prac', bold: true, fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] },
+      { text: 'Termin planowany', bold: true, alignment: 'center', fillColor: '#EEF2F7', color: '#0F3461', margin: [4, 5, 4, 5] }
+    ]];
+    schedule.forEach(s => {
+      scheduleTableBody.push([
+        { text: String(s.stage || '—'), alignment: 'center', bold: true, margin: [4, 5, 4, 5] },
+        { text: String(s.description || '—'), margin: [4, 5, 4, 5] },
+        { text: s.plannedDate ? _ctrFmtDate(s.plannedDate) : '—', alignment: 'center', margin: [4, 5, 4, 5] }
+      ]);
+    });
+    content.push({
+      table: { headerRows: 1, widths: [50, '*', 100], body: scheduleTableBody },
+      layout: {
+        hLineColor: function() { return '#C7D8E8'; },
+        vLineColor: function() { return '#C7D8E8'; },
+        hLineWidth: function() { return 0.5; },
+        vLineWidth: function() { return 0.5; }
+      },
+      margin: [0, 0, 0, 12]
+    });
+  }
+
+  // § 2-§ 9 — wzór 2027 (tekst 1:1 z pliku „Umowa 4Climat - wzor dla klienta”)
+  const _secs = [{"n": 2, "title": "Sposób wykonania umowy", "items": [{"num": "1", "text": "Wykonawca zobowiązuje się wykonać przedmiot umowy z należytą starannością i rzetelnością, zgodnie z ofertą, przepisami prawa budowlanego, normami technicznymi, przepisami o ochronie środowiska, zaleceniami producentów urządzeń oraz zasadami wiedzy technicznej, przy użyciu osób posiadających wymagane prawem uprawnienia i certyfikaty.", "subs": [], "bullets": []}, {"num": "2", "text": "Termin realizacji umowy ulega przedłużeniu o czas trwania przeszkody niezależnej od Wykonawcy, w szczególności siły wyższej, wojny, stanu nadzwyczajnego, stanu epidemii lub zagrożenia epidemicznego, pożaru, powodzi, warunków atmosferycznych uniemożliwiających bezpieczne lub zgodne z technologią wykonanie prac, nieudostępnienia miejsca montażu oraz braku jego przygotowania przez Zamawiającego. Wykonawca niezwłocznie informuje Zamawiającego o przedłużeniu terminu i podaje nowy planowany termin. Jeżeli Zamawiający jest przedsiębiorcą, termin przedłuża się także o czas opóźnienia producenta lub dostawcy, o ile Wykonawca dochował należytej staranności przy zamówieniu urządzeń. W przypadku Zamawiającego będącego konsumentem opóźnienie dostawcy nie wyłącza odpowiedzialności Wykonawcy.", "subs": [], "bullets": []}, {"num": "3", "text": "Jeżeli przedłużenie terminu realizacji umowy z przyczyn wskazanych w ust. 2 przekracza 60 dni, każda ze Stron może odstąpić od umowy w niewykonanym zakresie. Wykonawca zwraca wówczas wpłacone kwoty w terminie 14 dni od odstąpienia, z zastrzeżeniem, że wobec Zamawiającego będącego przedsiębiorcą może potrącić udokumentowane koszty towaru zamówionego na potrzeby umowy, którego nie można zwrócić dostawcy.", "subs": [], "bullets": []}, {"num": "4", "text": "Po zakończeniu prac Wykonawca zgłasza gotowość do odbioru, a Strony sporządzają protokół zakończenia prac, obejmujący uruchomienie urządzeń i instruktaż obsługi. Zamawiający może uczestniczyć w odbiorze osobiście lub przez osobę przez siebie upoważnioną. Zastrzeżenia co do stanu prac Zamawiający zgłasza w protokole. Wady nieistotne nie uzasadniają odmowy podpisania protokołu; odnotowuje się je w protokole i usuwa w uzgodnionym terminie. Protokół zakończenia prac może zostać sporządzony przez Wykonawcę i doręczony Zamawiającemu w formie elektronicznej, e-mailem na adres wskazany w komparycji umowy, także wtedy, gdy Zamawiający nie uczestniczył w odbiorze lub nie podpisał protokołu. Protokół uważa się za doręczony z chwilą wysłania go na ten adres w sposób umożliwiający zapoznanie się z jego treścią. W protokole wskazuje się datę zakończenia prac, zakres wykonanych prac oraz dane uruchomienia urządzeń. Zamawiający może w terminie 7 dni od doręczenia zgłosić e-mailem lub pisemnie uzasadnione zastrzeżenia co do stanu prac. Brak zastrzeżeń w tym terminie oznacza przyjęcie protokołu, o czym Wykonawca pouczy Zamawiającego w wiadomości z protokołem. Przyjęcie protokołu nie pozbawia Zamawiającego uprawnień z tytułu rękojmi i gwarancji ani z tytułu wad ukrytych.", "subs": [], "bullets": []}, {"num": "5", "text": "Wykonawca ponosi odpowiedzialność za zniszczenia i uszkodzenia przedmiotu umowy oraz szkody powstałe w miejscu wykonania prac na skutek działania lub zaniechania Wykonawcy albo osób, którymi posługuje się przy wykonywaniu umowy, na zasadach ogólnych.", "subs": [], "bullets": []}, {"num": "6", "text": "Wykonawca nie odpowiada za ewentualne zniszczenia i uszkodzenia przedmiotu umowy lub szkody powstałe na terenie budowy, na skutek siły wyższej lub działania, a także zaniechania osób trzecich za które odpowiedzialności nie ponosi.", "subs": [], "bullets": []}, {"num": "7", "text": "Wykonawca nie odpowiada za uszkodzenia ukrytych instalacji lub elementów budynku (m.in. instalacji gazowych, elektrycznych, wodociągowych, światłowodowych), których przebieg nie był mu znany ani nie dał się ustalić przy zachowaniu należytej staranności, jeżeli Zamawiający o nich nie poinformował lub nie udostępnił posiadanej dokumentacji.", "subs": [], "bullets": []}, {"num": "8", "text": "Komunikacja między Wykonawcą i Zamawiającym może odbywać się również przez środki komunikacji elektronicznej, w szczególności poprzez komunikację mailową. Dla potrzeb stosowania środków komunikacji elektronicznej Zamawiający oświadcza, że adres mailowy wskazany przez niego w komparycji umowy jest przez niego bieżąco używany.", "subs": [], "bullets": []}, {"num": "9", "text": "Strony ustalają, że wytwórcą odpadów powstałych w związku z montażem (w szczególności opakowań po montowanych urządzeniach i resztek materiałów instalacyjnych, z wyłączeniem czynnika chłodniczego) jest Zamawiający, który zapewnia ich zagospodarowanie zgodnie z przepisami o odpadach. Na życzenie Zamawiającego Wykonawca może za wynagrodzeniem wskazanym w ofercie zabrać te odpady i przekazać je podmiotowi uprawnionemu. Demontaż i zagospodarowanie dotychczasowych urządzeń następuje tylko wtedy, gdy przewiduje to oferta; w pozostałych przypadkach dotychczasowe urządzenia pozostają własnością Zamawiającego, który przekazuje je podmiotowi uprawnionemu do odbioru zużytego sprzętu. Czynnik chłodniczy z demontowanego urządzenia odzyskuje Wykonawca lub podmiot posiadający wymagane uprawnienia.", "subs": [], "bullets": []}]}, {"n": 3, "title": "Prawa i obowiązki Wykonawcy", "items": [{"num": "1", "text": "Wykonawca może powierzyć wykonanie części lub całości przedmiotu umowy podwykonawcom posiadającym odpowiednie kwalifikacje i odpowiada za ich działania i zaniechania jak za własne.", "subs": [], "bullets": []}, {"num": "2", "text": "Jeżeli w trakcie realizacji okaże się konieczne wykonanie prac lub użycie materiałów nieobjętych umową, w szczególności z powodu stanu instalacji, którego nie dało się ustalić podczas wizji lokalnej, lub z powodu zmiany zakresu na wniosek Zamawiającego, Wykonawca niezwłocznie informuje Zamawiającego o zakresie i koszcie tych prac. Prace dodatkowe wykonuje się wyłącznie za zgodą Zamawiającego udzieloną w formie dokumentowej (e-mail, wiadomość SMS) lub w protokole; bez tej zgody Wykonawca nie wykonuje prac dodatkowych i nie pobiera za nie opłat. Zamawiający może:", "subs": [["a", "zlecić wykonanie prac dodatkowych Wykonawcy za odrębnym wynagrodzeniem wskazanym w ofercie dodatkowej, obejmującym koszt materiałów oraz robociznę według stawki 230 zł netto za roboczogodzinę;"], ["b", "zlecić wykonanie prac dodatkowych osobie trzeciej;"], ["c", "żądać dokończenia prac w pierwotnym zakresie, o ile jest to technicznie możliwe, bezpieczne i zgodne z przepisami oraz zasadami wiedzy technicznej, albo odstąpić od umowy w niewykonanym zakresie z rozliczeniem prac wykonanych."]], "bullets": []}, {"num": "3", "text": "Wynagrodzenie za prace dodatkowe, na które Zamawiający wyraził zgodę, jest płatne w terminie wskazanym na fakturze VAT, nie krótszym niż 7 dni od jej wystawienia. Wykonawca może odstąpić od umowy w niewykonanym zakresie, jeżeli wykonanie prac w pierwotnym zakresie jest niemożliwe, zagraża bezpieczeństwu lub prowadziłoby do niezgodności z przepisami lub zasadami wiedzy technicznej.", "subs": [], "bullets": []}, {"num": "4", "text": "Wykonawca ma prawo odstąpić od umowy w zakresie montażu, jeżeli Zamawiający: (a) opóźnia przekazanie miejsca wykonania przedmiotu umowy o ponad 14 dni od uzgodnionego terminu mimo wezwania; (b) nie udziela lub zataja informacje niezbędne do montażu, wskutek czego jego wykonanie jest niemożliwe w terminie lub z przyczyn technicznych w ogóle; (c) uporczywie odmawia współdziałania po wezwaniu w formie dokumentowej z pouczeniem o zamiarze odstąpienia i wyznaczeniu dodatkowego terminu nie krótszego niż 3 dni robocze. W przypadku (c) Wykonawca może odstąpić od umowy w terminie 30 dni od bezskutecznego upływu tego terminu. Rozliczenie następuje zgodnie z § 5.", "subs": [], "bullets": []}, {"num": "5", "text": "Wykonawca może wykonywać zdjęcia dokumentujące stan miejsca montażu i wykonane prace w celu sporządzenia protokołów oraz ochrony roszczeń. Zamawiający, zawierając umowę, wyraża zgodę na nieodpłatne publikowanie zdjęć zamontowanych urządzeń i wykonanych prac w materiałach marketingowych Wykonawcy (strona internetowa, media społecznościowe, materiały drukowane i elektroniczne) w sposób niepozwalający zidentyfikować Zamawiającego (bez adresu, danych osobowych, wizerunku osób i danych identyfikujących wnętrza). Zamawiający może w każdej chwili cofnąć zgodę, przesyłając wiadomość na adres kontakt@4climat.pl, co nie wpływa na zgodność z prawem publikacji dokonanych przed cofnięciem ani na wykonanie umowy. Zdjęcia umożliwiające identyfikację Zamawiającego, jego nieruchomości lub osób wymagają odrębnej zgody. Prawa autorskie do zdjęć wykonanych przez Wykonawcę przysługują Wykonawcy.", "subs": [], "bullets": []}, {"num": "6", "text": "Jeżeli producent wycofa z oferty któryś z elementów instalacji opisanych w § 1 ust. 1 Umowy, Wykonawca niezwłocznie zawiadamia o tym Zamawiającego i proponuje zamiennik o parametrach nie niższych niż wycofany element. Zastosowanie zamiennika wymaga zgody Zamawiającego, w tym zgody na ewentualną dopłatę. Jeżeli cena zamiennika jest niższa, Wynagrodzenie ulega obniżeniu o różnicę. Brak zgody uprawnia każdą ze Stron do odstąpienia od umowy bez kosztów; Wykonawca zwraca wówczas wpłacone kwoty w terminie 14 dni. Jeżeli Zamawiający jest przedsiębiorcą, zgodę uznaje się za udzieloną, gdy zamiennik ma parametry nie niższe, a jego cena nie jest wyższa.", "subs": [], "bullets": []}, {"num": "7", "text": "Jeżeli po zawarciu umowy, a przed rozpoczęciem jej wykonywania, koszty materiałów i urządzeń podlegających montażowi wzrosną o ponad 25% z przyczyn niezależnych od Wykonawcy, których Strony nie przewidywały przy zawieraniu umowy, Strony podejmą negocjacje co do zmiany Wynagrodzenia. Jeżeli w ciągu 14 dni nie dojdzie do porozumienia, każda ze Stron może odstąpić od umowy. Wykonawca zwraca wówczas wpłacone kwoty w całości w terminie 14 dni, z zastrzeżeniem, że wobec Zamawiającego będącego przedsiębiorcą może potrącić udokumentowane koszty towaru zamówionego na potrzeby umowy, którego nie można zwrócić dostawcy.", "subs": [], "bullets": []}]}, {"n": 4, "title": "Prawa i obowiązki Zamawiającego", "items": [{"num": "1", "text": "Zamawiający jest zobowiązany do: (a) udostępnienia miejsca wykonania przedmiotu umowy na czas obmiaru, montażu, odbioru i sporządzania protokołów oraz przygotowania go w sposób umożliwiający montaż (dostęp do pomieszczeń i elewacji, usunięcie lub zabezpieczenie mebli i przedmiotów wartościowych); (b) zapewnienia mediów niezbędnych do wykonania prac, w szczególności zasilania elektrycznego, oraz instalacji elektrycznej spełniającej wymagania wskazane w ofercie, przy czym Wykonawca weryfikuje te parametry w zakresie możliwym podczas wizji lokalnej i informuje Zamawiającego o stwierdzonych niezgodnościach, a koszt prac uzupełniających podlega § 3 ust. 2; (c) poinformowania Wykonawcy o przebiegu ukrytych instalacji (gazowych, elektrycznych, wodociągowych, grzewczych, światłowodowych i innych) oraz udostępnienia posiadanej dokumentacji; (d) zapłaty Wynagrodzenia oraz kosztów dodatkowych, na które wyraził zgodę.", "subs": [], "bullets": []}, {"num": "2", "text": "Zamawiający ponosi odpowiedzialność za uszkodzenia przedmiotu umowy i materiałów użytych do realizacji umowy powstałe z jego winy lub z winy osób, za które odpowiada, w tym innych wykonawców zatrudnionych przez Zamawiającego.", "subs": [], "bullets": []}, {"num": "3", "text": "Zamawiający odpowiada za uzyskanie zgód, uzgodnień i zgłoszeń, do których jest zobowiązany jako właściciel lub użytkownik nieruchomości (w szczególności zgody wspólnoty lub spółdzielni mieszkaniowej albo właściciela budynku). Wykonawca udziela mu na żądanie informacji technicznych i dokumentów niezbędnych do ich uzyskania. Wykonawca nie jest zobowiązany do występowania w imieniu Zamawiającego, o ile oferta nie stanowi inaczej.", "subs": [], "bullets": []}, {"num": "4", "text": "Zamawiający ma prawo odstąpić od umowy w zakresie montażu, jeżeli Wykonawca opóźnia rozpoczęcie lub wykonanie prac w taki sposób, że ukończenie ich w terminie nie jest prawdopodobne, albo opóźnienie przekracza 30 dni od uzgodnionego terminu z przyczyn niezależnych od Zamawiającego i niewynikających z okoliczności wskazanych w § 2 ust. 2, i opóźnienie to trwa mimo wyznaczenia Wykonawcy dodatkowego, odpowiedniego terminu nie krótszego niż 14 dni. Uprawnienia ustawowe Zamawiającego będącego konsumentem nie ulegają ograniczeniu.", "subs": [], "bullets": []}]}, {"n": 5, "title": "Rozliczenie w razie odstąpienia od umowy", "items": [{"num": "1", "text": "W przypadku odstąpienia od umowy przez Zamawiającego z przyczyn leżących po stronie Wykonawcy albo na podstawie przepisów lub postanowień umowy dopuszczających odstąpienie bez kosztów (w tym na podstawie § 2 ust. 3, § 3 ust. 6 i 7, § 4 ust. 4 oraz § 8), Wykonawca zwraca wszystkie wpłacone kwoty w terminie 14 dni od odstąpienia. Strony nie przewidują kar umownych.", "subs": [], "bullets": []}, {"num": "2", "text": "W przypadku odstąpienia od umowy przez Zamawiającego w innych przypadkach albo rezygnacji z jej wykonania Wykonawca zwraca zaliczkę po potrąceniu udokumentowanych kosztów poniesionych w związku z wykonywaniem umowy, w szczególności kosztów wykonanych prac, wizji lokalnej i dojazdu (o ile oferta wskazywała ich odpłatność) oraz towaru zamówionego na potrzeby umowy, którego nie można zwrócić dostawcy. Potrącenie nie może przekroczyć wysokości zaliczki. Zwrot następuje w terminie 14 dni od odstąpienia.", "subs": [], "bullets": []}, {"num": "3", "text": "W przypadku odstąpienia od umowy przez Wykonawcę na podstawie § 3 ust. 4 rozliczenie następuje na zasadach określonych w ust. 2. Na wniosek Zamawiającego Wykonawca może dostarczyć zamówiony towar w trybie sprzedaży bez montażu, z rozliczeniem wykonanej robocizny.", "subs": [], "bullets": []}]}, {"n": 6, "title": "Gwarancja", "items": [{"num": "1", "text": "Wykonawca udziela Zamawiającemu gwarancji na wykonany montaż na okres 24 miesięcy od dnia zakończenia montażu wskazanego w protokole zakończenia prac, na warunkach określonych w niniejszym paragrafie oraz w karcie gwarancyjnej. Gwarantem urządzeń jest ich producent, na warunkach określonych w karcie gwarancyjnej producenta, chyba że karta gwarancyjna lub oferta wskazuje Wykonawcę jako gwaranta. Wykonawca wspiera Zamawiającego w zgłaszaniu i obsłudze zgłoszeń gwarancyjnych.", "subs": [], "bullets": []}, {"num": "2", "text": "Potwierdzeniem udzielenia gwarancji jest karta gwarancyjna przekazana Zamawiającemu. Gwarancja jest niezależna od uprawnień Zamawiającego będącego konsumentem z tytułu rękojmi, które nie ulegają ograniczeniu na skutek jej udzielenia.", "subs": [], "bullets": []}, {"num": "3", "text": "Zamawiający zobowiązuje się wykonywać przeglądy techniczne zgodnie z zaleceniami producenta, które Wykonawca wskazuje w protokole lub karcie gwarancyjnej. Niezachowanie terminów i zakresu przeglądów może skutkować utratą gwarancji w zakresie i na zasadach określonych w karcie gwarancyjnej, o ile brak przeglądu miał wpływ na powstanie wady. Wykonawca oferuje wykonywanie przeglądów w ramach swoich usług.", "subs": [], "bullets": []}, {"num": "4", "text": "Gwarancja Wykonawcy na montaż nie obejmuje wad urządzeń i materiałów nabytych przez Zamawiającego we własnym zakresie; roszczenia z tego tytułu Zamawiający kieruje do producenta lub dostawcy. Nie ogranicza to uprawnień Zamawiającego będącego konsumentem z tytułu rękojmi.", "subs": [], "bullets": []}, {"num": "5", "text": "Wady i usterki Zamawiający zgłasza niezwłocznie po ich stwierdzeniu, e-mailem na adres kontakt@4climat.pl, telefonicznie pod numerem 500 191 918 lub pisemnie na adres Wykonawcy. Zwłoka w zgłoszeniu nie powoduje utraty uprawnień z tytułu rękojmi i gwarancji, jednak Zamawiający odpowiada za powiększenie wady lub szkody, którego można było uniknąć przez niezwłoczne zgłoszenie.", "subs": [], "bullets": []}, {"num": "6", "text": "Wykonawca usuwa wady objęte gwarancją bez zbędnej zwłoki, nie później niż w terminie 30 dni od zgłoszenia i udostępnienia urządzenia, a jeżeli usunięcie wymaga części oczekiwanych od producenta, informuje Zamawiającego o przewidywanym terminie.", "subs": [], "bullets": []}, {"num": "7", "text": "Gwarancja Wykonawcy na montaż nie obejmuje wad powstałych na skutek:", "subs": [["a", "uszkodzeń mechanicznych, termicznych lub celowego uszkodzenia sprzętu, zdarzeń losowych, powodzi, pożarów, wyładowań atmosferycznych i innych klęsk żywiołowych, wojny oraz przepięć w sieci zasilającej niewynikających z wadliwego montażu;"], ["b", "użytkowania lub konserwacji niezgodnych z instrukcją obsługi, w tym braku czyszczenia filtrów, oraz użytkowania niezgodnego z przeznaczeniem urządzenia;"], ["c", "samowolnych napraw, przeróbek lub zmian w konstrukcji dokonanych przez osoby nieupoważnione przez Wykonawcę lub producenta, w zakresie, w jakim miały wpływ na wadę;"], ["d", "wad instalacji lub warunków niewchodzących w zakres prac Wykonawcy, w szczególności wadliwej instalacji elektrycznej Zamawiającego lub zasilania niezgodnego z wymaganiami urządzenia, o ile Wykonawca poinformował o nich Zamawiającego przed montażem lub nie miał możliwości ich stwierdzenia;"], ["e", "normalnego zużycia eksploatacyjnego części i materiałów eksploatacyjnych, w szczególności filtrów i baterii do pilotów;"], ["f", "uszkodzeń spowodowanych przez zwierzęta lub czynniki zewnętrzne w zakresie, w jakim nie wynikają z wadliwego doboru lub montażu."]], "bullets": []}, {"num": "8", "text": "Wyłączenia te nie dotyczą wad wynikających z wadliwego doboru, montażu lub uruchomienia wykonanych przez Wykonawcę ani uprawnień Zamawiającego będącego konsumentem z tytułu rękojmi. Szczegółowe warunki gwarancji i serwisu określa karta gwarancyjna.", "subs": [], "bullets": []}]}, {"n": 7, "title": "Klauzula informacyjna RODO", "items": [{"num": "1", "text": "Zgodnie z art. 13 ust. 1 i 2 Rozporządzenia Parlamentu Europejskiego i Rady (UE) 2016/679 z dnia 27 kwietnia 2016 r. w sprawie ochrony osób fizycznych w związku z przetwarzaniem danych osobowych i w sprawie swobodnego przepływu takich danych oraz uchylenia dyrektywy 95/46/WE (ogólne rozporządzenie o ochronie danych, dalej: „RODO”) Wykonawca informuje, że:", "subs": [], "bullets": ["administratorem danych osobowych Zamawiającego jest Tomasz Dobryniewski prowadzący działalność gospodarczą pod firmą 4Climat Tomasz Dobryniewski Consulting, ul. Braniborska 14, 53-680 Wrocław, NIP: 8970001240, tel. 500 191 918, e-mail: kontakt@4climat.pl;", "dane osobowe są przetwarzane w celu przedstawienia oferty, zawarcia i wykonania umowy, realizacji uprawnień z tytułu rękojmi i gwarancji, wypełnienia obowiązków prawnych, realizacji prawnie uzasadnionego interesu administratora oraz, za zgodą Zamawiającego, w celach promocyjnych;"]}, {"num": "2", "text": "Dane osobowe są przetwarzane na podstawie art. 6 ust. 1 lit. a, b, c i f RODO:", "subs": [], "bullets": ["lit. b – przetwarzanie jest niezbędne do wykonania umowy, której stroną jest osoba, której dane dotyczą, lub do podjęcia działań na jej żądanie przed zawarciem umowy;", "lit. c i f – przetwarzanie jest niezbędne do wypełnienia obowiązku prawnego ciążącego na administratorze, w szczególności podatkowego i rachunkowego, oraz do realizacji prawnie uzasadnionego interesu administratora, tj. prowadzenia korespondencji (w tym elektronicznej), dokumentowania wykonanych prac, ustalenia, dochodzenia i obrony roszczeń oraz windykacji należności; lit. a – zgoda na publikację zdjęć z realizacji zgodnie z § 3 ust. 5 (zdjęcia umożliwiające identyfikację wyłącznie na podstawie odrębnej zgody)."]}, {"num": "3", "text": "Dostęp do danych osobowych mają upoważnieni pracownicy, współpracownicy i podwykonawcy Wykonawcy, producenci i dystrybutorzy urządzeń (w zakresie doboru urządzeń i obsługi gwarancyjnej), a także podmioty świadczące usługi informatyczne, hostingowe, pocztowe, księgowe, prawne i kurierskie.", "subs": [], "bullets": []}, {"num": "4", "text": "Dane osobowe co do zasady nie są przekazywane poza Europejski Obszar Gospodarczy. Jeżeli Wykonawca korzysta z dostawców spoza EOG, przekazanie następuje na podstawie decyzji stwierdzającej odpowiedni stopień ochrony albo standardowych klauzul umownych; kopię zabezpieczeń można uzyskać u administratora.", "subs": [], "bullets": []}, {"num": "5", "text": "Dane osobowe będą przetwarzane przez 5 lat od końca roku, w którym zakończyło się wykonywanie umowy, a w zakresie niezbędnym do ustalenia, dochodzenia lub obrony roszczeń – do upływu terminu ich przedawnienia.", "subs": [], "bullets": []}, {"num": "6", "text": "Dane przetwarzane na podstawie zgody będą przetwarzane do czasu jej cofnięcia.", "subs": [], "bullets": []}, {"num": "7", "text": "Zamawiający ma prawo do:", "subs": [], "bullets": ["dostępu do danych osobowych i otrzymania ich kopii (art. 15 RODO),", "sprostowania danych osobowych (art. 16 RODO),", "usunięcia danych osobowych (art. 17 RODO),", "ograniczenia przetwarzania (art. 18 RODO),", "przenoszenia danych (art. 20 RODO),", "wniesienia sprzeciwu wobec przetwarzania opartego na prawnie uzasadnionym interesie administratora (art. 21 RODO), cofnięcia zgody w dowolnym momencie bez wpływu na zgodność z prawem przetwarzania dokonanego przed jej cofnięciem oraz wniesienia skargi do Prezesa Urzędu Ochrony Danych Osobowych."]}, {"num": "8", "text": "W celu skorzystania z przysługujących praw należy skontaktować się z administratorem pod adresem e-mail kontakt@4climat.pl lub adresem siedziby wskazanym w ust. 1.", "subs": [], "bullets": []}, {"num": "9", "text": "Podanie danych osobowych jest dobrowolne, ale niezbędne do zawarcia i wykonania umowy; brak danych uniemożliwia zawarcie umowy.", "subs": [], "bullets": []}, {"num": "10", "text": "Dane osobowe nie są wykorzystywane w celu profilowania ani nie podlegają zautomatyzowanemu podejmowaniu decyzji.", "subs": [], "bullets": []}]}, {"n": 8, "title": "Prawo odstąpienia od umowy", "items": [{"num": "1", "text": "Zamawiający będący konsumentem, który zawarł umowę na odległość lub poza lokalem przedsiębiorstwa Wykonawcy, może od niej odstąpić bez podania przyczyny w terminie 14 dni, liczonym zgodnie z ustawą o prawach konsumenta: od dnia zawarcia umowy albo, jeżeli umowa obejmuje wydanie rzeczy, od dnia objęcia rzeczy w posiadanie przez Zamawiającego lub wskazaną przez niego osobę trzecią. Aby zachować termin, wystarczy wysłać oświadczenie przed jego upływem na adres: 4Climat Tomasz Dobryniewski Consulting, ul. Braniborska 14, 53-680 Wrocław, e-mail: kontakt@4climat.pl. Oświadczenie można złożyć w dowolnej jednoznacznej formie. Wzór formularza odstąpienia od umowy Wykonawca przekazuje Zamawiającemu wraz z umową.", "subs": [], "bullets": []}, {"num": "2", "text": "Wykonawca zwraca wszystkie dokonane płatności niezwłocznie, nie później niż w terminie 14 dni od otrzymania oświadczenia o odstąpieniu, przy użyciu takiego samego sposobu płatności, chyba że Zamawiający wyraźnie zgodził się na inny; może wstrzymać zwrot do czasu otrzymania rzeczy lub dostarczenia dowodu jej odesłania, chyba że zaproponował, że sam odbierze rzecz. Zamawiający odsyła lub przekazuje rzecz niezwłocznie, nie później niż w terminie 14 dni od odstąpienia, i ponosi bezpośrednie koszty jej zwrotu, w tym koszty demontażu, jeżeli rzecz została zamontowana, według informacji podanej w ofercie. Zamawiający odpowiada za zmniejszenie wartości rzeczy będące wynikiem korzystania z niej w sposób wykraczający poza konieczny do stwierdzenia charakteru, cech i funkcjonowania rzeczy.", "subs": [], "bullets": []}, {"num": "3", "text": "Rozpoczęcie montażu przed upływem terminu do odstąpienia następuje wyłącznie na wyraźne żądanie Zamawiającego będącego konsumentem, zgłoszone w ofercie lub w odrębnym oświadczeniu. Zamawiający, który odstąpił od umowy po takim żądaniu, zapłaci za świadczenia spełnione do chwili odstąpienia, proporcjonalnie do zakresu zobowiązania. Jeżeli Wykonawca w pełni wykona usługę za wyraźną zgodą Zamawiającego, po uprzednim poinformowaniu go o utracie prawa odstąpienia, prawo to wygasa z chwilą pełnego wykonania usługi. Prawo odstąpienia nie przysługuje w przypadkach wskazanych w art. 38 ustawy o prawach konsumenta, o czym Wykonawca informuje w ofercie. Zamawiającemu będącemu przedsiębiorcą prawo odstąpienia na podstawie niniejszego paragrafu nie przysługuje.", "subs": [], "bullets": []}]}, {"n": 9, "title": "Postanowienia końcowe", "items": [{"num": "1", "text": "Wszelkie zmiany umowy wymagają formy dokumentowej (w tym e-mail lub podpisany aneks) pod rygorem nieważności.", "subs": [], "bullets": []}, {"num": "2", "text": "Strony zgodnie postanawiają, że zawarcie umowy oraz jej zmiana może odbyć się także za pośrednictwem środków komunikacji elektronicznej. Skuteczne zawarcie umowy drogą komunikacji elektronicznej wymaga potwierdzenia akceptacji postanowień umowy w wiadomości zwrotnej lub odesłania podpisanej przez Zamawiającego umowy skanem w wiadomości zwrotnej w terminie 14 dni od daty przesłania umowy przez Wykonawcę Zamawiającemu.", "subs": [], "bullets": []}, {"num": "3", "text": "Przesłana drogą komunikacji elektronicznej umowa stanowi ofertę w rozumieniu Kodeksu cywilnego przez okres 14 dni od dnia jej nadesłania przez Wykonawcę Zamawiającemu.", "subs": [], "bullets": []}, {"num": "4", "text": "Jeżeli jakiekolwiek postanowienie umowy okaże się nieważne lub niewiążące wobec Zamawiającego będącego konsumentem, pozostałe postanowienia pozostają w mocy, a w miejsce postanowienia nieważnego lub niewiążącego stosuje się przepisy prawa.", "subs": [], "bullets": []}, {"num": "5", "text": "Spory z udziałem Zamawiającego będącego konsumentem rozstrzyga sąd właściwy zgodnie z przepisami ustawy. Spory z udziałem Zamawiającego będącego przedsiębiorcą rozstrzyga sąd powszechny właściwy ze względu na siedzibę Wykonawcy. Prawem właściwym dla umowy jest prawo polskie.", "subs": [], "bullets": []}, {"num": "6", "text": "W sprawach nieuregulowanych niniejszą umową mają zastosowanie przepisy Kodeksu cywilnego, ustawy o prawach konsumenta i inne przepisy prawa powszechnie obowiązującego.", "subs": [], "bullets": []}, {"num": "7", "text": "Integralną częścią umowy są Ogólne Warunki Sprzedaży 4Climat (OWS), które Zamawiający otrzymał przed zawarciem umowy. W razie sprzeczności postanowień umowy z OWS pierwszeństwo mają postanowienia umowy. Zasady składania i rozpatrywania reklamacji oraz pozasądowego rozwiązywania sporów określa § 10 OWS.", "subs": [], "bullets": []}, {"num": "8", "text": "Strony mogą wprowadzić do niniejszej umowy postanowienia szczegółowe, niezależnie od treści niniejszej umowy. Postanowienia szczegółowe uwzględnia się wyłącznie w polu zatytułowanym: „Postanowienia szczegółowe”. Postanowienia szczegółowe mają pierwszeństwo przed postanowieniami niniejszej umowy w zakresie w jakim pozostają z nią w sprzeczności.", "subs": [], "bullets": []}, {"num": "9", "text": "Umowa została sporządzona w dwóch egzemplarzach, po jednym dla każdej ze stron, a w przypadku zawarcia umowy drogą komunikacji elektronicznej – w postaci elektronicznej, którą Zamawiający może utrwalić i zachować.", "subs": [], "bullets": []}]}];
+  _secs.forEach(sc => {
+    content.push({ text: '§ ' + sc.n, bold: true, alignment: 'center', margin: [0, 10, 0, 4] });
+    content.push({ text: sc.title, bold: true, alignment: 'center', margin: [0, 0, 0, 10] });
+    sc.items.forEach(it => {
+      const t = it.text.split('230 zł netto').join(extraRate + ' zł netto');
+      content.push({ text: it.num + '.  ' + t, margin: [0, 0, 0, (it.subs.length || it.bullets.length) ? 4 : 6] });
+      it.subs.forEach(s => content.push({ text: s[0] + '.  ' + s[1].split('230 zł netto').join(extraRate + ' zł netto'), margin: [24, 0, 0, 3] }));
+      it.bullets.forEach(b => content.push({ text: '–  ' + b, margin: [24, 0, 0, 3] }));
+      if (it.subs.length || it.bullets.length) content.push({ text: '', margin: [0, 0, 0, 3] });
+    });
+  });
+
 
   // Postanowienia szczegółowe (opcjonalne)
   if (d.specialTerms && String(d.specialTerms).trim()) {
