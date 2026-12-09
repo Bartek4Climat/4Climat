@@ -25633,6 +25633,11 @@ async function crmSaveTemplate(name, wzData, shared) {
   } catch(e) { showToast('Nie zapisano szablonu: ' + e.message); return false; }
 }
 
+function crmTplIsCustom(t) {
+  const d = (t && (t.template_data || t.data)) || {};
+  return !!t && (t.scope === 'custom' || (d.wz && d.wz.basics && d.wz.basics.scope === 'custom') || d.scope === 'custom');
+}
+
 async function crmRenderTemplates() {
   let remote = [], local = [];
   if (currentUser) {
@@ -25645,7 +25650,7 @@ async function crmRenderTemplates() {
   _crmTemplates = local.map(t => Object.assign({ _local: true }, t)).concat(remote.filter(mine))
     .sort((a, b) => String(b.created_at || b.createdAt || '').localeCompare(String(a.created_at || a.createdAt || '')));
   const badge = document.getElementById('v2TemplatesBadge');
-  if (badge) badge.textContent = _crmTemplates.length;
+  if (badge) badge.textContent = _crmTemplates.filter(crmTplIsCustom).length;
   crmDrawTemplates();
 }
 
@@ -25654,7 +25659,7 @@ function crmDrawTemplates() {
   if (!box) return;
   const q = (document.getElementById('crmTplSearch')?.value || '').toLowerCase().trim();
   const labels = { custom: 'Wycena' };
-  const rows = _crmTemplates.filter(t => t.scope === 'custom' || (t.template_data && t.template_data.wz && t.template_data.wz.basics && t.template_data.wz.basics.scope === 'custom')).filter(t => !q || String(t.name || '').toLowerCase().includes(q));
+  const rows = _crmTemplates.filter(crmTplIsCustom).filter(t => !q || String(t.name || '').toLowerCase().includes(q));
   if (!rows.length) {
     box.innerHTML = '<div style="padding:32px;text-align:center;color:#43536A;font-size:13px;">Brak szablonów. Przygotuj ofertę w kreatorze i zapisz ją jako szablon albo użyj „Do szablonów" w historii ofert.</div>';
     return;
