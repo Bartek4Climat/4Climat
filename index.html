@@ -2176,7 +2176,7 @@ body.v2-layout { background: var(--page-bg); }
           <button class="v2-btn v2-btn--ghost" onclick="acCatOpenDiscount()" title="Ustaw cenę netto dla klienta jako rabat od ceny katalogowej dla całej wybranej grupy"><i class="ti ti-percentage" aria-hidden="true"></i> Rabat grupowy</button>
           <button class="v2-btn v2-btn--primary" onclick="openAcCatModal(null)"><i class="ti ti-plus" aria-hidden="true"></i> Dodaj pozycję</button>
         </div>
-        <div class="v2-panel" id="acCatListWrap" style="margin-top:16px;"><div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div></div></div>
+        <div class="v2-panel" id="acCatListWrap" style="margin-top:16px;"><div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div></div>
       </section>
 
       <!-- SEKCJA: PRODUKTY POMP CIEPŁA -->
@@ -5746,35 +5746,79 @@ function hpRepaintPhotos() {
     });
   } catch (_) {}
 }
+/* Pamięć podręczna zdjęć w przeglądarce (IndexedDB): po pierwszym pobraniu zdjęcia są dostępne od razu, z bazy pobierane są tylko nowe i zmienione */
+const _HPIDB = { db: null };
+function hpIdbOpen() {
+  return new Promise(res => {
+    try {
+      if (!window.indexedDB) return res(null);
+      const rq = indexedDB.open('crm4c_photos', 1);
+      rq.onupgradeneeded = () => { rq.result.createObjectStore('p', { keyPath: 'key' }); };
+      rq.onsuccess = () => res(rq.result);
+      rq.onerror = () => res(null);
+    } catch (_) { res(null); }
+  });
+}
+function hpIdbAll(db) {
+  return new Promise(res => {
+    try { const r = db.transaction('p').objectStore('p').getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => res([]); } catch (_) { res([]); }
+  });
+}
+function hpIdbWrite(db, put, del) {
+  return new Promise(res => {
+    try {
+      const tx = db.transaction('p', 'readwrite'), st = tx.objectStore('p');
+      put.forEach(x => st.put(x)); del.forEach(k => st.delete(k));
+      tx.oncomplete = () => res(true); tx.onerror = () => res(false); tx.onabort = () => res(false);
+    } catch (_) { res(false); }
+  });
+}
 function hpLoadPhotos() {
   if (_hpPhotosPromise) return _hpPhotosPromise;
   _hpPhotosPromise = (async () => {
     try {
       window.hpPhotoCache = window.hpPhotoCache || {};
-      const PS = 40; let next = 0, done = false, failed = 0;
-      const fetchPage = async (off) => {
+      const db = await hpIdbOpen();
+      const local = {};
+      if (db) {
+        (await hpIdbAll(db)).forEach(x => { if (x && x.key && x.data) { local[x.key] = x; window.hpPhotoCache[x.key] = x.data; } });
+        if (Object.keys(local).length) hpRepaintPhotos();
+      }
+      /* lista kluczy i dat zmian (mała) */
+      let meta = null;
+      for (let t = 0; t < 3 && !meta; t++) {
+        try { const r = await sbFetchAllPages('/rest/v1/hp_photos?select=key,updated_at&order=key.asc', 1000, 6); if (Array.isArray(r)) meta = r; } catch (_) {}
+        if (!meta) await new Promise(res => setTimeout(res, 500));
+      }
+      if (!meta) { _hpPhotosPromise = null; return; }
+      const remote = {}; meta.forEach(m => { remote[m.key] = m.updated_at; });
+      const need = meta.filter(m => !local[m.key] || local[m.key].ts !== m.updated_at).map(m => m.key);
+      const gone = Object.keys(local).filter(k => !(k in remote));
+      gone.forEach(k => { delete window.hpPhotoCache[k]; });
+      const CH = 25; let idx = 0, failed = 0; const toPut = [];
+      const getChunk = async (keys) => {
+        const inList = keys.map(k => '"' + String(k).replace(/"/g, '') + '"').join(',');
         for (let t = 0; t < 4; t++) {
           try {
-            const r = await sbFetch('/rest/v1/hp_photos?select=key,data&order=key.asc&limit=' + PS + '&offset=' + off);
+            const r = await sbFetch('/rest/v1/hp_photos?select=key,data&key=in.(' + encodeURIComponent(inList) + ')');
             if (Array.isArray(r)) return r;
           } catch (_) {}
           await new Promise(res => setTimeout(res, 400 * (t + 1)));
         }
-        failed++; return null;
+        return null;
       };
       const worker = async () => {
-        while (!done && failed < 3) {
-          const off = next; next += PS;
-          const r = await fetchPage(off);
-          if (r === null) continue;
-          r.forEach(x => { if (x && x.key && x.data) window.hpPhotoCache[x.key] = x.data; });
-          if (r.length < PS) done = true;
+        while (idx < need.length) {
+          const keys = need.slice(idx, idx + CH); idx += CH;
+          const r = await getChunk(keys);
+          if (r === null) { failed++; continue; }
+          r.forEach(x => { if (x && x.key && x.data) { window.hpPhotoCache[x.key] = x.data; toPut.push({ key: x.key, data: x.data, ts: remote[x.key] }); } });
           hpRepaintPhotos();
-          if (next > 20000) done = true;
         }
       };
       await Promise.all([worker(), worker(), worker()]);
-      if (failed) { console.warn('hp_photos: nie pobrano stron: ' + failed); _hpPhotosPromise = null; }
+      if (db) await hpIdbWrite(db, toPut, gone);
+      if (failed) { console.warn('hp_photos: nie pobrano paczek: ' + failed); _hpPhotosPromise = null; }
       hpRepaintPhotos();
       try { if (typeof renderAcCatalogList === 'function' && document.getElementById('acCatListWrap') && typeof acCatDb !== 'undefined' && acCatDb.length) renderAcCatalogList(); } catch (_) {}
       try { if (typeof renderHpProductsList === 'function' && document.getElementById('hpProductsListWrap') && typeof hpProductsDb !== 'undefined' && hpProductsDb.length) renderHpProductsList(); } catch (_) {}
