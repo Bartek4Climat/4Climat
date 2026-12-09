@@ -14495,16 +14495,20 @@ async function generatePdf() {
       : (/altherma|pomp[aeyię] ciepła|aquarea|vitocal|hydrobox|hydro/.test(t) ? [].concat(section.pc || [], section.inne || []) : [].concat(section.klima || [], section.inne || []));
     const texts = offerBrandText(kind).map(t => ' ' + t.toLowerCase() + ' ');
     const found = [], unknown = [];
+    const grpOf = t => kind !== 'inne' ? '' : (/altherma|pomp[aeyię] ciepła|aquarea|vitocal|hydrobox|hydro/.test(t) ? 'Pompa ciepła' : (/zehnder|thessla|airpack|rekuperac|wentylac/.test(t) ? 'Rekuperacja' : 'Klimatyzacja'));
     texts.forEach(t => {
-      const table = tableFor(t);
+      const table = tableFor(t), g = grpOf(t);
       const hit = table.find(([b]) => { const k = b.toLowerCase(); return alias[k] ? alias[k].test(t) : new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(t); });
-      if (hit) { if (!found.includes(hit)) found.push(hit); return; }
+      if (hit) { if (!found.some(f => f[0] === hit[0] && f[2] === g)) found.push([hit[0], hit[1], g]); return; }
       const m = t.match(/\b(daikin|viessmann|panasonic|samsung|mitsubishi|haier|gree|toshiba|lg|hitachi|fuji|innova|aux|sevra|zehnder|nibe|vaillant)\b/);
-      if (m && !unknown.includes(m[1])) unknown.push(m[1]);
+      if (m && !unknown.some(u => u[0] === m[1] && u[1] === g)) unknown.push([m[1], g]);
     });
     const nice = n => n === 'lg' || n === 'aux' ? n.toUpperCase() : n.charAt(0).toUpperCase() + n.slice(1);
-    const lines = found.map(([b, t]) => `${b}: ${t}`);
-    unknown.filter(u => !found.some(([b]) => b.toLowerCase().startsWith(u))).forEach(u => lines.push(`${nice(u)}: zgodnie z kartą gwarancyjną producenta`));
+    const pre = g => g ? g + ', ' : '';
+    const ordG = { 'Klimatyzacja': 0, 'Pompa ciepła': 1, 'Rekuperacja': 2 };
+    found.sort((x, y) => (ordG[x[2]] ?? 9) - (ordG[y[2]] ?? 9));
+    const lines = found.map(([b, t, g]) => `${pre(g)}${b}: ${t}`);
+    unknown.filter(([u, g]) => !found.some(([b, , g2]) => g2 === g && b.toLowerCase().startsWith(u))).forEach(([u, g]) => lines.push(`${pre(g)}${nice(u)}: zgodnie z kartą gwarancyjną producenta`));
     if (!lines.length) lines.push('urządzenia: zgodnie z kartą gwarancyjną producenta');
     return lines.map(l => '- ' + l).join('\n');
   }
