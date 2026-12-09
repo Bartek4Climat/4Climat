@@ -5773,6 +5773,47 @@ function hpIdbWrite(db, put, del) {
     } catch (_) { res(false); }
   });
 }
+/* Kadrowanie białych marginesów zdjęć kompozycji (zestawy Viessmann): zestaw wypełnia kadr zamiast być małą miniaturą */
+function hpTrimPhoto(dataUrl) {
+  return new Promise(res => {
+    try {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const W = im.naturalWidth, H = im.naturalHeight;
+          if (!W || !H) return res(dataUrl);
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, 0, W, H).data;
+          let x0 = W, y0 = H, x1 = -1, y1 = -1;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = (y * W + x) * 4;
+            if (d[i] < 243 || d[i + 1] < 243 || d[i + 2] < 243) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          }
+          if (x1 < 0) return res(dataUrl);
+          const pad = Math.round(Math.max(W, H) * 0.03);
+          x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+          const w = x1 - x0 + 1, h = y1 - y0 + 1;
+          if (w >= W * 0.92 && h >= H * 0.92) return res(dataUrl);
+          const k = Math.min(1, 720 / w);
+          const o = document.createElement('canvas'); o.width = Math.round(w * k); o.height = Math.round(h * k);
+          const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, o.width, o.height);
+          og.drawImage(c, x0, y0, w, h, 0, 0, o.width, o.height);
+          res(o.toDataURL('image/jpeg', 0.9));
+        } catch (_) { res(dataUrl); }
+      };
+      im.onerror = () => res(dataUrl);
+      im.src = dataUrl;
+    } catch (_) { res(dataUrl); }
+  });
+}
+async function hpTrimViPhotos() {
+  try {
+    const keys = Object.keys(window.hpPhotoCache || {}).filter(k => k.indexOf('vi-set-') === 0 && !(window._hpTrimmed && window._hpTrimmed[k]));
+    window._hpTrimmed = window._hpTrimmed || {};
+    for (const k of keys) { window.hpPhotoCache[k] = await hpTrimPhoto(window.hpPhotoCache[k]); window._hpTrimmed[k] = 1; }
+  } catch (_) {}
+}
 function hpLoadPhotos() {
   if (_hpPhotosPromise) return _hpPhotosPromise;
   _hpPhotosPromise = (async () => {
@@ -5818,6 +5859,7 @@ function hpLoadPhotos() {
       };
       await Promise.all([worker(), worker(), worker()]);
       if (db) await hpIdbWrite(db, toPut, gone);
+      await hpTrimViPhotos();
       if (failed) { console.warn('hp_photos: nie pobrano paczek: ' + failed); _hpPhotosPromise = null; }
       hpRepaintPhotos();
       try { if (typeof renderAcCatalogList === 'function' && document.getElementById('acCatListWrap') && typeof acCatDb !== 'undefined' && acCatDb.length) renderAcCatalogList(); } catch (_) {}
@@ -13874,7 +13916,7 @@ async function generatePdf() {
   /* pompa ciepła: osobna strona z dużą kartą zestawu (zdjęcie, opis, pełne parametry) */
   function hpBigPage(c, title) {
     const s = c.mc.specs || {}, photo = acCardPhoto(c);
-    const FW = 515, PH = 200, PW = acPhotoAspect(photo) > 1.9 ? 270 : 225;
+    const FW = 515, PH = 230, PW = acPhotoAspect(photo) > 1.9 ? 270 : 260;
     const d = (s.description || '').trim();
     const right = [{ text: acCardTitle(c), fontSize: 19, bold: true, color: '#0F3461', margin: [0, 0, 0, 2] }];
     if (s.catalog_number) right.push({ text: s.catalog_number, fontSize: 10.5, color: '#64748B', margin: [0, 0, 0, 10] });
@@ -13886,7 +13928,7 @@ async function generatePdf() {
     ]) }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 6, 0, 0] };
     const inner = [
       { columns: [
-        { width: photo ? PW : 0, stack: photo ? [{ image: photo, fit: [PW - 34, PH], alignment: 'center', margin: [18, 16, 16, 0] }] : [{ text: '' }] },
+        { width: photo ? PW : 0, stack: photo ? [{ image: photo, fit: [PW - 22, PH], alignment: 'center', margin: [12, 14, 10, 0] }] : [{ text: '' }] },
         { width: '*', stack: right, margin: [photo ? 0 : 14, 16, 14, 6] }
       ], columnGap: 8 },
       { ...stripes, margin: [14, 10, 14, 16] }
