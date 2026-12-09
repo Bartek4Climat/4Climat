@@ -14495,7 +14495,19 @@ async function generatePdf() {
       : (/altherma|pomp[aeyię] ciepła|aquarea|vitocal|hydrobox|hydro/.test(t) ? [].concat(section.pc || [], section.inne || []) : [].concat(section.klima || [], section.inne || []));
     const texts = offerBrandText(kind).map(t => ' ' + t.toLowerCase() + ' ');
     const found = [], unknown = [];
-    const grpOf = t => kind !== 'inne' ? '' : (/altherma|pomp[aeyię] ciepła|aquarea|vitocal|hydrobox|hydro/.test(t) ? 'Pompa ciepła' : (/zehnder|thessla|airpack|rekuperac|wentylac/.test(t) ? 'Rekuperacja' : 'Klimatyzacja'));
+    /* systemy faktycznie obecne w ofercie (gwarancje tylko dla nich) */
+    const sysSet = new Set();
+    if (kind === 'inne') {
+      (state.variants || []).forEach(v => {
+        if (!v) return;
+        if (v.type === 'custom_kit') (v.groups || []).forEach(g => { if (g.kind === 'hp') sysSet.add('Pompa ciepła'); else if (g.kind === 'hrv') sysSet.add('Rekuperacja'); else if (g.kind === 'multi' || g.kind === 'split' || g.kind === 'ac') sysSet.add('Klimatyzacja'); });
+        else if (v.type === 'hp_kit') sysSet.add('Pompa ciepła');
+        else sysSet.add('Klimatyzacja');
+      });
+      if ((state.hpVariants || []).length) sysSet.add('Pompa ciepła');
+    }
+    const onlyG = sysSet.size === 1 ? [...sysSet][0] : '';
+    const grpOf = t => kind !== 'inne' ? '' : onlyG ? onlyG : (/altherma|pomp[aeyię] ciepła|aquarea|vitocal|hydrobox|hydro/.test(t) ? 'Pompa ciepła' : (/zehnder|thessla|airpack|rekuperac|wentylac/.test(t) ? 'Rekuperacja' : 'Klimatyzacja'));
     texts.forEach(t => {
       const table = tableFor(t), g = grpOf(t);
       const hit = table.find(([b]) => { const k = b.toLowerCase(); return alias[k] ? alias[k].test(t) : new RegExp('(^|[^a-z])' + k + '([^a-z]|$)').test(t); });
@@ -14504,8 +14516,9 @@ async function generatePdf() {
       if (m && !unknown.some(u => u[0] === m[1] && u[1] === g)) unknown.push([m[1], g]);
     });
     const nice = n => n === 'lg' || n === 'aux' ? n.toUpperCase() : n.charAt(0).toUpperCase() + n.slice(1);
-    const pre = g => g ? g + ', ' : '';
+    const pre = g => (g && !onlyG) ? g + ', ' : '';
     const ordG = { 'Klimatyzacja': 0, 'Pompa ciepła': 1, 'Rekuperacja': 2 };
+    if (kind === 'inne' && sysSet.size) { for (let i = found.length - 1; i >= 0; i--) if (!sysSet.has(found[i][2])) found.splice(i, 1); for (let i = unknown.length - 1; i >= 0; i--) if (!sysSet.has(unknown[i][1])) unknown.splice(i, 1); }
     found.sort((x, y) => (ordG[x[2]] ?? 9) - (ordG[y[2]] ?? 9));
     const lines = found.map(([b, t, g]) => `${pre(g)}${b}: ${t}`);
     unknown.filter(([u, g]) => !found.some(([b, , g2]) => g2 === g && b.toLowerCase().startsWith(u))).forEach(([u, g]) => lines.push(`${pre(g)}${nice(u)}: zgodnie z kartą gwarancyjną producenta`));
