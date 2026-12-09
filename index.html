@@ -31930,6 +31930,25 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     return { bin: !!(sea && sea.copPump), fHeat: sea ? sea.fHeat : null, scopObj: sea && sea.scopObj, heatYear: Math.round(heatYear), dhwYear: dhw.kwYear || 0, elHeat: Math.round(elH), elDhw: Math.round(elW), el: Math.round(el), cost: Math.round(el * price), price, sd, scopH, scopW };
   };
 
+  /* ---------- Ceny nośników energii (tabela energy_prices; wartości domyślne = stan z 08.12.2026) ---------- */
+  HPSZ.PRICES_DEFAULT = [{"key":"el_g11","grupa":"prad","nazwa":"Energia elektryczna G11 (Tauron)","jednostka":"zł/kWh","cena_brutto":0.9678,"kwh_na_jednostke":null,"sprawnosc_pct":null,"oplaty_stale_rok":0,"kolejnosc":10},{"key":"el_g12","grupa":"prad","nazwa":"Energia elektryczna G12 (Tauron)","jednostka":"zł/kWh","cena_brutto":0.9029,"kwh_na_jednostke":null,"sprawnosc_pct":null,"oplaty_stale_rok":0,"kolejnosc":11},{"key":"el_g12w","grupa":"prad","nazwa":"Energia elektryczna G12w (Tauron)","jednostka":"zł/kWh","cena_brutto":0.8702,"kwh_na_jednostke":null,"sprawnosc_pct":null,"oplaty_stale_rok":0,"kolejnosc":12},{"key":"el_g13","grupa":"prad","nazwa":"Energia elektryczna G13 (Tauron)","jednostka":"zł/kWh","cena_brutto":0.8465,"kwh_na_jednostke":null,"sprawnosc_pct":null,"oplaty_stale_rok":0,"kolejnosc":13},{"key":"gaz_kond","grupa":"paliwo","nazwa":"Gaz ziemny, kocioł kondensacyjny","jednostka":"zł/m³","cena_brutto":3.4173,"kwh_na_jednostke":10.972,"sprawnosc_pct":94,"oplaty_stale_rok":1071.2,"kolejnosc":20},{"key":"gaz_trad","grupa":"paliwo","nazwa":"Gaz ziemny, kocioł tradycyjny","jednostka":"zł/m³","cena_brutto":3.4173,"kwh_na_jednostke":10.972,"sprawnosc_pct":86,"oplaty_stale_rok":1071.2,"kolejnosc":21},{"key":"lpg","grupa":"paliwo","nazwa":"Gaz płynny LPG (propan)","jednostka":"zł/l","cena_brutto":2.4,"kwh_na_jednostke":6.94,"sprawnosc_pct":90,"oplaty_stale_rok":0,"kolejnosc":30},{"key":"olej","grupa":"paliwo","nazwa":"Olej opałowy","jednostka":"zł/l","cena_brutto":6.47,"kwh_na_jednostke":10.22,"sprawnosc_pct":86,"oplaty_stale_rok":0,"kolejnosc":31},{"key":"pellet","grupa":"paliwo","nazwa":"Pellet drzewny","jednostka":"zł/t","cena_brutto":1949,"kwh_na_jednostke":4919.4,"sprawnosc_pct":80,"oplaty_stale_rok":0,"kolejnosc":32},{"key":"drewno","grupa":"paliwo","nazwa":"Drewno, kocioł zgazowujący","jednostka":"zł/mp","cena_brutto":520,"kwh_na_jednostke":1900,"sprawnosc_pct":76,"oplaty_stale_rok":0,"kolejnosc":33},{"key":"groszek","grupa":"paliwo","nazwa":"Węgiel, groszek","jednostka":"zł/t","cena_brutto":1839,"kwh_na_jednostke":6944.4,"sprawnosc_pct":80,"oplaty_stale_rok":0,"kolejnosc":34}];
+  HPSZ.prices = HPSZ.PRICES_DEFAULT.slice();
+  HPSZ.priceDate = '2026-12-08';
+  HPSZ.tariffs = () => HPSZ.prices.filter(p => p.grupa === 'prad');
+  HPSZ.tariffPrice = key => { const p = HPSZ.prices.find(x => x.key === key && x.grupa === 'prad'); return p ? num(p.cena_brutto) : null; };
+  /* roczny koszt pokrycia tej samej ilości ciepła (CO + CWU) innymi nośnikami; ceny brutto */
+  HPSZ.compareCosts = function (usefulKwh, keys) {
+    const rows = [];
+    HPSZ.prices.forEach(p => {
+      if (p.grupa !== 'paliwo' || (keys && keys.indexOf(p.key) < 0)) return;
+      const effPct = num(p.sprawnosc_pct), kwhU = num(p.kwh_na_jednostke), price = num(p.cena_brutto), fixed = num(p.oplaty_stale_rok);
+      if (!(effPct > 0) || !(kwhU > 0)) return;
+      const fuelKwh = usefulKwh / (effPct / 100), qty = fuelKwh / kwhU;
+      rows.push({ key: p.key, nazwa: p.nazwa, jednostka: String(p.jednostka || '').replace(/^zł\//, ''), price, eff: effPct, fuelKwh: Math.round(fuelKwh), qty, fixed, cost: Math.round(qty * price + fixed) });
+    });
+    return rows;
+  };
+
   HPSZ.fmtKw = (x) => String(r1(x)).replace('.', ',');
 
   if (typeof module !== 'undefined' && module.exports) module.exports = HPSZ;
@@ -32227,8 +32246,28 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       content.push({ text: 'Założenia: ' + fmt(e0.sd) + ' stopniodni/rok, cena energii elektrycznej ' + fmt(e0.price, 2) + ' zł/kWh brutto, SCOP z danych producenta dla temperatury zasilania ' + req.tz + ' °C (CWU wg SCOP przy 55 °C). Wartości orientacyjne - rzeczywiste zużycie zależy od warunków pogodowych, sposobu użytkowania i nastaw.', fontSize: 8, color: C.mute, margin: [0, 5, 0, 0] });
     }
 
-    /* --- 5. Uwagi --- */
-    content.push(sectionH(opts.showEnergy && proposals.some(p => p.energy) ? 5 : 4, 'Uwagi i dalsze kroki'));
+    /* --- 5. Porównanie kosztów z innymi nośnikami --- */
+    const hasEnergy = opts.showEnergy && proposals.some(p => p.energy);
+    const cmp = opts.showCompare && ctx.compare && ctx.compare.rows && ctx.compare.rows.length ? ctx.compare : null;
+    if (cmp) {
+      content.push(sectionH(hasEnergy ? 5 : 4, 'Porównanie rocznych kosztów ogrzewania i ciepłej wody'));
+      const th2 = (t, al) => ({ text: t, bold: true, fontSize: 8.5, color: '#fff', fillColor: C.navy, margin: [0, 2, 0, 2], alignment: al || 'left' });
+      const all = [{ nazwa: 'Pompa ciepła: ' + cmp.pump.label, eff: 'SCOP ' + fmt(cmp.pump.scop, 2), use: fmt(cmp.pump.el) + ' kWh', price: fmt(cmp.pump.price, 2) + ' zł/kWh', cost: cmp.pump.cost, pump: true }]
+        .concat(cmp.rows.map(r => ({ nazwa: r.nazwa, eff: fmt(r.eff) + '%', use: fmt(r.qty, r.qty < 100 ? 1 : 0) + ' ' + r.jednostka, price: fmt(r.price, 2) + ' zł/' + r.jednostka + (r.fixed ? ' + opł. stałe' : ''), cost: r.cost })))
+        .sort((a, b) => a.cost - b.cost);
+      const pumpCost = cmp.pump.cost;
+      const body5 = [[th2('Nośnik energii'), th2('Sprawność', 'right'), th2('Zużycie roczne', 'right'), th2('Cena', 'right'), th2('Koszt [zł/rok]', 'right'), th2('Różnica do pompy', 'right')]];
+      all.forEach(r => {
+        const f = r.pump ? C.soft : null, b = !!r.pump;
+        const diff = r.pump ? '-' : (r.cost - pumpCost >= 0 ? '+' : '-') + fmt(Math.abs(r.cost - pumpCost)) + ' zł';
+        body5.push([{ text: r.nazwa, fontSize: 9, bold: b, fillColor: f }, { text: r.eff, fontSize: 9, alignment: 'right', fillColor: f }, { text: r.use, fontSize: 9, alignment: 'right', fillColor: f }, { text: r.price, fontSize: 8.5, alignment: 'right', fillColor: f }, { text: fmt(r.cost), fontSize: 9, alignment: 'right', bold: true, fillColor: f }, { text: diff, fontSize: 9, alignment: 'right', fillColor: f }]);
+      });
+      content.push({ table: { headerRows: 1, widths: ['*', 52, 70, 92, 58, 66], body: body5 }, layout: { hLineWidth: () => 0.4, vLineWidth: () => 0, hLineColor: () => C.line, paddingTop: () => 3, paddingBottom: () => 3 } });
+      content.push({ text: 'Założenia: każdy nośnik pokrywa to samo zapotrzebowanie na ciepło (' + fmt(cmp.useful) + ' kWh/rok na ogrzewanie i ciepłą wodę). Ceny brutto z dnia ' + new Date(cmp.priceDate).toLocaleDateString('pl-PL') + '; pompa ciepła wg taryfy ' + cmp.tariff + ' (efektywna cena zmienna), gaz ziemny wg taryfy PSG W-3.6 na 2027 wraz z opłatami stałymi. Bez kosztów serwisu, transportu i magazynowania paliwa oraz opłat stałych za energię elektryczną. Wartości orientacyjne - ceny paliw i energii mogą się zmieniać.', fontSize: 8, color: C.mute, margin: [0, 5, 0, 0] });
+    }
+
+    /* --- Uwagi --- */
+    content.push(sectionH(4 + (hasEnergy ? 1 : 0) + (cmp ? 1 : 0), 'Uwagi i dalsze kroki'));
     const notes = [
       'Raport ma charakter wstępny. Dobór mocy opiera się na uproszczonym obliczeniu i danych podanych przez klienta; nie zastępuje projektu instalacji ani audytu energetycznego.',
       'Podane moce są mocami znamionowymi (A7/W35). Moc urządzenia przy temperaturze obliczeniowej zależy od modelu i zostanie potwierdzona w programie doborowym producenta.',
@@ -32277,7 +32316,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     thetaI: '20', vent: 'grav', hrEff: '80', winPct: '18', roofB: '1', floorF: '0.5', U: {}, tb: '', ninf: '',
     emitter: 'floor', tzOverride: '', phase: 3, hpType: 'any', tankMode: 'any', bivMin: '-13', bivMax: '-7', brands: ['Daikin', 'Panasonic', 'Viessmann'],
     dhw: true, persons: '4', circulation: false, degreeDays: '3500', powerPrice: '1.00',
-    showPrice: false, showEnergy: true, notes: '', sel: null
+    showPrice: false, showEnergy: true, showCompare: true, tariff: 'el_g11', cmp: ['gaz_kond', 'olej', 'pellet', 'groszek'], notes: '', sel: null
   };
   let S = null;
   let LAST = null; // ostatni wynik obliczeń
@@ -32287,6 +32326,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     S.client = Object.assign({}, DEF.client, S.client || {}); S.U = S.U || {};
     if (S.method !== 'detailed') S.method = 'quick'; // 'manual' wynika teraz z wpisanego obciążenia
     if (!Array.isArray(S.brands)) S.brands = DEF.brands.slice();
+    if (!Array.isArray(S.cmp)) S.cmp = DEF.cmp.slice();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
@@ -32297,7 +32337,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       area: num(S.area), floors: num(S.floors, 1), height: num(S.height, 2.6), standard: S.standard, zone: S.zone, method: H.num(S.manualKw) > 0 ? 'manual' : (S.method === 'detailed' ? 'detailed' : 'quick'), manualKw: S.manualKw,
       thetaI: num(S.thetaI, 20), vent: S.vent, hrEff: num(S.hrEff, 80) / 100, winPct: num(S.winPct, 18), roofB: num(S.roofB, 1), floorF: num(S.floorF, 0.5),
       emitter: S.emitter, tzOverride: S.tzOverride, phase: S.phase, hpType: S.hpType, tankMode: S.tankMode, bivMin: num(S.bivMin, -13), bivMax: num(S.bivMax, -7), brands: S.brands,
-      dhw: S.dhw, persons: num(S.persons, 0), circulation: S.circulation, degreeDays: S.degreeDays, powerPrice: S.powerPrice
+      dhw: S.dhw, persons: num(S.persons, 0), circulation: S.circulation, degreeDays: S.degreeDays, powerPrice: (S.tariff && S.tariff !== 'own' && H.tariffPrice(S.tariff) != null) ? H.tariffPrice(S.tariff) : S.powerPrice
     };
     const U = {}; ['wall', 'roof', 'floor', 'win', 'door'].forEach(k => { if (S.U[k] !== undefined && S.U[k] !== '') U[k] = num(S.U[k]); });
     if (Object.keys(U).length) inp.U = U;
@@ -32414,8 +32454,24 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       </div>
 
       ${grp('Założenia kosztów energii')}
-      <div style="${g2}">${inputF('degreeDays', 'Stopniodni [K·d/rok]', 'number', 'step="50"')}${inputF('powerPrice', 'Cena energii [zł/kWh brutto]', 'number', 'step="0.01"')}</div>
-      <div style="font-size:11px;color:#52627A;margin-top:6px;">Stopniodni: wartość orientacyjna, do skorygowania. Cenę wpisz wg taryfy klienta.</div>
+      <div style="${g2}">${inputF('degreeDays', 'Stopniodni [K·d/rok]', 'number', 'step="50"')}${selectF('tariff', 'Taryfa energii elektrycznej', H.tariffs().map(t => [t.key, t.nazwa.replace('Energia elektryczna ', '') + ' - ' + String(t.cena_brutto).replace('.', ',') + ' zł/kWh']).concat([['own', 'Własna cena']]), false)}</div>
+      ${S.tariff === 'own' ? `<div style="${g2}margin-top:10px;">${inputF('powerPrice', 'Cena energii [zł/kWh brutto]', 'number', 'step="0.01"')}</div>` : ''}
+      <div style="font-size:11px;color:#52627A;margin-top:6px;">Stopniodni: wartość orientacyjna, do skorygowania. Taryfa: efektywna cena zmienna dla pompy ciepła (Tauron 2026, ceny z ${esc(new Date(H.priceDate).toLocaleDateString('pl-PL'))}).</div>
+
+      ${grp('Porównanie kosztów z innymi nośnikami')}
+      <div style="display:grid;gap:6px;">${checkF('showCompare', 'Pokaż porównanie rocznych kosztów w raporcie')}
+        <div style="display:flex;gap:6px 16px;flex-wrap:wrap;">${H.prices.filter(p => p.grupa === 'paliwo').map(p => `<label style="display:flex;align-items:center;gap:6px;font-size:12.5px;cursor:pointer;"><input type="checkbox" ${S.cmp.indexOf(p.key) >= 0 ? 'checked' : ''} onchange="hpszCmp('${p.key}',this.checked)"> ${esc(p.nazwa)}</label>`).join('')}</div></div>
+      <details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#0F3461;">Ceny i sprawności nośników energii</summary>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;">
+          <tr style="color:#43536A;text-align:left;border-bottom:1px solid #CBD5E1;"><th style="padding:4px;">Nośnik</th><th style="padding:4px;">Cena brutto</th><th style="padding:4px;">Sprawn. [%]</th><th style="padding:4px;">Opł. stałe [zł/rok]</th></tr>
+          ${H.prices.map(p => {
+            const ed = typeof currentUserIsOwner === 'function' && currentUserIsOwner();
+            const cell = (f, w) => p[f] == null ? '-' : (ed ? `<input type="number" step="any" value="${p[f]}" onchange="hpszPriceSave('${p.key}','${f}',this.value)" style="${inpCss}width:${w}px;padding:3px 5px;">` : String(p[f]).replace('.', ','));
+            return `<tr style="border-bottom:1px solid #EEF2F7;" title="${esc(p.notatka || '')}"><td style="padding:4px;">${esc(p.nazwa)}</td><td style="padding:4px;">${cell('cena_brutto', 80)} <span style="color:#52627A;">${esc(p.jednostka)}</span></td><td style="padding:4px;">${p.grupa === 'paliwo' ? cell('sprawnosc_pct', 60) : '-'}</td><td style="padding:4px;">${p.grupa === 'paliwo' ? cell('oplaty_stale_rok', 80) : '-'}</td></tr>`;
+          }).join('')}
+        </table>
+        <div style="font-size:11px;color:#52627A;margin-top:6px;">Ceny brutto z ${esc(new Date(H.priceDate).toLocaleDateString('pl-PL'))}. ${typeof currentUserIsOwner === 'function' && currentUserIsOwner() ? 'Zmiana zapisuje się w bazie dla całego zespołu.' : 'Zmiany cen wprowadza właściciel.'} Najechanie na wiersz pokazuje źródło.</div>
+      </details>
     `;
   }
 
@@ -32442,6 +32498,24 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
           </div>
         </div>
       </div></div>`;
+  }
+
+  function compareData(R) {
+    const pr = (R.sel.length ? R.all.find(n => String(n.id) === String(R.sel[0])) : null) || (R.proposals[0] && R.proposals[0].n);
+    if (!pr) return null;
+    const e = H.estimateEnergy(pr, R.req, R.load, R.dhw, R.inp); if (!e) return null;
+    const useful = e.heatYear + e.dhwYear;
+    const rows = H.compareCosts(useful, S.cmp);
+    const tar = H.tariffs().find(t => t.key === S.tariff);
+    return { pump: { label: pr.marka + ' ' + String(pr.model).replace(/\s*\([^)]*\)\s*/g, ' ').trim(), el: e.el, cost: e.cost, price: e.price, scop: e.scopH }, rows, useful, tariff: tar ? tar.nazwa.replace('Energia elektryczna ', '') : 'własna cena', priceDate: H.priceDate };
+  }
+  function compareHtml(R) {
+    const c = compareData(R); if (!c || !c.rows.length) return '';
+    const all = [{ nazwa: 'Pompa ciepła: ' + c.pump.label, cost: c.pump.cost, pump: true }].concat(c.rows).sort((a, b) => a.cost - b.cost);
+    const mx = Math.max.apply(null, all.map(r => r.cost));
+    return `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0F3461;border-bottom:1px solid #E2E8F0;padding:16px 0 6px;margin-bottom:10px;">Porównanie rocznych kosztów (CO + CWU, ${fz(c.useful)} kWh ciepła)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">${all.map(r => `<tr style="border-bottom:1px solid #EEF2F7;${r.pump ? 'background:#EFF6FF;font-weight:700;' : ''}"><td style="padding:5px 4px;width:44%;">${esc(r.nazwa)}</td><td style="padding:5px 4px;"><div style="height:8px;background:${r.pump ? '#1B4F8C' : '#94A3B8'};width:${Math.max(3, Math.round(r.cost / mx * 100))}%;border-radius:2px;"></div></td><td style="padding:5px 4px;text-align:right;white-space:nowrap;">${fz(r.cost)} zł</td></tr>`).join('')}</table>
+      <div style="font-size:11px;color:#52627A;margin-top:4px;">Ceny brutto z ${esc(new Date(c.priceDate).toLocaleDateString('pl-PL'))}; pompa ciepła wg taryfy ${esc(c.tariff)}. Bez kosztów serwisu, transportu paliwa i opłat stałych za energię elektryczną.</div>`;
   }
 
   function resultsHtml(R) {
@@ -32483,6 +32557,8 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       }
     }
 
+    h += compareHtml(R);
+
     /* raport */
     h += `<div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#0F3461;border-bottom:1px solid #E2E8F0;padding:16px 0 6px;margin-bottom:10px;">Raport dla klienta</div>
       <div style="display:grid;gap:8px;">
@@ -32512,9 +32588,34 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       <div class="v2-panel" style="padding:16px;" id="hpszResults"></div></div>`;
     renderForm(); renderResults();
   };
+  async function loadPrices() {
+    const norm = r => Object.assign({}, r, { cena_brutto: Number(r.cena_brutto), kwh_na_jednostke: r.kwh_na_jednostke == null ? null : Number(r.kwh_na_jednostke), sprawnosc_pct: r.sprawnosc_pct == null ? null : Number(r.sprawnosc_pct), oplaty_stale_rok: Number(r.oplaty_stale_rok || 0) });
+    try {
+      const rows = await sbFetch('/rest/v1/energy_prices?select=*&order=kolejnosc');
+      if (Array.isArray(rows) && rows.length) {
+        H.prices = rows.map(norm);
+        H.priceDate = rows.map(r => r.updated_at).sort().slice(-1)[0] || H.priceDate;
+        try { localStorage.setItem('hpsz_prices_v1', JSON.stringify({ p: H.prices, d: H.priceDate })); } catch (e) {}
+        return;
+      }
+    } catch (e) { console.warn('energy_prices:', e); }
+    try { const c = JSON.parse(localStorage.getItem('hpsz_prices_v1') || 'null'); if (c && Array.isArray(c.p) && c.p.length) { H.prices = c.p; H.priceDate = c.d || H.priceDate; } } catch (e) {}
+  }
+  window.hpszCmp = function (k, on) { const i = S.cmp.indexOf(k); if (on && i < 0) S.cmp.push(k); if (!on && i >= 0) S.cmp.splice(i, 1); save(); renderResults(); };
+  window.hpszPriceSave = async function (key, field, val) {
+    const v = H.num(val, null); const p = H.prices.find(x => x.key === key);
+    if (!p || v == null || v < 0) { showToast('Podaj poprawną liczbę'); return; }
+    try {
+      const body = {}; body[field] = v;
+      await sbFetch('/rest/v1/energy_prices?key=eq.' + encodeURIComponent(key) + '&select=key', 'PATCH_STRICT', body);
+      p[field] = v; H.priceDate = new Date().toISOString(); try { localStorage.setItem('hpsz_prices_v1', JSON.stringify({ p: H.prices, d: H.priceDate })); } catch (e) {}
+      showToast('Cena zapisana'); renderForm(); renderResults();
+    } catch (e) { showToast('Nie zapisano ceny (wymaga uprawnień właściciela)'); }
+  };
   window.hpszEnter = function () {
     if (!S) load();
     window.hpszRender();
+    loadPrices().then(() => { renderForm(); renderResults(); });
     if (typeof loadHpProducts === 'function' && (!window.hpProductsDb || !hpProductsDb.length)) loadHpProducts().then(() => renderResults());
     else if (typeof hpLoadPhotos === 'function') hpLoadPhotos().then(() => renderResults()).catch(() => {});
   };
@@ -32587,7 +32688,8 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       client: S.client, obj: { address: S.objAddr, description: S.objDesc },
       seller: { name: sp.salesName || '4Climat', role: sp.salesRole || '', phone: sp.salesPhone || '', email: sp.salesEmail || '' },
       inp: Object.assign({}, R.inp, { zone: S.zone }), load: R.load, dhw: R.dhw, req: R.req, proposals,
-      opts: { showPrice: !!S.showPrice, showEnergy: !!S.showEnergy, notes: (S.notes || '').trim() },
+      opts: { showPrice: !!S.showPrice, showEnergy: !!S.showEnergy, showCompare: !!S.showCompare, notes: (S.notes || '').trim() },
+      compare: S.showCompare ? compareData(R) : null,
       logo: (typeof LOGO_DATA_URL !== 'undefined') ? LOGO_DATA_URL : null,
       date: d.toLocaleDateString('pl-PL'), number: nextNumber(commit)
     });
