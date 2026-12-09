@@ -2158,25 +2158,25 @@ body.v2-layout { background: var(--page-bg); }
       <section id="v2-section-ac_catalog" class="v2-section">
         <h1 class="v2-page-title">Klimatyzacja — urządzenia i osprzęt</h1>
         <p class="v2-page-subtitle">Jedna baza klimatyzacji do ofert: split, multisplit, komercyjne, panele, sterowniki, moduły Wi-Fi, akcesoria. Ceny widoczne tylko dla handlowców.</p>
-        <div class="acx-bar">
-          <div class="acx-bar__row">
-            <div class="acx-find"><i class="ti ti-search" aria-hidden="true"></i>
-              <input id="acCatSearch" type="text" placeholder="Szukaj po kodzie, nazwie, marce, serii…" oninput="crmDebounce(this, () => renderAcCatalogList())"></div>
-            <select id="acCatSeg" class="acx-sel" onchange="renderAcCatalogList()" title="Segment">
-              <option value="all">Wszystkie segmenty</option><option value="rezydencyjne">Rezydencyjne</option><option value="komercyjne">Komercyjne</option>
-            </select>
-            <select id="acCatSeries" class="acx-sel" onchange="renderAcCatalogList()" title="Seria"><option value="all">Wszystkie serie</option></select>
-            <button class="acx-reset" onclick="acCatResetFilters()" title="Wyczyść wszystkie filtry"><i class="ti ti-x" aria-hidden="true"></i> Wyczyść filtry</button>
-            <div class="acx-bar__row--end">
-              <button class="v2-btn v2-btn--ghost" onclick="acCatOpenDiscount()" title="Ustaw cenę netto dla klienta jako rabat od ceny katalogowej dla całej wybranej grupy"><i class="ti ti-percentage" aria-hidden="true"></i> Rabat grupowy</button>
-              <button class="v2-btn v2-btn--primary" onclick="openAcCatModal(null)"><i class="ti ti-plus" aria-hidden="true"></i> Dodaj pozycję</button>
-            </div>
+        <div id="acSectionTabs" style="display:flex;gap:8px;margin:0 0 12px;"></div>
+        <div class="v2-toolbar">
+          <label class="v2-toolbar__label">Producent:</label>
+          <select id="acCatBrand" class="v2-toolbar__select" onchange="acCatSet('acCatBrand', this.value)" title="Producent"><option value="all">Wszyscy producenci</option></select>
+          <label class="v2-toolbar__label">Kategoria:</label>
+          <select id="acCatCat" class="v2-toolbar__select" onchange="renderAcCatalogList()" title="Kategoria"><option value="all">Wszystkie</option></select>
+          <select id="acCatSeg" class="v2-toolbar__select" onchange="renderAcCatalogList()" title="Segment">
+            <option value="all">Wszystkie segmenty</option><option value="rezydencyjne">Rezydencyjne</option><option value="komercyjne">Komercyjne</option>
+          </select>
+          <select id="acCatSeries" class="v2-toolbar__select" onchange="renderAcCatalogList()" title="Seria"><option value="all">Wszystkie serie</option></select>
+          <div class="v2-toolbar__search v2-toolbar__search--flex">
+            <i class="ti ti-search" aria-hidden="true"></i>
+            <input id="acCatSearch" type="text" placeholder="Szukaj po kodzie, nazwie, marce, serii..." oninput="crmDebounce(this, () => renderAcCatalogList())">
           </div>
-          <div class="acx-bar__row"><span class="acx-label">Marka</span><div class="acx-chips" id="acCatBrandChips"></div></div>
-          <div class="acx-bar__row"><span class="acx-label">Typ</span><div class="acx-chips" id="acCatTypeChips"></div></div>
-          <input type="hidden" id="acCatBrand" value="all"><input type="hidden" id="acCatCat" value="all">
+          <button class="v2-btn v2-btn--ghost" onclick="acCatResetFilters()" title="Wyczyść wszystkie filtry"><i class="ti ti-x" aria-hidden="true"></i> Wyczyść filtry</button>
+          <button class="v2-btn v2-btn--ghost" onclick="acCatOpenDiscount()" title="Ustaw cenę netto dla klienta jako rabat od ceny katalogowej dla całej wybranej grupy"><i class="ti ti-percentage" aria-hidden="true"></i> Rabat grupowy</button>
+          <button class="v2-btn v2-btn--primary" onclick="openAcCatModal(null)"><i class="ti ti-plus" aria-hidden="true"></i> Dodaj pozycję</button>
         </div>
-        <div class="acx-wrap" id="acCatListWrap"><div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div></div>
+        <div class="v2-panel" id="acCatListWrap" style="margin-top:16px;"><div style="padding:30px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div></div></div>
       </section>
 
       <!-- SEKCJA: PRODUKTY POMP CIEPŁA -->
@@ -3825,6 +3825,8 @@ function onLoginSuccess() {
     loadMiniCardsFromSupabase()
   ]).then(() => {
     init();
+    // Podgrzanie katalogów w tle, żeby okna wyboru otwierały się od razu
+    setTimeout(() => { try { loadAcCatalog(); loadHpProducts(); } catch (_) {} }, 400);
   });
 }
 
@@ -5574,25 +5576,23 @@ const HP_CAT_COLORS = {
   inne: '#64748B'
 };
 
-async function loadHpProducts() {
-  try {
-    // PostgREST zwraca max 1000 wierszy na zapytanie - pobieramy strony
-    let all = [];
-    for (let off = 0; off < 20000; off += 1000) {
-      const part = await sbFetch('/rest/v1/hp_products?select=*&order=kategoria.asc,marka.asc,model.asc,id.asc&limit=1000&offset=' + off);
-      if (!Array.isArray(part)) break;
-      all = all.concat(part);
-      if (part.length < 1000) break;
+let _hpProdPromise = null;
+function loadHpProducts(force) {
+  if (_hpProdPromise && !force) return _hpProdPromise;
+  _hpProdPromise = (async () => {
+    try {
+      const all = await sbFetchAllPages('/rest/v1/hp_products?select=*&order=kategoria.asc,marka.asc,model.asc,id.asc', 1000, 20);
+      hpProductsDb = all || [];
+      hpLoadPhotos();
+      setTimeout(() => { try { hpAutoEurRate(false); hpImportSourcePhotos(); hpImportAfrisoSpecs(); } catch (_) {} }, 0);
+    } catch (e) {
+      console.warn('Load hp_products error:', e);
+      hpProductsDb = [];
     }
-    hpProductsDb = all;
-    await hpLoadPhotos();
-    setTimeout(() => { try { hpAutoEurRate(false); hpImportSourcePhotos(); hpImportAfrisoSpecs(); } catch (_) {} }, 0);
+    _hpProdPromise = null;
     return hpProductsDb;
-  } catch(e) {
-    console.warn('Load hp_products error:', e);
-    hpProductsDb = [];
-    return hpProductsDb;
-  }
+  })();
+  return _hpProdPromise;
 }
 
 function hpSerOf(p) { return (p && p.seria) || ''; }
@@ -5721,12 +5721,66 @@ Object.assign(HP_CAT_IMG, {"vitocal-150-a-small": "data:image/jpeg;base64,/9j/4A
 window.hpPhotoCache = window.hpPhotoCache || {};
 Object.keys(HP_CAT_IMG).forEach(k => { if (!window.hpPhotoCache[k]) window.hpPhotoCache[k] = HP_CAT_IMG[k]; });
 
-async function hpLoadPhotos() {
+// Równoległe pobieranie stron (PostgREST: max 1000 wierszy/zapytanie)
+async function sbFetchAllPages(path, pageSize, maxPages) {
+  const sep = path.includes('?') ? '&' : '?';
+  const first = await sbFetch(path + sep + 'limit=' + pageSize + '&offset=0');
+  if (!Array.isArray(first)) return null;
+  if (first.length < pageSize) return first;
+  const parts = [first];
+  const jobs = [];
+  for (let i = 1; i < maxPages; i++) jobs.push(sbFetch(path + sep + 'limit=' + pageSize + '&offset=' + (i * pageSize)).catch(() => []));
+  const rest = await Promise.all(jobs);
+  rest.forEach(r => { if (Array.isArray(r) && r.length) parts.push(r); });
+  return [].concat(...parts);
+}
+
+// Zdjęcia: ładowane w tle (nie blokują otwarcia okien wyboru); gotowe zdjęcia dorysowują się w otwartych listach
+let _hpPhotosPromise = null;
+function hpPhotosReady() { return _hpPhotosPromise || hpLoadPhotos(); }
+function hpRepaintPhotos() {
   try {
-    const rows = await sbFetch('/rest/v1/hp_photos?select=key,data');
-    window.hpPhotoCache = window.hpPhotoCache || {};
-    (Array.isArray(rows) ? rows : []).forEach(r => { if (r && r.key && r.data) window.hpPhotoCache[r.key] = r.data; });
-  } catch (e) { console.warn('Load hp_photos error:', e); }
+    document.querySelectorAll('.pk-ph[data-pk]').forEach(el => {
+      const d = window.hpPhotoCache && window.hpPhotoCache[el.getAttribute('data-pk')];
+      if (d && !el.querySelector('img')) { el.innerHTML = '<img src="' + d + '" alt="">'; }
+    });
+  } catch (_) {}
+}
+function hpLoadPhotos() {
+  if (_hpPhotosPromise) return _hpPhotosPromise;
+  _hpPhotosPromise = (async () => {
+    try {
+      window.hpPhotoCache = window.hpPhotoCache || {};
+      const PS = 40; let next = 0, done = false, failed = 0;
+      const fetchPage = async (off) => {
+        for (let t = 0; t < 4; t++) {
+          try {
+            const r = await sbFetch('/rest/v1/hp_photos?select=key,data&order=key.asc&limit=' + PS + '&offset=' + off);
+            if (Array.isArray(r)) return r;
+          } catch (_) {}
+          await new Promise(res => setTimeout(res, 400 * (t + 1)));
+        }
+        failed++; return null;
+      };
+      const worker = async () => {
+        while (!done && failed < 3) {
+          const off = next; next += PS;
+          const r = await fetchPage(off);
+          if (r === null) continue;
+          r.forEach(x => { if (x && x.key && x.data) window.hpPhotoCache[x.key] = x.data; });
+          if (r.length < PS) done = true;
+          hpRepaintPhotos();
+          if (next > 20000) done = true;
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
+      if (failed) { console.warn('hp_photos: nie pobrano stron: ' + failed); _hpPhotosPromise = null; }
+      hpRepaintPhotos();
+      try { if (typeof renderAcCatalogList === 'function' && document.getElementById('acCatListWrap') && typeof acCatDb !== 'undefined' && acCatDb.length) renderAcCatalogList(); } catch (_) {}
+      try { if (typeof renderHpProductsList === 'function' && document.getElementById('hpProductsListWrap') && typeof hpProductsDb !== 'undefined' && hpProductsDb.length) renderHpProductsList(); } catch (_) {}
+    } catch (e) { console.warn('Load hp_photos error:', e); _hpPhotosPromise = null; }
+  })();
+  return _hpPhotosPromise;
 }
 
 function hpPhotoResize(file, maxSide) {
@@ -6095,19 +6149,19 @@ const AC_SPEC_FIELDS = [
   ['refrigerant', 'Czynnik', 'np. R-32'], ['zasilanie', 'Zasilanie', 'np. 230 V / 50 Hz']
 ];
 
-async function loadAcCatalog() {
-  try {
-    let all = [];
-    for (let off = 0; off < 20000; off += 1000) {
-      const part = await sbFetch('/rest/v1/ac_products?select=*&order=marka.asc,kategoria.asc,model.asc,id.asc&limit=1000&offset=' + off);
-      if (!Array.isArray(part)) break;
-      all = all.concat(part);
-      if (part.length < 1000) break;
-    }
-    acCatDb = all;
-    if (typeof hpLoadPhotos === 'function') await hpLoadPhotos();
-  } catch (e) { console.warn('Load ac_products error:', e); acCatDb = []; }
-  return acCatDb;
+let _acCatPromise = null;
+function loadAcCatalog() {
+  if (_acCatPromise) return _acCatPromise;
+  _acCatPromise = (async () => {
+    try {
+      const all = await sbFetchAllPages('/rest/v1/ac_products?select=*&order=marka.asc,kategoria.asc,model.asc,id.asc', 1000, 20);
+      acCatDb = all || [];
+      hpLoadPhotos();
+    } catch (e) { console.warn('Load ac_products error:', e); acCatDb = []; }
+    _acCatPromise = null;
+    return acCatDb;
+  })();
+  return _acCatPromise;
 }
 
 
@@ -6146,67 +6200,75 @@ function renderAcCatalogList() {
   const ser = val('acCatSeries');
   const okSer = p => ser === 'all' || p.seria === ser;
   const base = acCatDb.filter(p => okSeg(p) && okSearch(p) && okSer(p));
-  // chipy marek (liczniki przy aktualnym typie) i typów (przy aktualnej marce)
+  const _AC_DEV = ['zestaw', 'jedn_zew', 'jedn_wew'];
+  window._acSection = window._acSection || 'dev';
+  const secOk = p => window._acSection === 'all' || (window._acSection === 'dev' ? _AC_DEV.includes(p.kategoria) : !_AC_DEV.includes(p.kategoria));
+  const _secEl = document.getElementById('acSectionTabs');
+  if (_secEl) {
+    const nDev = acCatDb.filter(p => _AC_DEV.includes(p.kategoria)).length;
+    const tab = (k, l, n) => `<button onclick="window._acSection='${k}';renderAcCatalogList()" style="padding:8px 18px;font-size:13px;font-weight:700;cursor:pointer;border-radius:4px;border:1px solid #1B4F8C;${window._acSection === k ? 'background:#1B4F8C;color:#fff;' : 'background:#fff;color:#1B4F8C;'}">${l} <span style="font-weight:500;opacity:.8;">(${n})</span></button>`;
+    _secEl.innerHTML = tab('dev', 'Urządzenia', nDev) + tab('acc', 'Osprzęt', acCatDb.length - nDev) + tab('all', 'Wszystko', acCatDb.length);
+  }
   const brandsAll = Array.from(new Set(acCatDb.map(p => p.marka).filter(Boolean)));
   brandsAll.sort((a, b) => { const ia = ACX_BRAND_ORDER.indexOf(a), ib = ACX_BRAND_ORDER.indexOf(b); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b); });
-  const BC = (typeof AC_BRAND_COLORS !== 'undefined') ? AC_BRAND_COLORS : {};
-  const cntB = {}; base.filter(p => cat === 'all' || p.kategoria === cat).forEach(p => { cntB[p.marka] = (cntB[p.marka] || 0) + 1; });
-  const totalB = Object.values(cntB).reduce((a, b) => a + b, 0);
-  const chip = (on, onclick, label, n, dot) => `<button type="button" class="acx-chip${on ? ' acx-chip--on' : ''}${!n && !on ? ' acx-chip--zero' : ''}" onclick="${onclick}">${dot ? `<i class="acx-dot" style="background:${dot}"></i>` : ''}${escapeHtml(label)}<small>${n}</small></button>`;
-  const bh = document.getElementById('acCatBrandChips');
-  if (bh) bh.innerHTML = chip(brand === 'all', "acCatSet('acCatBrand','all')", 'Wszystkie', totalB) +
-    brandsAll.map(b => chip(brand === b, "acCatSet('acCatBrand','" + b.replace(/'/g, "\\'") + "')", b, cntB[b] || 0, BC[String(b).toUpperCase()] || '#64748B')).join('');
-  const cntT = {}; base.filter(p => brand === 'all' || p.marka === brand).forEach(p => { cntT[p.kategoria] = (cntT[p.kategoria] || 0) + 1; });
-  const totalT = Object.values(cntT).reduce((a, b) => a + b, 0);
-  const th2 = document.getElementById('acCatTypeChips');
-  if (th2) th2.innerHTML = chip(cat === 'all', "acCatSet('acCatCat','all')", 'Wszystkie typy', totalT) +
-    ACX_TYPES.filter(([k]) => cntT[k] || cat === k).map(([k, l]) => chip(cat === k, "acCatSet('acCatCat','" + k + "')", l, cntT[k] || 0, ACX_CAT_COLORS[k])).join('');
+  const bsel = document.getElementById('acCatBrand');
+  if (bsel) { bsel.innerHTML = '<option value="all">Wszyscy producenci</option>' + brandsAll.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join(''); bsel.value = brandsAll.includes(brand) ? brand : 'all'; }
+  const cntT = {}; base.filter(p => secOk(p) && (brand === 'all' || p.marka === brand)).forEach(p => { cntT[p.kategoria] = (cntT[p.kategoria] || 0) + 1; });
+  const csel = document.getElementById('acCatCat');
+  if (csel) { csel.innerHTML = '<option value="all">Wszystkie</option>' + ACX_TYPES.filter(([k]) => cntT[k] || cat === k).map(([k, l]) => `<option value="${k}">${escapeHtml(l)} (${cntT[k] || 0})</option>`).join(''); csel.value = (cat === 'all' || cntT[cat]) ? cat : 'all'; }
 
   if (!acCatDb.length) { wrap.innerHTML = '<div class="acx-empty"><i class="ti ti-database-off"></i>Katalog jest pusty.</div>'; return; }
-  let f = base.filter(p => (brand === 'all' || p.marka === brand) && (cat === 'all' || p.kategoria === cat));
+  const catNow = document.getElementById('acCatCat')?.value || 'all';
+  let f = base.filter(p => secOk(p) && (brand === 'all' || p.marka === brand) && (catNow === 'all' || p.kategoria === catNow));
   if (!f.length) { wrap.innerHTML = '<div class="acx-empty"><i class="ti ti-filter-off"></i>Brak wyników dla wybranych filtrów.<br><button class="acx-reset" onclick="acCatResetFilters()">Wyczyść filtry</button></div>'; return; }
   window._acCatFiltered = f;
   const order = ACX_TYPES.map(t => t[0]);
   f.sort((a, b) => { const ia = ACX_BRAND_ORDER.indexOf(a.marka), ib = ACX_BRAND_ORDER.indexOf(b.marka); return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || order.indexOf(a.kategoria) - order.indexOf(b.kategoria) || (a.seria || '').localeCompare(b.seria || '') || (parseFloat(a.moc_kw) || 0) - (parseFloat(b.moc_kw) || 0) || (a.sort_order || 0) - (b.sort_order || 0) || (a.nazwa || '').localeCompare(b.nazwa || ''); });
-  const key = [brand, cat, seg, ser, search, f.length].join('|');
+  const key = [window._acSection, brand, catNow, seg, ser, search, f.length].join('|');
   if (window._acCatKey !== key) { window._acCatKey = key; window._acCatLimit = 150; }
   const LIMIT = window._acCatLimit || 150;
   const shown = f.slice(0, LIMIT);
   const fmt = x => Number(x || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const th = (t, al) => `<th style="padding:10px 12px;text-align:${al || 'left'};font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;">${t}</th>`;
   const rows = shown.map(p => {
     const color = ACX_CAT_COLORS[p.kategoria] || '#64748B';
+    const catLabel = ACX_CAT_LABELS[p.kategoria] || p.kategoria;
     const img = p.photo_key && window.hpPhotoCache ? window.hpPhotoCache[p.photo_key] : '';
     const eur = p.waluta && p.waluta !== 'PLN';
     const cl = parseFloat(p.cena_netto), kat = parseFloat(p.cena_kat);
+    const disc = kat > 0 && cl >= 0 && !eur ? Math.round((1 - cl / kat) * 1000) / 10 : null;
     let marza = '<span class="acx-marza acx-marza--na">—</span>';
     if (!eur && cl > 0 && typeof calcCosts === 'function') {
       const c = calcCosts(cl, p.marka, kat > 0 ? kat : cl);
       if (c) marza = `<span class="acx-marza acx-marza--${c.marza >= 38 ? 'good' : c.marza >= 30 ? 'ok' : 'low'}" title="Koszt zakupu ${fmt(c.koszt)} zł">${c.marza.toFixed(1).replace('.', ',')}%</span>`;
     }
-    const tag = `<span class="acx-tag" style="background:${color}1A;color:${color};">${escapeHtml(ACX_CAT_LABELS[p.kategoria] || p.kategoria)}</span>`;
-    const segTag = p.segment ? `<span class="acx-tag" style="background:#EEF2F7;color:#475569;">${escapeHtml(p.segment)}</span>` : '';
-    const off = p.active === false ? '<span class="acx-tag" style="background:#FEE2E2;color:#991B1B;">nieaktywny</span>' : '';
-    const kw = p.moc_kw != null && p.moc_kw !== '' ? `<span>${escapeHtml(String(p.moc_kw).replace('.', ','))} kW</span>` : '';
     const link = p.link && String(p.link).trim();
-    const cardBtn = link
-      ? `<a class="acx-card" href="${escapeHtml(link)}" target="_blank" rel="noopener"><i class="ti ti-file-text"></i> Karta</a>`
-      : `<button type="button" class="acx-card acx-card--none" onclick="openAcCatModal('${p.id}')" title="Brak karty produktu. Kliknij, aby dodać link."><i class="ti ti-plus"></i> Dodaj</button>`;
-    const kod = p.kod ? `<span class="acx-kod" title="Kliknij, aby skopiować" onclick="acCatCopy(this, ${escapeHtml(JSON.stringify(String(p.kod)))})">${escapeHtml(p.kod)}</span>` : '<span style="color:#CBD5E1;">—</span>';
-    return `<tr class="${p.active === false ? 'acx-off' : ''}">
-      <td style="width:76px;"><div class="acx-ph">${img ? `<img src="${img}" alt="" loading="lazy">` : '<i class="ti ti-photo"></i>'}</div></td>
-      <td>${kod}</td>
-      <td><div class="acx-name">${escapeHtml(p.nazwa || p.model || '')}</div><div class="acx-sub">${tag}${segTag}${p.seria ? `<span>${escapeHtml(p.seria)}</span>` : ''}${kw}${off}</div></td>
-      <td class="acx-num" style="color:#52627A;">${p.cena_kat == null ? '—' : fmt(p.cena_kat) + (eur ? ' ' + escapeHtml(p.waluta) : ' zł')}</td>
-      <td class="acx-num acx-price">${p.cena_netto == null ? '—' : fmt(p.cena_netto) + ' zł'}${(kat > 0 && cl >= 0 && !eur && (1 - cl / kat) * 100 > 0.05) ? `<div style="font-size:11px;font-weight:600;color:#15803D;">rabat ${(Math.round((1 - cl / kat) * 1000) / 10).toString().replace('.', ',')}%</div>` : ''}</td>
-      <td style="text-align:center;">${marza}</td>
-      <td style="text-align:center;">${cardBtn}</td>
-      <td style="text-align:center;white-space:nowrap;"><button class="acx-ico" onclick="openAcCatModal('${p.id}')" title="Edytuj"><i class="ti ti-pencil"></i></button> <button class="acx-ico acx-ico--del" onclick="deleteAcCatProduct('${p.id}')" title="Usuń"><i class="ti ti-trash"></i></button></td></tr>`;
+    const kw = p.moc_kw != null && p.moc_kw !== '' ? String(p.moc_kw).replace('.', ',') + ' kW' : '';
+    return `
+      <tr style="border-bottom:1px solid #F1F5F9;${p.active === false ? 'opacity:.5;' : ''}">
+        <td style="padding:6px 10px;text-align:center;width:72px;" data-hpk="${p.photo_key ? escapeHtml(String(p.photo_key)) : ''}">${img ? `<img src="${img}" alt="" loading="lazy" style="width:56px;height:56px;object-fit:contain;display:block;margin:0 auto;">` : '<span style="color:#CBD5E1;font-size:11px;">brak</span>'}</td>
+        <td style="padding:8px 12px;font-size:12px;"><span style="padding:2px 8px;background:${color}20;color:${color};border-radius:6px;font-weight:600;white-space:nowrap;">${escapeHtml(catLabel)}</span>${p.segment ? `<br><span style="font-size:11px;color:#52627A;">${escapeHtml(p.segment)}</span>` : ''}</td>
+        <td style="padding:8px 12px;font-size:13px;color:#0A2647;white-space:nowrap;">
+          ${p.marka ? `<strong>${escapeHtml(p.marka)}</strong>` : ''}${p.seria ? ` <span style="font-size:12px;color:#52627A;">${escapeHtml(p.seria)}</span>` : ''}
+          ${(p.model || kw) ? `<br><span style="font-size:12px;color:#43536A;">${escapeHtml(p.model || '')}${p.model && kw ? ' · ' : ''}${kw}</span>` : ''}
+        </td>
+        <td style="padding:8px 12px;font-size:12px;color:#0A2647;white-space:nowrap;font-family:ui-monospace,Consolas,monospace;">${p.kod ? `<span style="cursor:pointer;" title="Kliknij, aby skopiować" onclick="acCatCopy(this, ${escapeHtml(JSON.stringify(String(p.kod)))})">${escapeHtml(p.kod)}</span>` : '<span style="color:#CBD5E1;">—</span>'}</td>
+        <td style="padding:8px 12px;font-size:12px;color:#334155;">${escapeHtml(p.nazwa || p.model || '')}${p.active === false ? ' <span style="padding:1px 6px;background:#FEE2E2;color:#991B1B;border-radius:6px;font-size:11px;font-weight:600;">nieaktywny</span>' : ''}${p.notatki ? `<br><span style="font-size:12px;color:#52627A;font-style:italic;">${escapeHtml(String(p.notatki).slice(0, 80))}${String(p.notatki).length > 80 ? '…' : ''}</span>` : ''}</td>
+        <td style="padding:8px 12px;font-size:13px;color:#43536A;text-align:right;white-space:nowrap;">${p.cena_kat == null ? '—' : fmt(p.cena_kat) + (eur ? ' ' + escapeHtml(p.waluta) : ' zł')}</td>
+        <td style="padding:8px 12px;font-size:13px;font-weight:700;color:#1B4F8C;text-align:right;white-space:nowrap;">${p.cena_netto == null ? '—' : fmt(p.cena_netto) + ' zł'}</td>
+        <td style="padding:8px 12px;font-size:12px;color:#52627A;text-align:right;white-space:nowrap;">${disc == null || disc === 0 ? '—' : String(disc).replace('.', ',') + '%'}</td>
+        <td style="padding:8px 12px;text-align:center;">${marza}</td>
+        <td style="padding:8px 12px;text-align:center;">${link ? `<a href="${escapeHtml(link)}" target="_blank" rel="noopener" title="${escapeHtml(link)}" style="color:#1B4F8C;"><i class="ti ti-external-link"></i></a>` : `<a href="javascript:void(0)" onclick="openAcCatModal('${p.id}')" title="Brak karty produktu. Kliknij, aby dodać link." style="color:#CBD5E1;"><i class="ti ti-plus"></i></a>`}</td>
+        <td style="padding:8px 12px;text-align:center;white-space:nowrap;">
+          <button onclick="openAcCatModal('${p.id}')" style="padding:5px 10px;background:#1B4F8C;color:#fff;border:none;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;margin-right:4px;" title="Edytuj"><i class="ti ti-pencil" style="font-size:12px;"></i></button>
+          <button onclick="deleteAcCatProduct('${p.id}')" style="padding:5px 10px;background:transparent;color:#B91C1C;border:1px solid #FEF2F2;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;" title="Usuń"><i class="ti ti-trash"></i></button>
+        </td></tr>`;
   }).join('');
-  wrap.innerHTML = `<div class="acx-scroll"><table class="acx-tbl">
-      <thead><tr><th>Zdjęcie</th><th style="text-align:left;">Kod produktu</th><th style="text-align:left;">Nazwa produktu</th><th style="text-align:right;">Cena katalogowa</th><th style="text-align:right;">Cena netto dla klienta</th><th>Marża</th><th>Karta produktu</th><th></th></tr></thead>
-      <tbody>${rows}</tbody></table></div>
-    <div class="acx-foot"><span>Wyświetlono <b>${shown.length}</b> z <b>${f.length}</b> pozycji (w katalogu łącznie ${acCatDb.length})</span>
-      ${f.length > LIMIT ? `<button class="v2-btn v2-btn--primary" onclick="window._acCatLimit=(window._acCatLimit||150)+150;renderAcCatalogList()">Pokaż następne 150</button>` : ''}</div>`;
+  wrap.innerHTML = `<table style="width:100%;border-collapse:collapse;">
+      <thead><tr style="background:#F1F5F9;border-bottom:1px solid #E2E8F0;">${th('Zdjęcie', 'center')}${th('Kategoria')}${th('Marka / Model')}${th('Nr kat.')}${th('Pełna nazwa (w PDF)')}${th('Cena katalogowa', 'right')}${th('Cena dla klienta', 'right')}${th('Rabat', 'right')}${th('Marża', 'center')}${th('Link', 'center')}${th('Akcje', 'center')}</tr></thead>
+      <tbody>${rows}</tbody></table>
+    <div style="padding:10px 14px;background:#F1F5F9;border-top:1px solid #E2E8F0;font-size:12px;color:#43536A;">Wyświetlono ${shown.length} z ${f.length} pozycji, w bazie łącznie ${acCatDb.length}
+      ${f.length > LIMIT ? `<button onclick="window._acCatLimit=(window._acCatLimit||150)+150;renderAcCatalogList()" style="margin-left:14px;padding:5px 12px;background:#1B4F8C;color:#fff;border:none;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">Pokaż następne 150</button>` : ''}</div>`;
 }
 
 
@@ -6222,6 +6284,7 @@ function acCatOpenDiscount() {
   const all = window._acCatFiltered || [];
   if (!all.length) { showToast('Najpierw wybierz grupę produktów filtrami'); return; }
   const g = id => document.getElementById(id)?.value || 'all';
+  if (g('acCatBrand') === 'all') { showToast('Wybierz producenta. Rabat ustala się osobno dla każdej firmy i grupy urządzeń (kategoria / seria).'); return; }
   const parts = [];
   parts.push(g('acCatBrand') === 'all' ? 'wszystkie marki' : g('acCatBrand'));
   const t = ACX_TYPES.find(x => x[0] === g('acCatCat')); parts.push(t ? t[1] : 'wszystkie typy');
@@ -6258,7 +6321,7 @@ function acCatDiscPreview() {
   if (!(pct >= 0 && pct <= 90)) { info.textContent = 'Podaj rabat od 0 do 90%.'; return; }
   const ex = list[0], fmt = x => Number(x).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const nw = Math.round(parseFloat(ex.cena_kat) * (1 - pct / 100) * 100) / 100;
-  info.innerHTML = `Zmieni cenę netto dla klienta w <b>${list.length}</b> pozycjach. Pozycje bez ceny katalogowej i w innych walutach zostaną pominięte.<br><span style="color:#52627A;">Przykład: ${escapeHtml(ex.kod || ex.nazwa || '')} — katalog ${fmt(ex.cena_kat)} zł, cena dla klienta ${fmt(nw)} zł</span>`;
+  info.innerHTML = `Rabat dotyczy tylko wybranej firmy i grupy. Zmieni cenę netto dla klienta w <b>${list.length}</b> pozycjach. Pozycje bez ceny katalogowej i w innych walutach zostaną pominięte.<br><span style="color:#52627A;">Przykład: ${escapeHtml(ex.kod || ex.nazwa || '')} — katalog ${fmt(ex.cena_kat)} zł, cena dla klienta ${fmt(nw)} zł</span>`;
 }
 async function acCatApplyDiscount() {
   const pct = parseFloat(String(document.getElementById('acDiscPct').value).replace(',', '.'));
@@ -6474,7 +6537,7 @@ async function wzCustomVariantPickAcxFromDb(vid, preset) {
       if (p.specs && p.specs.zasilanie) meta.push(p.specs.zasilanie);
       const kat = parseFloat(p.cena_kat), net = parseFloat(p.cena_netto);
       html += `<div class="pk-row pk-row--ph" data-acxid="${escapeHtml(String(p.id))}">
-        <div class="pk-ph">${ph ? `<img src="${ph}" alt="">` : '<i class="ti ti-photo"></i>'}</div>
+        <div class="pk-ph"${p.photo_key ? ` data-pk="${escapeHtml(String(p.photo_key))}"` : ''}>${ph ? `<img src="${ph}" alt="">` : '<i class="ti ti-photo"></i>'}</div>
         <div>${p.kod ? `<span class="pk-kod">${escapeHtml(p.kod)}</span>` : '<span style="color:#CBD5E1;">—</span>'}</div>
         <div style="min-width:0;"><div class="pk-row__name">${escapeHtml(nm)}</div>${meta.length ? `<div class="pk-row__meta">${meta.map(escapeHtml).join(' · ')}</div>` : ''}</div>
         <div class="pk-row__kw">${k != null ? fk(k) + ' <small>kW</small>' : '<span style="color:#CBD5E1;">—</span>'}</div>
@@ -13472,7 +13535,7 @@ async function generatePdf() {
       const sp0 = p.specs || {};
       const photo0 = (p.photo_key && window.hpPhotoCache[p.photo_key]) || '';
       const nm = String(p.nazwa || ((p.marka || '') + ' ' + (p.model || ''))).trim();
-      return { mc: { specs: { catalog_name: nm, catalog_number: p.kod || p.model || '', description: sp0.opis || '', rows: [['Producent', p.marka || ''], ['Nr katalogowy', p.kod || ''], ['Model', p.model || '']].filter(r => r[1]).concat((Array.isArray(sp0.dane) ? sp0.dane : []).slice(0, 14).map(r => [String(r[0]), String(r[1])])) }, photo_set: photo0, _catalog: true },
+      return { mc: { specs: { catalog_name: nm, catalog_number: p.kod || p.model || '', description: (sp0.dotyczy ? 'Dotyczy pomp ciepła: ' + sp0.dotyczy + '. ' : '') + (sp0.opis || ''), rows: [['Producent', p.marka || ''], ['Nr katalogowy', p.kod || ''], ['Model', p.model || '']].filter(r => r[1]).concat((Array.isArray(sp0.dane) ? sp0.dane : []).slice(0, 14).map(r => [String(r[0]), String(r[1])])) }, photo_set: photo0, _catalog: true },
         cat: 'hp', head: p.seria || (p.kategoria === 'bufor_co' ? 'Bufor CO' : 'Wyposażenie dodatkowe'), room: '', qty: parseInt(it.qty) || 1, meta: { marka: p.marka, model: p.model }, _acc: true };
     }
     const sp = p.specs || {}, rows = [];
@@ -17333,7 +17396,7 @@ function wzCustomVariantPickHpFromDb(vid, mode) {
     <div class="pk__body" id="wzHpPickList"></div>
   </div>`;
   const $ = id => modal.querySelector(id);
-  const textOf = p => [p.marka, p.model, p.nazwa, p.seria, p.kod, p.notatki, p.specs && p.specs.in, p.specs && p.specs.out].filter(Boolean).join(' ').toLowerCase();
+  const textOf = p => [p.marka, p.model, p.nazwa, p.seria, p.kod, p.notatki, p.specs && p.specs.in, p.specs && p.specs.out, p.specs && p.specs.dotyczy].filter(Boolean).join(' ').toLowerCase();
   const match = (p, skip) => {
     if (skip !== 'brand' && F.brand && p.marka !== F.brand) return false;
     if (skip !== 'cat' && F.cat && catVal(p) !== F.cat) return false;
@@ -17376,9 +17439,9 @@ function wzCustomVariantPickHpFromDb(vid, mode) {
       const net = parseFloat(p.cena_netto), kat = parseFloat(p.cena_kat);
       const mz = (() => { if (isNaN(net) || !(net > 0) || typeof calcCosts !== 'function') return '<span class="acx-marza acx-marza--na">—</span>'; const c = calcCosts(net, p.marka, kat > 0 ? kat : net); return c ? `<span class="acx-marza acx-marza--${c.marza >= 38 ? 'good' : c.marza >= 30 ? 'ok' : 'low'}">${c.marza.toFixed(1).replace('.', ',')}%</span>` : '<span class="acx-marza acx-marza--na">—</span>'; })();
       return `<div class="pk-row pk-row--ph" data-hpid="${escapeHtml(String(p.id))}">
-        <div class="pk-ph">${ph ? `<img src="${ph}" alt="" loading="lazy">` : '<i class="ti ti-photo"></i>'}</div>
+        <div class="pk-ph"${p.photo_key ? ` data-pk="${escapeHtml(String(p.photo_key))}"` : ''}>${ph ? `<img src="${ph}" alt="" loading="lazy">` : '<i class="ti ti-photo"></i>'}</div>
         <div>${(p.kod || p.model) ? `<span class="pk-kod">${escapeHtml(p.kod || p.model)}</span>` : '<span style="color:#CBD5E1;">—</span>'}</div>
-        <div style="min-width:0;"><div class="pk-row__name">${escapeHtml(nm)}</div><div class="pk-row__meta">${meta.map(escapeHtml).join(' · ')}</div></div>
+        <div style="min-width:0;"><div class="pk-row__name">${escapeHtml(nm)}</div><div class="pk-row__meta">${meta.map(escapeHtml).join(' · ')}</div>${(p.specs && p.specs.dotyczy) ? `<div class="pk-row__meta" style="color:#0A2647;font-weight:600;">Do: ${escapeHtml(p.specs.dotyczy)}</div>` : ''}</div>
         <div class="pk-row__kw">${kw !== null ? String(kw).replace('.', ',') + ' <small>kW</small>' : '<span style="color:#CBD5E1;">—</span>'}</div>
         <div class="pk-row__cat">${isNaN(kat) ? '—' : kat.toLocaleString('pl-PL', { minimumFractionDigits: 2 }) + ' zł'}</div>
         <div class="pk-row__price">${isNaN(net) ? '—' : net.toLocaleString('pl-PL', { minimumFractionDigits: 2 }) + ' zł'}</div>
@@ -24636,6 +24699,7 @@ function wzDeleteAttachment(idx) {
 async function wzGeneratePdf(opts) {
   const internal = !!(opts && opts.internal);
   try {
+    try { await hpPhotosReady(); } catch (_) {}
     if (typeof state === 'undefined') {
       if (typeof showToast === 'function') showToast('Klasyczny formularz nie zainicjalizowany');
       return;
@@ -32318,7 +32382,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     if (!S) load();
     window.hpszRender();
     if (typeof loadHpProducts === 'function' && (!window.hpProductsDb || !hpProductsDb.length)) loadHpProducts().then(() => renderResults());
-    else if (typeof hpLoadPhotos === 'function' && !(window.hpPhotoCache && Object.keys(window.hpPhotoCache).length)) hpLoadPhotos().then(() => renderResults()).catch(() => {});
+    else if (typeof hpLoadPhotos === 'function') hpLoadPhotos().then(() => renderResults()).catch(() => {});
   };
 
   let _t = null;
