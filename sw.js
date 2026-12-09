@@ -1,8 +1,8 @@
 // Service Worker — 4Climat
 // Strategia: zawsze sprawdź aktualizację przy starcie
 
-const CACHE_NAME = '4climat-v4';
-const CDN_CACHE = '4climat-cdn-v4';
+const CACHE_NAME = '4climat-v5';
+const CDN_CACHE = '4climat-cdn-v5';
 
 const PRECACHE = [
   '/4Climat/',
@@ -43,8 +43,10 @@ self.addEventListener('fetch', event => {
         cache.match(event.request).then(cached => {
           if (cached) return cached;
           return fetch(event.request).then(res => {
-            if (res && res.status === 200)
-              cache.put(event.request, res.clone());
+            if (res && res.status === 200) {
+              const copy = res.clone();
+              cache.put(event.request, copy);
+            }
             return res;
           }).catch(() => cached);
         })
@@ -58,8 +60,9 @@ self.addEventListener('fetch', event => {
     fetch(event.request)
       .then(res => {
         if (res && res.status === 200 && event.request.method === 'GET') {
-          // Zaktualizuj cache nową wersją
-          caches.open(CACHE_NAME).then(cache => cache.put(event.request, res.clone()));
+          // Zaktualizuj cache nową wersją (kopia robiona od razu, zanim treść zostanie odczytana)
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(event.request, copy));
         }
         return res;
       })

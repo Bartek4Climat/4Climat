@@ -112,7 +112,7 @@
     });
   })();
 </script>
-<link rel="manifest" href="/manifest.json">
+<link rel="manifest" href="/4Climat/manifest.json">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -5853,9 +5853,12 @@ async function hpImportSourcePhotos() {
   if (_hpImgBusy) return;
   _hpImgBusy = true;
   try {
+    try { await hpPhotosReady(); } catch (_) {}
     const src = await sbFetch('/rest/v1/hp_photo_sources?select=key,url&limit=1000');
     window.hpPhotoCache = window.hpPhotoCache || {};
-    const todo = (Array.isArray(src) ? src : []).filter(r => r && r.key && r.url && !window.hpPhotoCache[r.key]);
+    let _bad = {}; try { _bad = JSON.parse(localStorage.getItem('hpImgBad') || '{}'); } catch (_) {}
+    const _now = Date.now();
+    const todo = (Array.isArray(src) ? src : []).filter(r => r && r.key && r.url && !window.hpPhotoCache[r.key] && !(_bad[r.key] && _now - _bad[r.key] < 86400000));
     if (!todo.length) return;
     let ok = 0, fail = 0, i = 0;
     const hdr = { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + (_authToken || SUPABASE_KEY) };
@@ -5875,7 +5878,7 @@ async function hpImportSourcePhotos() {
           if (!up.ok) throw new Error('zapis HTTP ' + up.status);
           window.hpPhotoCache[r.key] = data;
           ok++;
-        } catch (e) { fail++; console.warn('hpImportSourcePhotos', r.key, e); }
+        } catch (e) { fail++; _bad[r.key] = Date.now(); try { localStorage.setItem('hpImgBad', JSON.stringify(_bad)); } catch (_) {} console.warn('hpImportSourcePhotos', r.key, e); }
       }
     }
     await Promise.all([worker(), worker(), worker(), worker()]);
