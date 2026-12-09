@@ -31574,7 +31574,7 @@ async function ssxBuildDocument(ctx, d) {
     const V = A * h;
     const out = { thetaE: te, thetaI: ti, dT, area: A, volume: V, standard: inp.standard, method: inp.method };
 
-    if (!(A > 0)) { out.error = 'Brak powierzchni ogrzewanej'; out.phiHL = 0; return out; }
+    if (inp.method === 'manual' ? !(num(inp.manualKw) > 0) : !(A > 0)) { out.error = inp.method === 'manual' ? 'Brak podanego obciążenia cieplnego' : 'Brak powierzchni ogrzewanej'; out.phiHL = 0; return out; }
 
     if (inp.method === 'manual') {
       out.phiHL = num(inp.manualKw) * 1000;
@@ -31620,7 +31620,7 @@ async function ssxBuildDocument(ctx, d) {
       out.phiHL = parts.reduce((s, p) => s + p.phi, 0);
     }
     out.phiHL = Math.round(out.phiHL);
-    out.qSpecResult = out.phiHL / A;
+    out.qSpecResult = A > 0 ? out.phiHL / A : null;
     out.parts.forEach(p => { p.phi = Math.round(p.phi); p.share = out.phiHL ? p.phi / out.phiHL : 0; });
     return out;
   };
@@ -32024,7 +32024,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     rows.push([
       { text: 'Obciążenie cieplne budynku (przy ' + load.thetaE + ' °C)', bold: true, fontSize: 9.5, colSpan: 3, color: C.navy }, {}, {},
       { text: fmt(load.phiHL), bold: true, fontSize: 9.5, alignment: 'right', color: C.navy },
-      { text: kw1(load.phiHL / 1000) + ' kW · ' + fmt(load.qSpecResult) + ' W/m²', bold: true, fontSize: 8.5, color: C.navy }
+      { text: kw1(load.phiHL / 1000) + ' kW' + (load.qSpecResult != null ? ' · ' + fmt(load.qSpecResult) + ' W/m²' : ''), bold: true, fontSize: 8.5, color: C.navy }
     ]);
     return {
       table: { headerRows: 1, widths: [150, 92, 50, 55, '*'], body: rows },
@@ -32172,7 +32172,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     const em = HPSZ.EMITTERS[inp.emitter] || {};
     const ventLabel = (HPSZ.VENT[inp.vent] || {}).label || '-';
     const rows = [
-      ['Powierzchnia ogrzewana', fmt(load.area, 1) + ' m²  (' + inp.floors + ' kond., wys. ' + fmt(HPSZ.num(inp.height, 2.6), 2) + ' m, kubatura ' + fmt(load.volume, 0) + ' m³)'],
+      ['Powierzchnia ogrzewana', !(load.area > 0) ? 'nie podano (obciążenie przyjęte z projektu / audytu)' : fmt(load.area, 1) + ' m²  (' + inp.floors + ' kond., wys. ' + fmt(HPSZ.num(inp.height, 2.6), 2) + ' m, kubatura ' + fmt(load.volume, 0) + ' m³)'],
       ['Standard budynku', (std.label || '-') + (std.norm === false ? ' (wartości orientacyjne)' : '')],
       ['Temperatura obliczeniowa zewnętrzna', load.thetaE + ' °C (strefa klimatyczna ' + (['', 'I', 'II', 'III', 'IV', 'V'][inp.zone] || '-') + ' wg PN-EN 12831)'],
       ['Temperatura wewnętrzna', load.thetaI + ' °C'],
@@ -32273,7 +32273,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
 
   const DEF = {
     clientId: null, client: { name: '', phone: '', email: '', address: '' }, objDesc: '', objAddr: '',
-    area: '150', floors: '2', height: '2.6', standard: 'wt2017', zone: 2, method: 'detailed', manualKw: '',
+    area: '150', floors: '2', height: '2.6', standard: 'wt2017', zone: 2, method: 'quick', manualKw: '',
     thetaI: '20', vent: 'grav', hrEff: '80', winPct: '18', roofB: '1', floorF: '0.5', U: {}, tb: '', ninf: '',
     emitter: 'floor', tzOverride: '', phase: 3, hpType: 'any', tankMode: 'any', bivMin: '-13', bivMax: '-7', brands: ['Daikin', 'Panasonic', 'Viessmann'],
     dhw: true, persons: '4', circulation: false, degreeDays: '3500', powerPrice: '1.00',
@@ -32285,6 +32285,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
   function load() {
     try { const raw = JSON.parse(localStorage.getItem(KEY) || 'null'); S = Object.assign({}, DEF, raw || {}); } catch (e) { S = Object.assign({}, DEF); }
     S.client = Object.assign({}, DEF.client, S.client || {}); S.U = S.U || {};
+    if (S.method !== 'detailed') S.method = 'quick'; // 'manual' wynika teraz z wpisanego obciążenia
     if (!Array.isArray(S.brands)) S.brands = DEF.brands.slice();
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -32293,7 +32294,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
   function inputs() {
     const num = H.num;
     const inp = {
-      area: num(S.area), floors: num(S.floors, 1), height: num(S.height, 2.6), standard: S.standard, zone: S.zone, method: S.method, manualKw: S.manualKw,
+      area: num(S.area), floors: num(S.floors, 1), height: num(S.height, 2.6), standard: S.standard, zone: S.zone, method: H.num(S.manualKw) > 0 ? 'manual' : (S.method === 'detailed' ? 'detailed' : 'quick'), manualKw: S.manualKw,
       thetaI: num(S.thetaI, 20), vent: S.vent, hrEff: num(S.hrEff, 80) / 100, winPct: num(S.winPct, 18), roofB: num(S.roofB, 1), floorF: num(S.floorF, 0.5),
       emitter: S.emitter, tzOverride: S.tzOverride, phase: S.phase, hpType: S.hpType, tankMode: S.tankMode, bivMin: num(S.bivMin, -13), bivMax: num(S.bivMax, -7), brands: S.brands,
       dhw: S.dhw, persons: num(S.persons, 0), circulation: S.circulation, degreeDays: S.degreeDays, powerPrice: S.powerPrice
@@ -32324,7 +32325,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
       if (!rk.proposals.length) res.relax = H.suggestRelaxations(pool, req, tanksDb());
     } else { res.all = []; res.proposals = []; }
     /* kontrola krzyżowa: metoda wskaźnikowa obok dokładnej */
-    if (inp.method === 'detailed' && load_.phiHL > 0) {
+    if ((inp.method === 'detailed' || inp.method === 'manual') && load_.phiHL > 0 && H.num(S.area) > 0) {
       const q = H.calcLoad(Object.assign({}, inp, { method: 'quick' }));
       res.quickCheck = q.phiHL;
     }
@@ -32353,6 +32354,7 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
     const em = Object.keys(H.EMITTERS).map(k => [k, H.EMITTERS[k].label + ' (' + H.EMITTERS[k].tz + ' °C)']);
     const vent = Object.keys(H.VENT).map(k => [k, H.VENT[k].label]);
     const stdObj = H.STANDARDS[S.standard] || {};
+    const isManual = H.num(S.manualKw) > 0;
     const Uph = (k) => (stdObj.U ? stdObj.U[k] : '');
     const Uf = (k, l) => field(l, `<input type="number" step="0.01" value="${esc(S.U[k] == null ? '' : S.U[k])}" placeholder="${Uph(k)}" oninput="hpszSetU('${k}',this.value)" style="${inpCss}">`);
     const brandBox = ['Daikin', 'Panasonic', 'Viessmann'].map(b => `<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" ${S.brands.indexOf(b) >= 0 ? 'checked' : ''} onchange="hpszBrand('${b}',this.checked)"> ${b}</label>`).join('');
@@ -32367,16 +32369,19 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
 
       ${grp('Budynek')}
       <div style="${g2}">
-        ${inputF('area', 'Powierzchnia ogrzewana [m²]', 'number', 'min="0" step="1"')}
+        ${field('Obciążenie cieplne budynku [kW] - z projektu / audytu (ma pierwszeństwo)', `<input type="number" min="0" step="0.1" value="${esc(S.manualKw)}" placeholder="puste = szacunek poniżej" oninput="hpszSet('manualKw',this.value,true)" style="${inpCss}">`, 2)}
+        ${inputF('area', 'Powierzchnia ogrzewana [m²]' + (isManual ? ' (opcjonalnie)' : ''), 'number', 'min="0" step="1"')}
         ${inputF('floors', 'Kondygnacje ogrzewane', 'number', 'min="1" step="1"')}
         ${inputF('height', 'Wysokość pomieszczeń [m]', 'number', 'step="0.05"')}
         ${selectF('zone', 'Strefa klimatyczna', zones, true)}
-        ${selectF('standard', 'Standard budynku', std, false, 2)}
-        ${selectF('method', 'Metoda obliczenia', [['detailed', 'Dokładna (przegrody, EN 12831 uproszczona)'], ['quick', 'Szybka (wskaźnik W/m²)'], ['manual', 'Obciążenie podane (audyt / projekt)']], false, 2)}
-        ${S.method === 'manual' ? inputF('manualKw', 'Obciążenie cieplne budynku [kW]', 'number', 'step="0.1"') : ''}
+        ${isManual ? '' : selectF('standard', 'Standard budynku', std, false, 2)}
+        ${isManual ? '' : selectF('method', 'Metoda szacunku (gdy brak obciążenia)', [['quick', 'Uproszczona (wskaźnik W/m² wg standardu)'], ['detailed', 'Dokładna (przegrody, EN 12831 uproszczona)']], false, 2)}
       </div>
+      ${isManual
+        ? `<div style="margin-top:8px;font-size:11.5px;color:#0F3461;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:4px;padding:6px 8px;">Dobór na podstawie podanego obciążenia (${esc(S.manualKw)} kW, bez CWU). Dodatek na CWU doliczany jest osobno. Standard i metoda szacunku są pominięte.</div>`
+        : `<div style="margin-top:8px;font-size:11.5px;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:4px;padding:6px 8px;">Brak podanego obciążenia: moc jest szacowana orientacyjnie z powierzchni i standardu budynku. Wynik wymaga weryfikacji na wizji lokalnej. Obciążenie z projektu lub audytu wpisz w pierwszym polu.</div>`}
       ${stdObj.norm === false ? `<div style="margin-top:8px;font-size:11.5px;color:#92400E;background:#FFFBEB;border:1px solid #FDE68A;border-radius:4px;padding:6px 8px;">Dla tego standardu współczynniki są orientacyjne (typowe wartości). Zweryfikuj grubość ocieplenia i wymianę okien na wizji lokalnej.</div>` : ''}
-      ${S.method === 'detailed' ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#0F3461;">Szczegóły przegród i wentylacji</summary>
+      ${(!isManual && S.method === 'detailed') ? `<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#0F3461;">Szczegóły przegród i wentylacji</summary>
         <div style="${g2}margin-top:8px;">
           ${Uf('wall', 'U ściany [W/m²K]')}${Uf('roof', 'U dachu / stropu')}${Uf('floor', 'U podłogi')}${Uf('win', 'U okien')}${Uf('door', 'U drzwi')}
           ${inputF('winPct', 'Okna [% pow. ogrzewanej]', 'number', 'step="1"')}
@@ -32441,16 +32446,16 @@ const fitScore = n => (n.curve && n.biv ? (n.bivOk ? 0 : 1 + n.bivDist) + n.bivD
 
   function resultsHtml(R) {
     const { load: L, dhw, req } = R;
-    if (!(L.phiHL > 0)) return `<div class="v2-panel" style="padding:24px;color:#52627A;font-size:13px;">Podaj powierzchnię ogrzewaną, aby obliczyć zapotrzebowanie na moc.</div>`;
+    if (!(L.phiHL > 0)) return `<div class="v2-panel" style="padding:24px;color:#52627A;font-size:13px;">Podaj obciążenie cieplne budynku (kW) albo powierzchnię ogrzewaną, aby obliczyć zapotrzebowanie na moc.</div>`;
     let h = '';
     h += `<div style="display:flex;gap:10px;flex-wrap:wrap;">
-      ${tile(fk(L.phiHL / 1000) + ' kW', 'Obciążenie cieplne budynku', fz(L.qSpecResult) + ' W/m² przy ' + L.thetaE + ' °C')}
+      ${tile(fk(L.phiHL / 1000) + ' kW', 'Obciążenie cieplne budynku', (L.qSpecResult != null ? fz(L.qSpecResult) + ' W/m² przy ' : (L.method === 'manual' ? 'podane, przy ' : 'przy ')) + L.thetaE + ' °C')}
       ${tile(dhw.enabled ? '+' + fk(req.cwuKw) + ' kW' : '-', 'Dodatek na CWU', dhw.enabled ? dhw.persons + ' os.' : 'bez CWU')}
       ${tile(fk(req.reqKw) + ' kW', 'Moc wymagana do doboru', 'zasilanie CO ' + req.tz + ' °C' + (dhw.enabled ? ' · zasobnik min. ' + dhw.tankL + ' l' : ''), '#1B4F8C')}
     </div>`;
     if (R.quickCheck != null) {
       const d = (L.phiHL - R.quickCheck) / R.quickCheck;
-      h += `<div style="font-size:12px;color:${Math.abs(d) > 0.3 ? '#92400E' : '#52627A'};margin-top:8px;">Kontrola wskaźnikowa: ${fk(R.quickCheck / 1000)} kW (${fz(R.quickCheck / L.area)} W/m²). ${Math.abs(d) > 0.3 ? 'Różnica ' + Math.round(Math.abs(d) * 100) + '% - sprawdź dane budynku.' : 'Wyniki zgodne w granicach ' + Math.round(Math.abs(d) * 100) + '%.'}</div>`;
+      h += `<div style="font-size:12px;color:${Math.abs(d) > 0.3 ? '#92400E' : '#52627A'};margin-top:8px;">Kontrola wskaźnikowa: ${fk(R.quickCheck / 1000)} kW (${fz(R.quickCheck / L.area)} W/m²). ${Math.abs(d) > 0.3 ? 'Różnica ' + Math.round(Math.abs(d) * 100) + '% - ' + (L.method === 'manual' ? 'sprawdź, czy podane obciążenie dotyczy tego budynku i temperatury obliczeniowej.' : 'sprawdź dane budynku.') : 'Wyniki zgodne w granicach ' + Math.round(Math.abs(d) * 100) + '%.'}</div>`;
     }
     /* tabela strat */
     h += `<details style="margin-top:10px;" ${L.method === 'detailed' ? 'open' : ''}><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#0F3461;text-transform:uppercase;letter-spacing:.05em;">Bilans strat ciepła</summary>
