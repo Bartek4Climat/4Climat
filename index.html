@@ -13701,6 +13701,23 @@ async function generatePdf() {
     }
     return rows;
   }
+  /* Proporcje zdjęcia (JPEG/PNG) - szerokie zdjęcia (np. ścienne jednostki wewnętrzne) dostają szerszą kolumnę, żeby nie były miniaturą */
+  function acPhotoAspect(d) {
+    try {
+      if (typeof d !== 'string' || d.indexOf('base64,') < 0) return 0;
+      const b = atob(d.slice(d.indexOf('base64,') + 7, d.indexOf('base64,') + 7 + 8000).replace(/[^A-Za-z0-9+\/]/g, '').slice(0, 8000 - (8000 % 4)));
+      const u = k => b.charCodeAt(k);
+      if (u(0) === 0x89 && u(1) === 0x50) return (u(16) * 16777216 + u(17) * 65536 + u(18) * 256 + u(19)) / (u(20) * 16777216 + u(21) * 65536 + u(22) * 256 + u(23));
+      let o = 2;
+      while (o < b.length - 9) {
+        if (u(o) !== 0xFF) { o++; continue; }
+        const m = u(o + 1);
+        if (m >= 0xC0 && m <= 0xC2) { const h = u(o + 5) * 256 + u(o + 6), w = u(o + 7) * 256 + u(o + 8); return h ? w / h : 0; }
+        o += 2 + u(o + 2) * 256 + u(o + 3);
+      }
+    } catch (e) {}
+    return 0;
+  }
   function acCardPhoto(c) {
     const m = c.mc; let p = '';
     if (c.cat === 'multi_wew') p = m.photo_indoor || m.photo_set || m._base64_indoor || '';
@@ -13755,7 +13772,7 @@ async function generatePdf() {
       /* split: karta na całą szerokość strony, zdjęcie z lewej; przy level.stack kolejne jednostki jedna pod drugą */
       return cards.map(c => {
       const photo = acCardPhoto(c), s = c.mc.specs || {};
-      const FW = 515, PW = 215, PH = compact ? 120 : 170;
+      const FW = 515, PH = compact ? 120 : 170, PW = acPhotoAspect(photo) > 1.9 ? 255 : 215;
       const right = [{ text: acCardTitle(c), fontSize: 13, bold: true, color: '#0F3461', margin: [0, 0, 0, 1] }];
       if (s.catalog_number) right.push({ text: s.catalog_number, fontSize: 8.5, color: '#64748B', margin: [0, 0, 0, 5] });
       let d = (s.description || '').trim();
@@ -13792,9 +13809,10 @@ async function generatePdf() {
   /* karty multisplit: pojedynczo, zdjęcie z lewej */
   function acMultiCardsBlock(cards, level) {
     const compact = !!(level && level.compact);
-    const FW = 515, PW = 142, PH = compact ? 62 : 84;
+    const FW = 515, PH = compact ? 62 : 84;
     return cards.map(c => {
       const photo = acCardPhoto(c), s = c.mc.specs || {};
+      const PW = acPhotoAspect(photo) > 1.9 ? 188 : 142;
       const right = [{ text: acCardTitle(c), fontSize: 11, bold: true, color: '#0F3461', margin: [0, 0, 0, 1] }];
       if (s.catalog_number) right.push({ text: s.catalog_number, fontSize: 8, color: '#64748B', margin: [0, 0, 0, 3] });
       let d = (s.description || '').trim();
@@ -13856,7 +13874,7 @@ async function generatePdf() {
   /* pompa ciepła: osobna strona z dużą kartą zestawu (zdjęcie, opis, pełne parametry) */
   function hpBigPage(c, title) {
     const s = c.mc.specs || {}, photo = acCardPhoto(c);
-    const FW = 515, PW = 225, PH = 200;
+    const FW = 515, PH = 200, PW = acPhotoAspect(photo) > 1.9 ? 270 : 225;
     const d = (s.description || '').trim();
     const right = [{ text: acCardTitle(c), fontSize: 19, bold: true, color: '#0F3461', margin: [0, 0, 0, 2] }];
     if (s.catalog_number) right.push({ text: s.catalog_number, fontSize: 10.5, color: '#64748B', margin: [0, 0, 0, 10] });
