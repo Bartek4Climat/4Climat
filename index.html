@@ -19853,9 +19853,6 @@ function _ctrRenderProtokolEtapuFields(c) {
       </div>
     </div>
 
-    <div class="ss-section-h" style="margin:16px 0 8px;">Zdjęcia z realizacji etapu (do PDF)</div>
-    ${_ctrStagePhotosHtml(c)}
-
     <div class="ss-section-h" style="margin:16px 0 8px;">5. Wartość etapu (do faktury częściowej)</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
       <div>
@@ -19883,55 +19880,6 @@ function _ctrRenderProtokolEtapuFields(c) {
       <textarea class="ss-input" rows="2" onchange="_ctrSetData('notes', this.value)">${escapeHtml(d.notes || '')}</textarea>
     </div>
   `;
-}
-
-/* Zdjęcia do protokołu etapu: data.photos = [{ name, data(JPEG base64), caption }] */
-const CTR_MAX_STAGE_PHOTOS = 12;
-function _ctrStagePhotosHtml(c) {
-  const ph = Array.isArray(c.data && c.data.photos) ? c.data.photos : [];
-  const thumbs = ph.map((p, i) => `
-    <div style="width:150px;">
-      <div style="position:relative;">
-        <img src="${p.data}" style="width:150px;height:110px;object-fit:cover;border-radius:4px;border:1px solid #E2E8F0;display:block;">
-        <button type="button" onclick="_ctrRemoveStagePhoto(${i})" title="Usuń zdjęcie" style="position:absolute;top:3px;right:3px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(15,23,42,.75);color:#fff;cursor:pointer;line-height:22px;padding:0;">×</button>
-      </div>
-      <input type="text" class="ss-input" style="margin-top:4px;font-size:12px;" value="${escapeHtml(p.caption || '')}" placeholder="Podpis (opcjonalnie)" onchange="_ctrSetStagePhotoCaption(${i}, this.value)">
-    </div>`).join('');
-  return `
-    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px;">${thumbs}</div>
-    <label style="display:inline-block;padding:7px 12px;border:1px dashed #94A3B8;border-radius:4px;font-size:12px;color:#334155;cursor:pointer;">
-      <i class="ti ti-photo-plus"></i> Dodaj zdjęcia (${ph.length}/${CTR_MAX_STAGE_PHOTOS})
-      <input type="file" accept="image/*" multiple style="display:none;" onchange="_ctrAddStagePhotos(this)">
-    </label>`;
-}
-async function _ctrAddStagePhotos(input) {
-  if (!_ctrEditing) return;
-  const files = Array.from(input.files || []);
-  input.value = '';
-  if (!files.length) return;
-  if (!_ctrEditing.data) _ctrEditing.data = {};
-  if (!Array.isArray(_ctrEditing.data.photos)) _ctrEditing.data.photos = [];
-  const room = CTR_MAX_STAGE_PHOTOS - _ctrEditing.data.photos.length;
-  if (room <= 0) { showToast('Maksymalnie ' + CTR_MAX_STAGE_PHOTOS + ' zdjęć w protokole'); return; }
-  if (files.length > room) showToast('Dodano tylko ' + room + ' z ' + files.length + ' zdjęć (limit ' + CTR_MAX_STAGE_PHOTOS + ')');
-  let failed = 0;
-  for (const f of files.slice(0, room)) {
-    try {
-      const data = await _compressImageToBase64(f, 1200, 0.78);
-      _ctrEditing.data.photos.push({ name: f.name, data: data, caption: '' });
-    } catch (e) { failed++; console.warn('Zdjęcie pominięte:', f.name, e); }
-  }
-  if (failed) showToast('Nie udało się wczytać ' + failed + ' zdjęć');
-  _ctrRenderEditor();
-}
-function _ctrRemoveStagePhoto(i) {
-  if (!_ctrEditing || !_ctrEditing.data || !Array.isArray(_ctrEditing.data.photos)) return;
-  _ctrEditing.data.photos.splice(i, 1);
-  _ctrRenderEditor();
-}
-function _ctrSetStagePhotoCaption(i, v) {
-  const ph = _ctrEditing && _ctrEditing.data && _ctrEditing.data.photos;
-  if (ph && ph[i]) ph[i].caption = v;
 }
 
 function _ctrRecalcStageGross() {
@@ -20839,6 +20787,22 @@ function _ctrDocDefUmowa2027(src, rec) {
 }
 
 /* PDF: Protokół zakończenia prac — uproszczona, bezpieczna struktura */
+/* Układ protokołów: etykieta sekcji + jej tabela/zdjęcia nie są rozdzielane między strony; zdanie zamykające + podpisy razem. */
+function _ctrKeepTogether(content) {
+  const labels = ['Umowa, której dotyczy protokół:', 'Zakres wykonanych prac', 'Wartość etapu', 'Zastrzeżenia Zamawiającego:', 'Na tym protokół zakończono'];
+  const out = [];
+  for (let i = 0; i < content.length; i++) {
+    const it = content[i];
+    const nxt = content[i + 1];
+    const isLabel = it && typeof it.text === 'string' && labels.some(l => it.text.indexOf(l) === 0);
+    if (isLabel && nxt && (nxt.table || nxt.columns || nxt.stack)) {
+      out.push({ stack: [it, nxt], unbreakable: true });
+      i++;
+    } else out.push(it);
+  }
+  return out;
+}
+
 /* Blok „Dotyczy umowy/oferty” w protokołach i aneksie: czyta dane powiązanej umowy lub oferty (numer, data, przedmiot, miejsce, wartość). */
 function _ctrRefBlock(src, title) {
   const d = src.data || {};
@@ -20969,7 +20933,7 @@ function _ctrDocDefProtokolPrac(src, rec) {
     pageSize: 'A4',
     pageMargins: [50, 55, 50, 50],
     defaultStyle: { font: 'Roboto', fontSize: 10.5, color: '#1A2332', lineHeight: 1.4 },
-    content: content
+    content: _ctrKeepTogether(content)
   };
 }
 
@@ -21266,20 +21230,6 @@ function _ctrDocDefProtokolEtapu(src, rec) {
     margin: [0, 0, 0, 20]
   });
 
-  // Dokumentacja zdjęciowa
-  const _ph = Array.isArray(d.photos) ? d.photos.filter(p => p && typeof p.data === 'string' && p.data.indexOf('data:image') === 0) : [];
-  if (_ph.length) {
-    content.push({ text: 'Dokumentacja zdjęciowa:', bold: true, color: '#0F3461', margin: [0, 4, 0, 6], pageBreak: undefined });
-    for (let i = 0; i < _ph.length; i += 2) {
-      const cell = (p) => p ? { stack: [
-        { image: p.data, fit: [236, 180], alignment: 'center' },
-        p.caption ? { text: String(p.caption), fontSize: 8.5, italics: true, color: '#475569', alignment: 'center', margin: [0, 3, 0, 0] } : { text: '' }
-      ] } : { text: '' };
-      content.push({ columns: [cell(_ph[i]), cell(_ph[i + 1])], columnGap: 14, margin: [0, 0, 0, 10], unbreakable: true });
-    }
-    content.push({ text: '', margin: [0, 0, 0, 6] });
-  }
-
   content.push({ text: 'Na tym protokół zakończono i podpisano.', italics: true, alignment: 'center', color: '#475569', margin: [0, 8, 0, 30] });
 
   // Podpisy
@@ -21302,7 +21252,7 @@ function _ctrDocDefProtokolEtapu(src, rec) {
     pageSize: 'A4',
     pageMargins: [50, 55, 50, 50],
     defaultStyle: { font: 'Roboto', fontSize: 10.5, color: '#1A2332', lineHeight: 1.4 },
-    content: content
+    content: _ctrKeepTogether(content)
   };
 }
 
@@ -29059,7 +29009,8 @@ document.addEventListener('change', e => {
     if (!def || !CTR_SIGNED_TYPES.includes(rec.contract_type)) return def;
     const data = src.data || {};
     // kolumny podpisów to ostatni element protokołu: [Wykonawca, Zamawiający]
-    const cols = def.content[def.content.length - 1].columns;
+    const lastEl = def.content[def.content.length - 1];
+    const cols = lastEl.columns || (lastEl.stack || []).find(x => x && x.columns)?.columns;
     ['contractor', 'client'].forEach((k, i) => {
       const s = data.signatures?.[k];
       if (!s || !cols) return;
