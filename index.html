@@ -20839,6 +20839,44 @@ function _ctrDocDefUmowa2027(src, rec) {
 }
 
 /* PDF: Protokół zakończenia prac — uproszczona, bezpieczna struktura */
+/* Blok „Dotyczy umowy/oferty” w protokołach i aneksie: czyta dane powiązanej umowy lub oferty (numer, data, przedmiot, miejsce, wartość). */
+function _ctrRefBlock(src, title) {
+  const d = src.data || {};
+  const rows = [];
+  const scopeLbl = { klimatyzacja: 'Klimatyzacja', pompa_ciepla: 'Pompa ciepła', wentylacja: 'Wentylacja', inne: 'Inne' };
+  const parent = src.parent_contract_id ? contractsDb.find(x => x.id === src.parent_contract_id) : null;
+  if (parent) {
+    const ps = parent.snapshot || parent;
+    const pd = ps.data || parent.data || {};
+    rows.push(['Umowa', 'nr ' + (parent.contract_number || '—') + ', zawarta w dniu ' + _ctrFmtDate(parent.contract_date)]);
+    const scope = scopeLbl[pd.scopeType] || '';
+    const names = (Array.isArray(pd.items) ? pd.items : []).map(it => String(it.name || '').trim()).filter(Boolean);
+    if (scope || names.length) rows.push(['Przedmiot', (scope ? scope : '') + (names.length ? (scope ? ': ' : '') + names.slice(0, 6).join('; ') + (names.length > 6 ? ' (i ' + (names.length - 6) + ' poz. więcej)' : '') : '')]);
+    if (pd.buildingAddress) rows.push(['Miejsce wykonania', pd.buildingAddress]);
+    const net = parseFloat(parent.total_net) || 0, gross = parseFloat(parent.total_gross) || 0;
+    if (gross > 0) rows.push(['Wynagrodzenie wg umowy', _ctrFmtPln(net) + ' netto, ' + _ctrFmtPln(gross) + ' brutto']);
+  } else if (src.offer_id && typeof offersDb !== 'undefined' && offersDb.find(o => o.id === src.offer_id)) {
+    const o = offersDb.find(x => x.id === src.offer_id);
+    rows.push(['Oferta', 'nr ' + (o.offer_no || '—') + ' z dnia ' + _ctrFmtDate(o.created_at)]);
+  }
+  if (!rows.length) {
+    const t = d.referenceText || d.relatedContractRef;
+    if (!t) return [];
+    rows.push(['Dotyczy', String(t)]);
+  }
+  const body = rows.map(r => [
+    { text: r[0], bold: true, color: '#0F3461', margin: [8, 3, 6, 3], fontSize: 10 },
+    { text: String(r[1]), margin: [6, 3, 8, 3], fontSize: 10 }
+  ]);
+  return [
+    { text: ' ', margin: [0, 8, 0, 0] },
+    { text: title || 'Dotyczy:', bold: true, color: '#0F3461', margin: [0, 0, 0, 4] },
+    { table: { widths: [120, '*'], body: body, dontBreakRows: true },
+      layout: { fillColor: () => '#F8FBFD', hLineColor: () => '#DCE9F5', vLineColor: () => '#DCE9F5', hLineWidth: () => 0.5, vLineWidth: () => 0.5 },
+      margin: [0, 0, 0, 4] }
+  ];
+}
+
 function _ctrDocDefProtokolPrac(src, rec) {
   const client = clientsDb.find(x => x.id === src.client_id) || {};
   const d = src.data || {};
@@ -20865,10 +20903,7 @@ function _ctrDocDefProtokolPrac(src, rec) {
   if (client.email)   content.push({ text: 'e-mail: ' + client.email, margin: [10, 0, 0, 2] });
 
   // Odniesienie do umowy
-  if (d.relatedContractRef) {
-    content.push({ text: ' ', margin: [0, 10, 0, 0] });
-    content.push({ text: 'Dotyczy: ' + d.relatedContractRef, bold: true });
-  }
+  _ctrRefBlock(src, 'Umowa, której dotyczy protokół:').forEach(x => content.push(x));
 
   // Opis prac — proste stringi bez zagnieżdżeń
   const descLine = d.buildingAddress
@@ -21161,10 +21196,7 @@ function _ctrDocDefProtokolEtapu(src, rec) {
   if (client.email)   content.push({ text: 'e-mail: ' + client.email, margin: [10, 0, 0, 2] });
 
   // Odniesienie
-  if (d.referenceText) {
-    content.push({ text: ' ', margin: [0, 10, 0, 0] });
-    content.push({ text: 'Dotyczy: ' + d.referenceText, bold: true });
-  }
+  _ctrRefBlock(src, 'Umowa, której dotyczy protokół:').forEach(x => content.push(x));
 
   // Opis
   const descLine = d.buildingAddress
