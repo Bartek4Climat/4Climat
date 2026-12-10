@@ -19833,7 +19833,7 @@ function _ctrRenderProtokolEtapuFields(c) {
         <label class="ss-label">Nazwa etapu *</label>
         <input type="text" class="ss-input" value="${escapeHtml(d.stageName || '')}" onchange="_ctrSetData('stageName', this.value)" placeholder="np. Etap I — Dostawa urządzeń">
         ${parentSchedule.length > 0 ? `
-          <select onchange="if(this.value) { const s = ${escapeHtml(JSON.stringify(parentSchedule))}[parseInt(this.value)]; _ctrSetData('stageName', 'Etap ' + s.stage + (s.description ? ' — ' + s.description : '')); _ctrRenderEditor(); } this.value=''" style="width:100%;margin-top:6px;padding:6px 8px;border:1px solid #C9D9EA;border-radius:4px;font-size:12px;background:#F1F5F9;color:#1B4F8C;">
+          <select onchange="if(this.value) { const s = ${escapeHtml(JSON.stringify(parentSchedule))}[parseInt(this.value)]; _ctrSetData('stageName', ('Etap ' + (s.stage || '')).trim() + (s.description ? ' — ' + s.description : '')); _ctrRenderEditor(); } this.value=''" style="width:100%;margin-top:6px;padding:6px 8px;border:1px solid #C9D9EA;border-radius:4px;font-size:12px;background:#F1F5F9;color:#1B4F8C;">
             <option value="">— lub wybierz etap z harmonogramu umowy —</option>
             ${parentSchedule.map((s, i) => `<option value="${i}">Etap ${escapeHtml(s.stage || '')} — ${escapeHtml(s.description || '')} ${s.plannedDate ? '(' + _ctrFmtDate(s.plannedDate) + ')' : ''}</option>`).join('')}
           </select>
@@ -19852,6 +19852,9 @@ function _ctrRenderProtokolEtapuFields(c) {
         <textarea class="ss-input" rows="5" onchange="_ctrSetData('stageDescription', this.value)" placeholder="Wykonano dostawę i rozładunek 4 jednostek wewnętrznych oraz 1 jednostki zewnętrznej Daikin 4MXM68A9. Sprzęt złożony w pomieszczeniu wskazanym przez Zamawiającego, w oryginalnych opakowaniach.">${escapeHtml(d.stageDescription || '')}</textarea>
       </div>
     </div>
+
+    <div class="ss-section-h" style="margin:16px 0 8px;">Zdjęcia z realizacji etapu (do PDF)</div>
+    ${_ctrStagePhotosHtml(c)}
 
     <div class="ss-section-h" style="margin:16px 0 8px;">5. Wartość etapu (do faktury częściowej)</div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
@@ -19880,6 +19883,55 @@ function _ctrRenderProtokolEtapuFields(c) {
       <textarea class="ss-input" rows="2" onchange="_ctrSetData('notes', this.value)">${escapeHtml(d.notes || '')}</textarea>
     </div>
   `;
+}
+
+/* Zdjęcia do protokołu etapu: data.photos = [{ name, data(JPEG base64), caption }] */
+const CTR_MAX_STAGE_PHOTOS = 12;
+function _ctrStagePhotosHtml(c) {
+  const ph = Array.isArray(c.data && c.data.photos) ? c.data.photos : [];
+  const thumbs = ph.map((p, i) => `
+    <div style="width:150px;">
+      <div style="position:relative;">
+        <img src="${p.data}" style="width:150px;height:110px;object-fit:cover;border-radius:4px;border:1px solid #E2E8F0;display:block;">
+        <button type="button" onclick="_ctrRemoveStagePhoto(${i})" title="Usuń zdjęcie" style="position:absolute;top:3px;right:3px;width:22px;height:22px;border:none;border-radius:50%;background:rgba(15,23,42,.75);color:#fff;cursor:pointer;line-height:22px;padding:0;">×</button>
+      </div>
+      <input type="text" class="ss-input" style="margin-top:4px;font-size:12px;" value="${escapeHtml(p.caption || '')}" placeholder="Podpis (opcjonalnie)" onchange="_ctrSetStagePhotoCaption(${i}, this.value)">
+    </div>`).join('');
+  return `
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px;">${thumbs}</div>
+    <label style="display:inline-block;padding:7px 12px;border:1px dashed #94A3B8;border-radius:4px;font-size:12px;color:#334155;cursor:pointer;">
+      <i class="ti ti-photo-plus"></i> Dodaj zdjęcia (${ph.length}/${CTR_MAX_STAGE_PHOTOS})
+      <input type="file" accept="image/*" multiple style="display:none;" onchange="_ctrAddStagePhotos(this)">
+    </label>`;
+}
+async function _ctrAddStagePhotos(input) {
+  if (!_ctrEditing) return;
+  const files = Array.from(input.files || []);
+  input.value = '';
+  if (!files.length) return;
+  if (!_ctrEditing.data) _ctrEditing.data = {};
+  if (!Array.isArray(_ctrEditing.data.photos)) _ctrEditing.data.photos = [];
+  const room = CTR_MAX_STAGE_PHOTOS - _ctrEditing.data.photos.length;
+  if (room <= 0) { showToast('Maksymalnie ' + CTR_MAX_STAGE_PHOTOS + ' zdjęć w protokole'); return; }
+  if (files.length > room) showToast('Dodano tylko ' + room + ' z ' + files.length + ' zdjęć (limit ' + CTR_MAX_STAGE_PHOTOS + ')');
+  let failed = 0;
+  for (const f of files.slice(0, room)) {
+    try {
+      const data = await _compressImageToBase64(f, 1200, 0.78);
+      _ctrEditing.data.photos.push({ name: f.name, data: data, caption: '' });
+    } catch (e) { failed++; console.warn('Zdjęcie pominięte:', f.name, e); }
+  }
+  if (failed) showToast('Nie udało się wczytać ' + failed + ' zdjęć');
+  _ctrRenderEditor();
+}
+function _ctrRemoveStagePhoto(i) {
+  if (!_ctrEditing || !_ctrEditing.data || !Array.isArray(_ctrEditing.data.photos)) return;
+  _ctrEditing.data.photos.splice(i, 1);
+  _ctrRenderEditor();
+}
+function _ctrSetStagePhotoCaption(i, v) {
+  const ph = _ctrEditing && _ctrEditing.data && _ctrEditing.data.photos;
+  if (ph && ph[i]) ph[i].caption = v;
 }
 
 function _ctrRecalcStageGross() {
@@ -21181,6 +21233,20 @@ function _ctrDocDefProtokolEtapu(src, rec) {
     },
     margin: [0, 0, 0, 20]
   });
+
+  // Dokumentacja zdjęciowa
+  const _ph = Array.isArray(d.photos) ? d.photos.filter(p => p && typeof p.data === 'string' && p.data.indexOf('data:image') === 0) : [];
+  if (_ph.length) {
+    content.push({ text: 'Dokumentacja zdjęciowa:', bold: true, color: '#0F3461', margin: [0, 4, 0, 6], pageBreak: undefined });
+    for (let i = 0; i < _ph.length; i += 2) {
+      const cell = (p) => p ? { stack: [
+        { image: p.data, fit: [236, 180], alignment: 'center' },
+        p.caption ? { text: String(p.caption), fontSize: 8.5, italics: true, color: '#475569', alignment: 'center', margin: [0, 3, 0, 0] } : { text: '' }
+      ] } : { text: '' };
+      content.push({ columns: [cell(_ph[i]), cell(_ph[i + 1])], columnGap: 14, margin: [0, 0, 0, 10], unbreakable: true });
+    }
+    content.push({ text: '', margin: [0, 0, 0, 6] });
+  }
 
   content.push({ text: 'Na tym protokół zakończono i podpisano.', italics: true, alignment: 'center', color: '#475569', margin: [0, 8, 0, 30] });
 
