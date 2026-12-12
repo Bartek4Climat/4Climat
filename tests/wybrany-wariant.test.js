@@ -4,7 +4,7 @@
 const assert = require('assert');
 const { extractFunction } = require('./extract');
 
-const FUNCS = ['variantNetTotal', 'hpVariantNetTotal', 'crmCustomVariantNet', 'crmOfferRange',
+const FUNCS = ['crmQty', 'crmQtyText', 'crmFmtZl', 'variantNetTotal', 'hpVariantNetTotal', 'crmCustomVariantNet', 'crmOfferRange',
   'crmVariantKey', 'crmVariantScopeText', 'crmOfferVariantChoices', '_ctrImportFromOffer',
   'crmProfitFromOffer', 'prApplyPick', 'crmLoadAcceptances', 'crmActiveAcceptance', 'crmChooseAcceptedVariants',
   'crmAcceptanceTotals', 'crmAcceptedSales'];
@@ -169,6 +169,22 @@ const test = async (name, fn) => { await fn(); passed++; console.log('OK  ' + na
     e.set('acc', [{ offer_id: 'X', total_gross: 10800, decided_on: ym + '-05' }, { offer_id: 'Y', total_gross: 54000, decided_on: ym + '-06' }, { offer_id: 'Z', total_gross: 1, decided_on: '2020-01-01' }]);
     await e.crmLoadAcceptances(true);
     assert.deepStrictEqual(e.crmAcceptedSales(now), { count: 2, gross: 64800 });
+  });
+
+  await test('ilości ułamkowe: 2,5 m × 100 zł = 250 zł (Audyt 07), format kwot', () => {
+    const e = makeEnv();
+    const v = kit('a', 'A', 1000, { customItems: [{ name: 'Metr instalacji', qty: '2,5', priceNet: 100, discount: 0 }], installPrice: 0 });
+    assert.strictEqual(e.crmCustomVariantNet(v), 250);
+    assert.strictEqual(e.crmQtyText('2.5'), '2,5');
+    assert.strictEqual(e.crmQty(''), 1);
+    assert.strictEqual(e.crmFmtZl(9600, 0), '9 600 zł');
+    assert.strictEqual(e.crmFmtZl(12283.49), '12 283,49 zł');
+  });
+
+  await test('nowe oferty: numeracja wariantów jak w kreatorze (variantOrder = manual)', () => {
+    const e = makeEnv();
+    const ch = e.crmOfferVariantChoices({ scope: 'custom', variantOrder: 'manual', variants: [kit('a', 'Tańszy', 10000), kit('b', 'Droższy', 14000)] });
+    assert.deepStrictEqual(ch.map(c => [c.pdfNo, c.v.name]), [[1, 'Tańszy'], [2, 'Droższy']]);
   });
 
   console.log(`\n${passed} testów zaliczonych`);

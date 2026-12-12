@@ -6870,6 +6870,16 @@ function buildProductCard(images, description, headerFillColor) {
 function roundUp(val) { return Math.round(val * 100) / 100; }
 
 
+/* Ilość pozycji: dopuszcza ułamki (metry, godziny), przecinek lub kropkę; brak/0 → 1 */
+function crmQty(v) { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return n > 0 ? n : 1; }
+function crmQtyText(v) { const n = crmQty(v); return Number.isInteger(n) ? String(n) : n.toLocaleString('pl-PL', { maximumFractionDigits: 3 }); }
+/* Kwota w zł z odstępem tysięcy także dla 4 cyfr („9 600 zł”, „12 283,49 zł”) */
+function crmFmtZl(n, dec) {
+  const d = dec == null ? 2 : dec, v = Number(n) || 0;
+  const [i, f] = Math.abs(v).toFixed(d).split('.');
+  return (v < 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + (f ? ',' + f : '') + ' zł';
+}
+
 function variantNetTotal(v) {
   if (!v) return 0;
   // Oferta dowolna z kreatora: ta sama formuła co w PDF (crmCustomVariantNet). Wcześniej
@@ -6880,7 +6890,7 @@ function variantNetTotal(v) {
   }
   // Dodatkowe pozycje własne (sterowanie, akcesoria) — wspólny komponent
   const extrasNet = (v.extraItems || []).reduce((s, it) =>
-    s + (parseFloat(it.priceNet) || 0) * (parseInt(it.qty) || 1), 0);
+    s + (parseFloat(it.priceNet) || 0) * crmQty(it.qty), 0);
 
   if (v.type === 'hp_kit') {
     // Wariant z wizarda HP — priceNet = suma pozycji, installPrice = montaż
@@ -6938,7 +6948,7 @@ function variantPriceBreakdown(v) {
     return out;
   }
   out.extraItemsNet = (v.extraItems || []).reduce((s, it) =>
-    s + (parseFloat(it.priceNet) || 0) * (parseInt(it.qty) || 1), 0);
+    s + (parseFloat(it.priceNet) || 0) * crmQty(it.qty), 0);
   if (v.type === 'hp_kit') {
     out.devicesNet = parseFloat(v.priceNet) || 0;
     if (v.includeInstall !== false) out.installNet = parseFloat(v.installPrice) || 0;
@@ -6995,7 +7005,7 @@ function hpVariantNetTotal(v) {
    (każdy z pracami dodatkowymi). W trybie „oferta końcowa” wszystkie pozycje są jednym zamówieniem. */
 function crmCustomVariantNet(v) {
   const items = (v.customItems || []).reduce((s, it) =>
-    s + (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * (parseInt(it.qty) || 1), 0);
+    s + (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * crmQty(it.qty), 0);
   const install = v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0);
   return (items + install) * (1 - (parseFloat(v.variantDiscount) || 0) / 100);
 }
@@ -7031,8 +7041,8 @@ function crmOfferVariantChoices(st) {
   const custom = ac.filter(x => x.v.type === 'custom_kit');
   const classic = ac.filter(x => x.v.type !== 'custom_kit');
   if (custom.length) {
-    custom.map(x => ({ ...x, net: crmCustomVariantNet(x.v) }))
-      .sort((a, b) => b.net - a.net)
+    const cv = custom.map(x => ({ ...x, net: crmCustomVariantNet(x.v) }));
+    (st.variantOrder === 'manual' ? cv : cv.sort((a, b) => b.net - a.net))
       .forEach((x, n) => out.push({ group: 'ac', v: x.v, index: x.i, pdfNo: n + 1, net: x.net }));
   }
   classic.forEach((x, n) => out.push({ group: 'ac', v: x.v, index: x.i, pdfNo: custom.length + n + 1, net: variantNetTotal(x.v) }));
@@ -7175,7 +7185,7 @@ function crmAcceptedSales(ref) {
 function crmOfferRange(st) {
   if (!st) return null;
   const scope = st.scope || 'ac';
-  const lineSum = list => (list || []).reduce((s, e) => s + (parseFloat(e.priceNet) || 0) * (parseInt(e.qty) || 1), 0);
+  const lineSum = list => (list || []).reduce((s, e) => s + (parseFloat(e.priceNet) || 0) * crmQty(e.qty), 0);
   const safe = fn => v => { try { return Number(fn(v)) || 0; } catch (e) { return 0; } };
   let min = 0, max = 0;
   const add = (variants, netFn, extras, isFinal) => {
@@ -14863,11 +14873,12 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     /* Warianty w ofercie od najdroższego do najtańszego (numeracja po sortowaniu) */
     const _pdfVarTotal = (v) => {
       const its = v.customItems || [];
-      const net = its.reduce((sm, it) => sm + (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * (parseInt(it.qty) || 1), 0)
+      const net = its.reduce((sm, it) => sm + (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * crmQty(it.qty), 0)
         + (v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0));
       return net * (1 - (parseFloat(v.variantDiscount) || 0) / 100);
     };
-    customVariants.sort((a, b) => _pdfVarTotal(b) - _pdfVarTotal(a));
+    // Nowe oferty: numeracja jak w kreatorze. Starsze (bez variantOrder): jak w wydanym PDF — od najdroższego.
+    if (state.variantOrder !== 'manual') customVariants.sort((a, b) => _pdfVarTotal(b) - _pdfVarTotal(a));
 
     if (customVariants.length > 0) {
       customVariants.forEach((v, vIdx) => {
@@ -14880,7 +14891,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
         const itemsNet = items.reduce((s, it) => {
           const price = parseFloat(it.priceNet) || 0;
           const disc = parseFloat(it.discount) || 0;
-          const qty = parseInt(it.qty) || 1;
+          const qty = crmQty(it.qty);
           return s + price * (1 - disc / 100) * qty;
         }, 0);
         const installNet = v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0);
@@ -14891,11 +14902,19 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
         const totalBr = roundUp(totalNet * vatMult);
 
         // Nagłówek wariantu — spójny ze stylem split/multi/HP
+        // Nowe oferty (variantOrder = manual): „Wariant 1 / nazwa” i opis różnicy dla klienta (W08).
+        // Starsze dokumenty bez zmian — odtworzony PDF ma wyglądać jak wysłany.
+        const vNewLayout = state.variantOrder === 'manual';
+        const vName = String(v.name || '').trim();
+        const vNamed = vNewLayout && vName && !/^Wariant( dowolny)? \d+$/i.test(vName);
         variantStack.push({
-          text: 'Wariant ' + (vIdx + 1),
+          text: 'Wariant ' + (vIdx + 1) + (vNamed ? ' / ' + vName : ''),
           fontSize: 14, bold: true, color: '#1B4F8C', characterSpacing: 0.3,
-          margin: [0, 0, 0, 10]
+          margin: [0, 0, 0, vNewLayout && v.description ? 4 : 10]
         });
+        if (vNewLayout && String(v.description || '').trim()) {
+          variantStack.push({ text: String(v.description).trim(), fontSize: 9.5, color: '#43536A', lineHeight: 1.25, margin: [0, 0, 0, 10] });
+        }
 
         // Helpers — jednolity styl HP/split (bez obramowania, naprzemienne tła)
         const th = (t, align) => ({
@@ -14962,7 +14981,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
               cell(String(i + 1) + '.', 'center'),
               nameCell(it),
               linkCell(it),
-              cell(String(parseInt(it.qty) || 1), 'center'),
+              cell(crmQtyText(it.qty), 'center'),
               cell(it.unit || 'szt', 'center'),
             ]);
           });
@@ -14988,7 +15007,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
           items.forEach((it) => {
             uniHead(it, 7).forEach(r => rows.push(r));
             lpCounter++;
-            const q = parseInt(it.qty) || 1;
+            const q = crmQty(it.qty);
             const p = parseFloat(it.priceNet) || 0;
             const d = parseFloat(it.discount) || 0;
             const unitAfter = p * (1 - d / 100);
@@ -17433,61 +17452,111 @@ function wzClientSearchInit() {
 }
 
 /* KROK 3: WARIANTY */
+/* Kwoty wariantu w kreatorze — ta sama formuła co karta wariantu i PDF (_customItemNet + montaż + rabat wariantu) */
+function wzVariantSums(v) {
+  const vat = Number(wzState.basics.vatRate) || 8;
+  const items = v.items || [];
+  const devicesNet = items.reduce((s, it) => s + _customItemNet(it), 0);
+  const installNet = v.excludeInstall ? 0 : _customItemsInstallTotal(items) + (parseFloat(v.installNet) || 0);
+  const disc = parseFloat(v.variantDiscount) || 0;
+  const discountNet = (devicesNet + installNet) * disc / 100;
+  const net = devicesNet + installNet - discountNet;
+  const missing = items.filter(it => it.priceNet === '' || it.priceNet == null || isNaN(parseFloat(it.priceNet))).length;
+  const byKind = { d: 0, acc: 0, work: 0, extra: 0 };
+  items.forEach(it => { const k = typeof uniKindOf === 'function' ? uniKindOf(it) : 'd'; byKind[k in byKind ? k : 'd'] += _customItemNet(it); });
+  return { byKind, vat, devicesNet, installNet, discountNet, net, vatNet: net * vat / 100, gross: net * (1 + vat / 100), systems: (v.groups || []).length, items: items.length, missing };
+}
+function wzActiveVariant() {
+  const vs = wzState.variants || [];
+  let v = vs.find(x => x.id === wzState._uiState.expandedVariantId);
+  if (!v && vs.length) { v = vs[0]; wzState._uiState.expandedVariantId = v.id; }
+  return v || null;
+}
+function wzSelectVariant(id) {
+  if (wzState._uiState.expandedVariantId === id) return;
+  wzState._uiState.expandedVariantId = id;    // wpisy poprzedniej opcji zostają w jej obiekcie
+  wzSaveDraft();
+  wzRenderStepContent();
+  requestAnimationFrame(() => document.querySelector('.wzs-tab--on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+}
+/* Powiel wariant: niezależna kopia systemów, pozycji, ilości i usług z nowym ID */
+function wzDuplicateVariant(id) {
+  const vs = wzState.variants || [];
+  const i = vs.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const copy = JSON.parse(JSON.stringify(vs[i]));
+  copy.id = wzGenVariantId();
+  copy.name = (vs[i].name || 'Wariant') + ' (kopia)';
+  (copy.items || []).forEach(it => { delete it.approval; delete it.approvedBy; delete it.approvedAt; });   // zgody nie przechodzą na kopię
+  vs.splice(i + 1, 0, copy);
+  wzState._uiState.expandedVariantId = copy.id;
+  wzSaveDraft(); wzRenderStepContent(); wzUpdateNav();
+  showToast('Powielono wariant. Sprawdź rabaty i opis kopii.');
+}
+function wzSetUnitPrices(on) { wzState.finalize = wzState.finalize || {}; wzState.finalize.showUnitPrices = !!on; wzSaveDraft(); }
+
 function wzRenderStepVariants() {
   const variants = wzState.variants || [];
-  const variantsHtml = variants.length === 0 ? `
-    <div class="wzn-card wzn-card--muted" style="padding:32px;text-align:center;color:#43536A;">
-      <svg class="wzn-icon wzn-icon--xl" style="color:#CBD5E1;"><use href="#wzn-i-package"/></svg>
-      <div style="font-size:14px;font-weight:600;margin-top:10px;">Brak wariantów</div>
-      <div style="font-size:12px;color:#52627A;margin-top:4px;">Dodaj wariant i wprowadź własne pozycje: urządzenia, sterowanie, kanały, akcesoria.</div>
-    </div>
-  ` : variants.map((v, idx) => wzRenderCustomVariantCard(v, idx)).join('');
-
-  return `
-    <div class="wzn-root">
-    <h1 class="wzn-page-h">Wycena — warianty</h1>
-    <p class="wzn-page-sub">Każdy wariant składa się z systemów (multisplit, split, pompa ciepła, rekuperacja). W systemie umieszczasz urządzenia, prace montażowe i prace dodatkowe. Cena katalogowa i rabat widoczne są tylko u Ciebie.</p>
-
-    <div class="wzn-section-h">
-      <svg class="wzn-icon"><use href="#wzn-i-plus"/></svg>
-      Dodaj wariant
-    </div>
-    <div class="wzn-card">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="wzn-btn wzn-btn--primary" onclick="wzAddCustomVariant()">
-          <svg class="wzn-icon wzn-icon--sm"><use href="#wzn-i-plus"/></svg>
-          Dodaj wariant
-        </button>
+  const fmt = x => { const c = Math.round((Number(x) || 0) * 100); return crmFmtZl(c / 100, c % 100 ? 2 : 0); };
+  const fmt2 = x => crmFmtZl(x, 2);
+  const sys = n => n === 1 ? '1 system' : (n >= 2 && n <= 4 ? n + ' systemy' : n + ' systemów');
+  const active = wzActiveVariant();
+  const b = wzState.basics || {}, c = wzState.client || {};
+  const title = b.reservedOfferNo ? 'Oferta ' + b.reservedOfferNo : 'Nowa oferta';
+  const head = `<div class="wzs-head">
+      <div><h1 class="wzs-title">${escapeHtml(title)}</h1>
+      <p class="wzs-meta">${[c.name || c.company, c.address, b.reservedOfferNo ? null : 'szkic'].filter(Boolean).map(escapeHtml).join(' · ')}</p></div>
+      <div class="wzs-actions"><button type="button" class="wzs-btn" onclick="wzSaveDraftManual()">Zapisz szkic</button><button type="button" class="wzs-btn wzs-btn--primary" onclick="wzGoStep('finalize')">Podgląd PDF</button></div>
+    </div>`;
+  const tabs = `<div class="wzs-tabs" role="tablist" aria-label="Warianty oferty">
+      ${variants.map((v, i) => {
+        const t = wzVariantSums(v), on = active && v.id === active.id;
+        const nm = String(v.name || '').trim();
+        const label = 'Wariant ' + (i + 1) + (nm && !/^Wariant( dowolny)? \d+$/i.test(nm) ? ' · ' + nm : '');
+        const amount = t.missing ? 'Do wyceny' : fmt(t.gross);
+        return `<button type="button" role="tab" aria-selected="${on}" class="wzs-tab${on ? ' wzs-tab--on' : ''}" onclick="wzSelectVariant('${v.id}')">
+          <span class="wzs-tab__name">${escapeHtml(label)}</span><b class="wzs-tab__amt${t.missing ? ' wzs-tab__amt--warn' : ''}">${amount}</b><small>${sys(t.systems)} · brutto</small></button>`;
+      }).join('')}
+      <button type="button" class="wzs-tab wzs-tab--add" onclick="wzAddCustomVariant()">+ Dodaj wariant</button>
+    </div>`;
+  if (!active) return `<div class="wzn-root wzs">${head}${tabs}<div class="wzs-empty">Brak wariantów. Dodaj pierwszy wariant, a potem systemy i pozycje.</div></div>`;
+  const idx = variants.indexOf(active), t = wzVariantSums(active);
+  const showUnit = wzState.finalize?.showUnitPrices === true;
+  const aside = `<aside class="wzs-aside" aria-label="Podsumowanie wariantu">
+      <h2>Podsumowanie</h2>
+      <p class="wzs-muted">Wariant ${idx + 1}${active.name ? ' · ' + escapeHtml(active.name) : ''}</p>
+      ${[['d', 'Urządzenia'], ['acc', 'Osprzęt'], ['work', 'Montaż'], ['extra', 'Prace dodatkowe']]
+        .map(([k, l]) => { const val = t.byKind[k] + (k === 'work' ? t.installNet : 0); return val ? `<div class="wzs-row"><span>${l}</span><b>${fmt2(val)}</b></div>` : ''; }).join('')}
+      <p class="wzs-muted wzs-muted--sm">Kwoty netto po rabatach pozycji.</p>
+      ${t.discountNet ? `<div class="wzs-row"><span>Rabat wariantu</span><b>− ${fmt2(t.discountNet)}</b></div>` : ''}
+      <div class="wzs-rule"></div>
+      <div class="wzs-row"><span>Razem netto</span><b>${fmt2(t.net)}</b></div>
+      <div class="wzs-row"><span>VAT ${t.vat}%</span><b>${fmt2(t.vatNet)}</b></div>
+      <div class="wzs-row wzs-row--total"><span>Razem brutto</span><b>${t.missing ? 'Do wyceny' : fmt2(t.gross)}</b></div>
+      ${t.missing ? `<p class="wzs-warn">${t.missing} ${t.missing === 1 ? 'pozycja nie ma' : 'pozycje nie mają'} ceny — suma nie jest ostateczna.</p>` : ''}
+      <div class="wzs-rule"></div>
+      <label class="wzs-check"><input type="checkbox" ${showUnit ? 'checked' : ''} onchange="wzSetUnitPrices(this.checked)"> Pokaż ceny jednostkowe w PDF</label>
+      <p class="wzs-note">${showUnit ? 'Klient zobaczy ceny każdej pozycji.' : 'Klient zobaczy sumy systemów i wariantów.'}</p>
+    </aside>`;
+  return `<div class="wzn-root wzs">
+    ${head}
+    ${tabs}
+    <div class="wzs-grid">
+      <div class="wzs-main">
+        <div class="wzs-vhead"><h2>Wariant ${idx + 1}</h2>
+          <div class="wzs-vacts"><button type="button" class="wzs-btn" onclick="wzDuplicateVariant('${active.id}')">Powiel wariant</button>
+          <button type="button" class="wzs-link wzs-link--danger" onclick="wzRemoveCustomVariant('${active.id}')">Usuń</button></div></div>
+        <label class="wzs-field"><span>Nazwa wariantu</span>
+          <input type="text" value="${escapeHtml(active.name || '')}" placeholder="np. Dwa niezależne splity" maxlength="80"
+            onchange="wzCustomVariantUpdateField('${active.id}', 'name', this.value); wzRenderStepContent();"></label>
+        <label class="wzs-field"><span>Opis dla klienta</span>
+          <textarea rows="2" placeholder="np. Oba pokoje mają oddzielne sterowanie. Na elewacji będą dwa agregaty."
+            onchange="wzCustomVariantUpdateField('${active.id}', 'description', this.value)">${escapeHtml(active.description || '')}</textarea></label>
+        <div id="wzVariantsList">${wzRenderCustomVariantCard(active, idx)}</div>
       </div>
-      <div class="wzn-info" style="margin-top:12px;">
-        <svg class="wzn-icon"><use href="#wzn-i-info"/></svg>
-        <span>Wariant to komplet dla klienta, np. „Dom — klimatyzacja, pompa ciepła i rekuperacja”. Zacznij od dodania systemów, potem urządzeń z bazy, prac z cennika i prac dodatkowych.</span>
-      </div>
+      ${aside}
     </div>
-
-    <div class="wzn-section-h">
-      <svg class="wzn-icon"><use href="#wzn-i-list-check"/></svg>
-      Warianty w ofercie (${variants.length})
-    </div>
-
-    <div id="wzVariantsList">
-      ${variantsHtml}
-    </div>
-
-    ${variants.length > 0 ? `
-      <div class="wzn-card" style="margin-top:16px;">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button class="wzn-btn wzn-btn--primary" onclick="wzAddCustomVariant()">
-            <svg class="wzn-icon wzn-icon--sm"><use href="#wzn-i-plus"/></svg>
-            Dodaj kolejny wariant
-          </button>
-        </div>
-      </div>
-    ` : ''}
-
-    ${variants.length > 0 ? wzRenderVariantsSummary() : ''}
-    </div>
-  `;
+  </div>`;
 }
 
 
@@ -17518,8 +17587,13 @@ function wzAddCustomVariant() {
 }
 
 async function wzRemoveCustomVariant(vid) {
-  if (!(await crmConfirm('Usunąć ten wariant?'))) return;
-  wzState.variants = (wzState.variants || []).filter(v => v.id !== vid);
+  const vs = wzState.variants || [];
+  const i = vs.findIndex(v => v.id === vid);
+  const v = vs[i];
+  if (v && ((v.items || []).length || (v.description || '').trim()) && !(await crmConfirm('Usunąć wariant z pozycjami? Pozostałe warianty zmienią numerację.'))) return;
+  wzState.variants = vs.filter(x => x.id !== vid);
+  const next = wzState.variants[Math.min(i, wzState.variants.length - 1)];
+  wzState._uiState.expandedVariantId = next ? next.id : null;
   wzSaveDraft();
   wzRenderStepContent();
   wzUpdateNav();
@@ -17560,7 +17634,7 @@ function wzCustomVariantMoveItem(vid, idx, direction) {
 function wzCustomVariantUpdateItem(vid, idx, field, value) {
   const v = (wzState.variants || []).find(x => x.id === vid);
   if (!v || !Array.isArray(v.items) || !v.items[idx]) return;
-  if (field === 'qty') v.items[idx].qty = Math.max(1, parseInt(value) || 1);
+  if (field === 'qty') v.items[idx].qty = crmQty(value);   // ułamki dla metrów i godzin (Audyt 07)
   else if (field === 'priceNet') v.items[idx].priceNet = parseFloat(String(value).replace(',', '.')) || 0;
   else if (field === 'discount') v.items[idx].discount = Math.max(0, Math.min(100, parseFloat(String(value).replace(',', '.')) || 0));
   else if (field === 'priceCat') v.items[idx].priceCat = parseFloat(String(value).replace(',', '.')) || 0;
@@ -17665,13 +17739,13 @@ function _customItemUnitAfterDiscount(it) {
 
 /* Oblicz wartość netto pozycji (po rabacie, × ilość) */
 function _customItemNet(it) {
-  return _customItemUnitAfterDiscount(it) * (parseInt(it.qty) || 1);
+  return _customItemUnitAfterDiscount(it) * crmQty(it.qty);
 }
 
 /* Oblicz całkowity montaż z pozycji per-item (installPrice × qty) */
 function _customItemsInstallTotal(items) {
   return (items || []).reduce((s, it) =>
-    s + ((parseFloat(it.installPrice) || 0) * (parseInt(it.qty) || 1)), 0);
+    s + ((parseFloat(it.installPrice) || 0) * crmQty(it.qty)), 0);
 }
 
 function wzCustomVariantToggleInstall(vid, checked) {
@@ -18012,7 +18086,7 @@ function uniWorksBar(v) {
 
 function uniGroupNet(v, gid) {
   return (v.items || []).filter(it => (it.groupId || null) === gid || (gid === null && !(v.groups || []).some(g => g.id === it.groupId)))
-    .reduce((s, it) => { const q = parseInt(it.qty) || 1, p = parseFloat(it.priceNet) || 0, d = parseFloat(it.discount) || 0; return s + p * (1 - d / 100) * q + (v.excludeInstall ? 0 : (parseFloat(it.installPrice) || 0) * q); }, 0);
+    .reduce((s, it) => { const q = crmQty(it.qty), p = parseFloat(it.priceNet) || 0, d = parseFloat(it.discount) || 0; return s + p * (1 - d / 100) * q + (v.excludeInstall ? 0 : (parseFloat(it.installPrice) || 0) * q); }, 0);
 }
 function wzUniSetActive(vid, gid) {
   const v = (wzState.variants || []).find(x => x.id === vid); if (!v) return;
@@ -18139,7 +18213,7 @@ function wzRenderCustomVariantCard(v, idx) {
   const vatRate = wzState.basics.vatRate || 8;
 
   // Suma pozycji po rabatach per pozycja (katalogowo bez montażu)
-  const itemsCatalogNet = items.reduce((s, it) => s + (parseFloat(it.priceNet) || 0) * (parseInt(it.qty) || 1), 0);
+  const itemsCatalogNet = items.reduce((s, it) => s + (parseFloat(it.priceNet) || 0) * crmQty(it.qty), 0);
   const itemsNet = items.reduce((s, it) => s + _customItemNet(it), 0);
   const itemsDiscountSaving = itemsCatalogNet - itemsNet;
 
@@ -18159,7 +18233,7 @@ function wzRenderCustomVariantCard(v, idx) {
   return `
     <div class="wzn-variant" style="margin-bottom:12px;border:1px solid #EAF1F8;border-radius:6px;overflow:hidden;background:#fff;">
       <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;background:#F1F5F9;border-bottom:${expanded ? '1px solid #EAF1F8' : 'none'};cursor:pointer;"
-        onclick="wzState._uiState.expandedVariantId = wzState._uiState.expandedVariantId === '${v.id}' ? null : '${v.id}'; wzSaveDraft(); wzRenderStepContent();">
+        onclick="wzSelectVariant('${v.id}')">
         <i class="ti ${expanded ? 'ti-chevron-down' : 'ti-chevron-right'}" style="font-size:16px;color:#1B4F8C;"></i>
         <div style="flex:1;min-width:0;">
           <div style="font-size:14px;font-weight:700;color:#0A2647;">
@@ -18189,7 +18263,6 @@ function wzRenderCustomVariantCard(v, idx) {
                 <i class="ti ti-package" style="font-size:14px;color:#1B4F8C;vertical-align:-2px;margin-right:4px;"></i>
                 Pozycje wariantu
               </div>
-              <label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#0F3461;cursor:pointer;margin-right:12px;"><input type="checkbox" ${v.hideItemPrices ? 'checked' : ''} onchange="wzCustomVariantToggleHidePrices('${v.id}', this.checked)"> Ukryj ceny jednostkowe w PDF</label>
               ${items.length > 0 ? `<div style="font-size:12px;color:#065F46;font-weight:700;">Suma: ${fmtPl(itemsNet)} zł netto</div>` : ''}
             </div>
 
@@ -18210,7 +18283,7 @@ function wzRenderCustomVariantCard(v, idx) {
                   <div></div>
                 </div>
                 ${items.map((it, i) => {
-                  const q = parseInt(it.qty) || 1;
+                  const q = crmQty(it.qty);
                   const p = parseFloat(it.priceNet) || 0;
                   const disc = parseFloat(it.discount) || 0;
                   const unitAfter = p * (1 - disc / 100);
@@ -18225,7 +18298,7 @@ function wzRenderCustomVariantCard(v, idx) {
                           onblur="wzCustomVariantUpdateItem('${v.id}', ${i}, 'name', this.value); wzRenderStepContent();"
                           placeholder="Nazwa pozycji"
                           style="padding:7px 10px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;">
-                        <input type="number" min="1" step="1" value="${q}"
+                        <input type="number" min="0.01" step="any" inputmode="decimal" value="${q}"
                           onblur="wzCustomVariantUpdateItem('${v.id}', ${i}, 'qty', this.value); wzRenderStepContent();"
                           style="padding:7px 8px;border:1px solid #E2E8F0;border-radius:4px;font-size:12px;text-align:center;">
                         <select onchange="wzCustomVariantUpdateItem('${v.id}', ${i}, 'unit', this.value); wzRenderStepContent();"
@@ -19640,7 +19713,7 @@ function _ctrRenderUmowaFields(c) {
                   <input type="text" value="${escapeHtml(it.unit || 'szt.')}" onchange="_ctrEditItem(${i}, 'unit', this.value)" style="width:100%;padding:5px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;font-family:inherit;box-sizing:border-box;text-align:center;">
                 </td>
                 <td style="padding:5px 8px;">
-                  <input type="number" step="1" min="1" value="${it.qty || 1}" onchange="_ctrEditItem(${i}, 'qty', parseFloat(this.value) || 1); _ctrRecalcTotals()" style="width:100%;padding:5px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;font-family:inherit;box-sizing:border-box;text-align:center;">
+                  <input type="number" step="any" min="0.01" inputmode="decimal" value="${it.qty || 1}" onchange="_ctrEditItem(${i}, 'qty', crmQty(this.value)); _ctrRecalcTotals()" style="width:100%;padding:5px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;font-family:inherit;box-sizing:border-box;text-align:center;">
                 </td>
                 <td style="padding:5px 8px;">
                   <input type="number" step="0.01" min="0" value="${it.priceNet || 0}" onchange="_ctrEditItem(${i}, 'priceNet', parseFloat(this.value) || 0); _ctrRecalcTotals()" style="width:100%;padding:5px 6px;border:1px solid #CBD5E1;border-radius:4px;font-size:12px;font-family:inherit;box-sizing:border-box;text-align:right;">
@@ -24939,15 +25012,15 @@ function wzVariantTotals(v, vatRate) {
   // CUSTOM: wariant oferty dowolnej — suma pozycji po rabatach + montaż per pozycja + ogólny + rabat na wariant
   if (v && v.type === 'custom') {
     const items = v.items || [];
-    const itemsCatalogNet = items.reduce((s, it) => s + (parseFloat(it.priceNet) || 0) * (parseInt(it.qty) || 1), 0);
+    const itemsCatalogNet = items.reduce((s, it) => s + (parseFloat(it.priceNet) || 0) * crmQty(it.qty), 0);
     const itemsNet = items.reduce((s, it) => {
       const p = parseFloat(it.priceNet) || 0;
       const d = parseFloat(it.discount) || 0;
-      const q = parseInt(it.qty) || 1;
+      const q = crmQty(it.qty);
       return s + p * (1 - d / 100) * q;
     }, 0);
     const itemsInstallNet = v.excludeInstall ? 0 : items.reduce((s, it) =>
-      s + (parseFloat(it.installPrice) || 0) * (parseInt(it.qty) || 1), 0);
+      s + (parseFloat(it.installPrice) || 0) * crmQty(it.qty), 0);
     const variantInstallNet = v.excludeInstall ? 0 : (parseFloat(v.installNet) || 0);
     const installTotal = itemsInstallNet + variantInstallNet;
     const beforeVariantDiscount = itemsNet + installTotal;
@@ -24976,7 +25049,7 @@ function wzVariantTotals(v, vatRate) {
   const extraItemsNet = (v.extraItems || []).reduce((sum, it) => {
     if (!it) return sum;
     const price = parseFloat(it.priceNet) || 0;
-    const q = parseInt(it.qty) || 1;
+    const q = crmQty(it.qty);
     return sum + price * q;
   }, 0);
 
@@ -25043,10 +25116,10 @@ function wzSharedExtrasTotal() {
     if (!r) return sum;
     if (r.catalogId) {
       const cat = (typeof EXTRAS_CATALOG !== 'undefined') ? EXTRAS_CATALOG.find(c => c.id === r.catalogId) : null;
-      if (cat && cat.priceNet != null) return sum + cat.priceNet * (parseInt(r.qty) || 1);
+      if (cat && cat.priceNet != null) return sum + cat.priceNet * crmQty(r.qty);
       return sum; // quote-only pozycje nie wchodzą do sumy
     }
-    return sum + (parseFloat(r.price) || 0) * (parseInt(r.qty) || 1);
+    return sum + (parseFloat(r.price) || 0) * crmQty(r.qty);
   }, 0);
 }
 
@@ -25382,6 +25455,7 @@ async function wzGeneratePdf(opts) {
     state.mode = wzState.basics.mode;
     state.offerType = wzState.basics.offerType;
     state.vatRate = wzState.basics.vatRate || 8;
+    state.variantOrder = 'manual';   // numeracja wariantów = kolejność w kreatorze
     state.owsKey = crmOwsKey(wzState.finalize?.owsKey);
     state.attachments = (wzState.finalize?.attachments || []).map(a => ({...a}));
     state.linkedClientId = wzState.client.linkedId || null;
@@ -25413,7 +25487,7 @@ async function wzGeneratePdf(opts) {
             description: v.description || '',
             customItems: items.map(it => ({
               name: uniCleanName(it.name),
-              qty: parseInt(it.qty) || 1,
+              qty: crmQty(it.qty),
               unit: it.unit || 'szt',
               priceNet: parseFloat(it.priceNet) || 0,     // cena katalogowa jednostkowa
               discount: parseFloat(it.discount) || 0,     // rabat na pozycję w %
@@ -25440,7 +25514,7 @@ async function wzGeneratePdf(opts) {
             variantInstallExtra: variantInstallNet,  // ogólny montaż osobno (do PDF)
             includeInstall: !v.excludeInstall,
             excludeInstall: !!v.excludeInstall,
-            hideItemPrices: !!v.hideItemPrices,
+            hideItemPrices: wzState.finalize?.showUnitPrices !== true,
             variantDiscount: parseFloat(v.variantDiscount) || 0,
             images: []
           };
@@ -25461,7 +25535,7 @@ async function wzGeneratePdf(opts) {
           // Pozycja z katalogu — klasyczny format {catalogId, qty}
           return {
             catalogId: e.catalogId,
-            qty: parseInt(e.qty) || 1
+            qty: crmQty(e.qty)
           };
         }
         // Custom pozycja — klasyczny format {isCustom, customName, customPrice, jednostka, qty}
@@ -25470,7 +25544,7 @@ async function wzGeneratePdf(opts) {
           customName: e.desc || 'Prace dodatkowe',
           customPrice: parseFloat(e.price) || 0,
           jednostka: e.jednostka || 'kpl',
-          qty: parseInt(e.qty) || 1
+          qty: crmQty(e.qty)
         };
       });
 
@@ -26074,7 +26148,9 @@ function crmClassicToWz(snap) {
       owsCustomText: st.owsKey === 'custom' ? (f.owsText || '') : '', attachments: st.attachments || [],
       includeMiniCards: st.includeMiniCards !== false, showPriceBreakdown: st.showPriceBreakdown === true, includeRaty: true, includeQr: true }
   };
-  vars.forEach(v => {
+  const orderedVars = st.variantOrder === 'manual' ? vars : vars.slice().sort((a, b) => crmCustomVariantNet(b) - crmCustomVariantNet(a));
+  wz.finalize.showUnitPrices = vars.length ? !vars.some(v => v.hideItemPrices) : false;
+  orderedVars.forEach(v => {
     wz.variants.push({ id: v.wzId || wzGenVariantId(), type: 'custom', name: v.name || '', description: v.description || '', items: v.customItems || [],
       installNet: v.variantInstallExtra || 0, excludeInstall: !!v.excludeInstall, hideItemPrices: !!v.hideItemPrices, variantDiscount: v.variantDiscount || 0 });
   });
@@ -27818,6 +27894,50 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
   .crm-dlg__btn--ok { background:var(--crm-accent); border-color:var(--crm-accent); }
   .crm-dlg__btn--ok:hover { background:var(--crm-accent-hover); }
 
+  /* Kreator ofert — krok „Warianty” wg Kreator-widok.html */
+  .wzs { font-family:var(--crm-font); color:var(--crm-text); }
+  .wzs-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .wzs-title { margin:0; font-size:29px; letter-spacing:-1px; font-weight:800; color:var(--crm-text); }
+  .wzs-meta { margin:2px 0 0; font-size:13px; color:var(--crm-muted); }
+  .wzs-actions, .wzs-vacts { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .wzs-btn { border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); background:#fff; padding:9px 13px; font:inherit; font-weight:550; color:var(--crm-text); cursor:pointer; transition:background-color 150ms, box-shadow 150ms; }
+  .wzs-btn:hover { box-shadow:inset 0 0 0 2px var(--crm-accent); }
+  .wzs-btn--primary { background:var(--crm-accent); border-color:var(--crm-accent); color:#fff; }
+  .wzs-btn--primary:hover { background:var(--crm-accent-hover); box-shadow:none; }
+  .wzs-link { background:none; border:0; padding:6px 2px; font:inherit; color:var(--crm-muted); cursor:pointer; text-decoration:underline; }
+  .wzs-link--danger:hover { color:var(--crm-danger); }
+  .wzs-tabs { display:flex; gap:12px; margin:22px 0; align-items:stretch; overflow-x:auto; padding:3px; scroll-padding:12px; }
+  .wzs-tab { flex:1 0 170px; min-width:170px; max-width:280px; text-align:left; padding:12px 16px; border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); background:#fff; font:inherit; color:var(--crm-text); cursor:pointer; transition:background-color 150ms, box-shadow 150ms; }
+  .wzs-tab:hover { box-shadow:inset 0 0 0 1px var(--crm-accent); }
+  .wzs-tab__name { display:block; font-size:13px; font-weight:550; }
+  .wzs-tab__amt { display:block; font-size:18px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .wzs-tab__amt--warn { color:#B45309; }
+  .wzs-tab small { display:block; font-size:12px; color:var(--crm-muted); }
+  .wzs-tab--on, .wzs-tab--on:hover { background:var(--crm-selected); border-color:var(--crm-accent); box-shadow:inset 0 0 0 1px var(--crm-accent); color:#274C9D; }
+  .wzs-tab--add { flex:0 0 auto; min-width:auto; max-width:none; align-self:stretch; display:flex; align-items:center; color:var(--crm-accent); border-style:dashed; font-weight:600; }
+  .wzs-grid { display:grid; grid-template-columns:minmax(0,1fr) 315px; gap:18px; align-items:start; }
+  .wzs-main { min-width:0; background:#fff; border:1px solid var(--crm-line-dash); border-radius:var(--crm-card-radius); padding:21px; }
+  .wzs-vhead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
+  .wzs-vhead h2, .wzs-aside h2 { margin:0; font-size:18px; color:var(--crm-text); }
+  .wzs-aside { position:sticky; top:16px; background:#fff; border:1px solid var(--crm-line-dash); border-radius:var(--crm-card-radius); padding:21px; }
+  .wzs-muted { margin:4px 0 8px; font-size:13px; color:var(--crm-muted); }
+  .wzs-row { display:flex; justify-content:space-between; gap:12px; padding:8px 0; font-size:14px; }
+  .wzs-row b { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .wzs-row--total b { font-size:20px; letter-spacing:-.4px; }
+  .wzs-rule { border-top:1px solid var(--crm-line); margin:10px 0; }
+  .wzs-warn { margin:6px 0 0; font-size:12px; color:#B45309; }
+  .wzs-check { display:flex; align-items:center; gap:8px; font-size:14px; cursor:pointer; }
+  .wzs-check input { width:17px; height:17px; accent-color:var(--crm-accent); }
+  .wzs-note { margin:6px 0 0; font-size:12px; color:var(--crm-muted); }
+  .wzs-empty { padding:28px; text-align:center; background:#fff; border:1px dashed #CBD5E1; border-radius:var(--crm-card-radius); color:var(--crm-muted); }
+  .wzs #wzVariantsList .wzn-variant { margin-bottom:0 !important; border:0 !important; }
+  .wzs #wzVariantsList .wzn-variant > div:first-child { display:none !important; }   /* stary nagłówek zwijania — zastąpiony paskiem */
+  .wzs-muted--sm { font-size:12px; margin:2px 0 0; }
+  .wzs-field { display:block; margin:0 0 14px; }
+  .wzs-field > span { display:block; font-size:13px; color:var(--crm-muted); margin-bottom:5px; }
+  .wzs-field input, .wzs-field textarea { width:100%; box-sizing:border-box; border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); padding:9px 13px; font:inherit; color:var(--crm-text); background:#fff; resize:vertical; }
+  .wzs :is(button, input, select, a):focus-visible { outline:3px solid var(--crm-focus); outline-offset:2px; }
+
   /* Fokus klawiatury: wyraźny i zawsze widoczny w odświeżonych częściach */
   :is(.v2-sidebar, .v2-topbar, #v2-section-dashboard, .crm-dlg) :is(button, input, select, a):focus-visible { outline:3px solid var(--crm-focus); outline-offset:2px; }
 }
@@ -27827,7 +27947,14 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
   .crm-top-date, .crm-top-user__name { display:none; }
   .v2-burger { border-color:var(--crm-line); border-radius:var(--crm-control-radius); color:var(--crm-text); }
 }
+@media screen and (max-width:850px) {
+  .wzs-grid { grid-template-columns:minmax(0,1fr); }
+  .wzs-tabs { flex-wrap:nowrap; }
+  .wzs-aside { position:static; }
+  .wzs-main, .wzs-aside { padding:14px; }
+}
 @media screen and (max-width:600px) {
+  .wzs-btn, .wzs-tab { min-height:44px; }
   .v2-topbar__cta, .dw-row__btn, .dw-tab, .dw-select, .crm-top-search input, .crm-dlg__btn { min-height:44px; }
   .dw-kpi, .dw-plan { padding:14px; }
   .dw-hi { font-size:26px; }
