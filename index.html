@@ -1484,7 +1484,7 @@ body.v2-layout { background: var(--page-bg); }
         <i class="ti ti-calendar v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Kalendarz</span>
       </button>
-      <div class="v2-sidebar__sep"></div>
+      <div class="v2-sidebar__group-label">Realizacja</div>
       <button class="v2-sidebar__item" data-section="site-survey" onclick="v2ShowSection('site-survey')" title="Wizje lokalne">
         <i class="ti ti-map-pin v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Wizje lokalne</span>
@@ -1502,25 +1502,24 @@ body.v2-layout { background: var(--page-bg); }
         <i class="ti ti-device-desktop v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Urządzenia klientów</span>
       </button>
-      <div class="v2-sidebar__sep"></div>
-      <div class="v2-sidebar__group-label v2-sidebar__group-label--item">Katalog</div>
-      <button class="v2-sidebar__item v2-sidebar__item--sub" data-hub="ac" onclick="crmOpenHub('ac')" title="Klimatyzacja">
+      <div class="v2-sidebar__group-label">Katalog</div>
+      <button class="v2-sidebar__item" data-hub="ac" onclick="crmOpenHub('ac')" title="Klimatyzacja">
         <i class="ti ti-air-conditioning v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Klimatyzacja</span>
       </button>
-      <button class="v2-sidebar__item v2-sidebar__item--sub" data-hub="hp" onclick="crmOpenHub('hp')" title="Pompy ciepła">
+      <button class="v2-sidebar__item" data-hub="hp" onclick="crmOpenHub('hp')" title="Pompy ciepła">
         <i class="ti ti-flame v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Pompy ciepła</span>
       </button>
-      <button class="v2-sidebar__item v2-sidebar__item--sub" data-hub="reku" onclick="crmOpenHub('reku')" title="Rekuperacja">
+      <button class="v2-sidebar__item" data-hub="reku" onclick="crmOpenHub('reku')" title="Rekuperacja">
         <i class="ti ti-wind v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Rekuperacja</span>
       </button>
+      <div class="v2-sidebar__group-label">Firma</div>
       <button class="v2-sidebar__item" data-section="settings" onclick="v2ShowSection('settings')" title="Ustawienia">
         <i class="ti ti-settings v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Ustawienia</span>
       </button>
-      <div class="v2-sidebar__sep"></div>
       <div class="v2-sidebar__group-label">Narzędzia</div>
       <button class="v2-sidebar__item" data-section="tasks" onclick="v2ShowSection('tasks')" title="Zadania">
         <i class="ti ti-checklist v2-sidebar__item-icon" aria-hidden="true"></i>
@@ -27737,6 +27736,28 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
   .v2-sidebar__nav .v2-sidebar__item--active, .v2-sidebar__nav .v2-sidebar__item--active:hover { background:var(--crm-selected); color:var(--crm-accent); font-weight:700; }
   .v2-sidebar__nav .v2-sidebar__group-label { color:var(--crm-muted); }
   .v2-sidebar__nav .v2-sidebar__group-label--item { color:var(--crm-text); }
+
+  /* Menu: wyraźne grupy, odcieniowana powierzchnia, pasek aktywnego modułu (poprawka po odbiorze 12.12) */
+  .v2-sidebar { background:#F8FAFD; border-right:1px solid #DCE3EE; }
+  /* Logo (JPEG na białym tle) w białym pasie o wysokości górnego paska — wyraźna granica menu */
+  .v2-sidebar__brand { background:#FFFFFF; height:72px; box-sizing:border-box; padding:0 16px; border-bottom:1px solid #E1E7F0; display:flex; align-items:center; }
+  /* plik logo ma szeroki biały margines (treść 256×70 z 300×168) — przycięcie samego marginesu */
+  .v2-sidebar__brand .v2-sidebar__logo { width:168px; height:50px; max-width:none; max-height:none; padding:0; border-radius:0; object-fit:cover; object-position:50% 50%; }
+  .v2-sidebar__profile-name { color:var(--crm-text); }
+  .v2-sidebar__profile-email { color:var(--crm-muted); }
+  .v2-sidebar__nav { padding-top:10px; }
+  .v2-sidebar__nav .v2-sidebar__group-label { margin:12px 0 4px; padding:12px 12px 4px; border-top:1px solid #E1E7F0; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--crm-muted); }
+  .v2-sidebar__nav .v2-sidebar__group-label:first-child { margin-top:0; border-top:0; padding-top:4px; }
+  .v2-sidebar__nav .v2-sidebar__item { position:relative; padding-top:7px; padding-bottom:7px; }
+  .v2-sidebar__nav .v2-sidebar__group-label { margin-top:10px; padding-top:10px; }
+  .v2-sidebar__nav .v2-sidebar__item:hover { background:#EEF2F8; }
+  .v2-sidebar__nav .v2-sidebar__item--active, .v2-sidebar__nav .v2-sidebar__item--active:hover { background:var(--crm-selected); color:var(--crm-accent); box-shadow:inset 0 0 0 1px #D6E2FA; }
+  .v2-sidebar__nav .v2-sidebar__item--active::before { display:block; content:''; position:absolute; left:-12px; top:4px; bottom:4px; width:3px; border-radius:0 3px 3px 0; background:var(--crm-accent); }
+  body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item--sub { margin-left:12px; width:calc(100% - 12px); padding-left:14px; border-left:1px solid #D5DCE7; border-radius:0 var(--crm-control-radius) var(--crm-control-radius) 0; font-size:13px; color:var(--crm-muted); }
+  body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item--sub.v2-sidebar__item--active { color:var(--crm-accent); border-left-color:var(--crm-accent); }
+  body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item--sub.v2-sidebar__item--active::before { display:none; }
+  .v2-sidebar__profile { background:transparent; border-top:1px solid #E1E7F0; }
+  body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label { border-top:0; }
 
   /* Górny pasek: wyszukiwarka, data, profil */
   .v2-topbar { background:var(--crm-surface); border-bottom:1px solid var(--crm-line); min-height:72px; padding:0 clamp(16px,3.8%,56px); gap:16px; }
