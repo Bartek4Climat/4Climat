@@ -1462,11 +1462,6 @@ body.v2-layout { background: var(--page-bg); }
       <div class="v2-sidebar__brand-name">CRM</div>
       <button type="button" class="crm-rail-btn" id="crmRailBtn" onclick="crmToggleRail()" title="Zwiń menu" aria-label="Zwiń lub rozwiń menu"><i class="ti ti-layout-sidebar-left-collapse" aria-hidden="true"></i></button>
     </div>
-    <div class="crm-side-search">
-      <i class="ti ti-search" aria-hidden="true"></i>
-      <input id="crmSideSearch" type="search" placeholder="Znajdź klienta" autocomplete="off" aria-label="Znajdź klienta" oninput="crmSideSearch()" onfocus="crmSideSearch()">
-      <div id="crmSideResults" hidden></div>
-    </div>
     <nav class="v2-sidebar__nav" aria-label="Menu główne">
       <div class="v2-sidebar__group-label">Przestrzeń pracy</div>
       <button class="v2-sidebar__item v2-sidebar__item--active" data-section="dashboard" onclick="v2ShowSection('dashboard')" title="Pulpit">
@@ -1577,7 +1572,14 @@ body.v2-layout { background: var(--page-bg); }
       <div class="v2-topbar__breadcrumb">
         <span class="v2-topbar__breadcrumb-current" id="v2Breadcrumb">Pulpit</span>
       </div>
+      <div class="crm-side-search crm-top-search">
+        <i class="ti ti-search" aria-hidden="true"></i>
+        <input id="crmSideSearch" type="search" placeholder="Nazwisko, telefon, adres, oferta" autocomplete="off" aria-label="Szukaj klienta: nazwisko, telefon, adres, e-mail lub numer oferty" oninput="crmSideSearch()" onfocus="crmSideSearch()">
+        <div id="crmSideResults" hidden></div>
+      </div>
       <div class="v2-topbar__actions">
+        <span class="crm-top-date" id="crmTopDate"><i class="ti ti-calendar" aria-hidden="true"></i><span></span></span>
+        <span class="crm-top-user"><span class="crm-top-user__av" id="crmTopAvatar">?</span><span class="crm-top-user__name" id="crmTopName"></span></span>
         <button type="button" class="crm-save" id="crmSaveStatus" onclick="crmShowSaveErrors()" aria-live="polite" hidden><i></i><span></span></button>
         <div class="crm-add">
           <button type="button" class="v2-topbar__cta" onclick="crmToggleAdd(event)" aria-haspopup="true" aria-expanded="false" id="crmAddBtn">
@@ -16388,6 +16390,12 @@ function v2UpdateProfile() {
   if (nameEl) nameEl.textContent = nameOnly || 'Użytkownik';
   if (emailEl) emailEl.textContent = email;
   if (avEl) avEl.textContent = initials;
+  const m = (typeof teamDb !== 'undefined' && Array.isArray(teamDb) ? teamDb : []).find(x => String(x.email || '').toLowerCase() === email.toLowerCase());
+  const first = ((m && m.display_name) || nameOnly.split('.')[0] || '').split(' ')[0];
+  const tn = document.getElementById('crmTopName'), ta = document.getElementById('crmTopAvatar'), td = document.querySelector('#crmTopDate span');
+  if (tn) tn.textContent = first ? first.charAt(0).toUpperCase() + first.slice(1) : 'Użytkownik';
+  if (ta) ta.textContent = ((m && m.display_name) ? m.display_name.split(' ').map(x => x[0]).join('').slice(0, 2) : initials).toUpperCase();
+  if (td) td.textContent = new Date().toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
 }
 
 function updateGreeting() {
@@ -27703,12 +27711,113 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
 .dw-btn { display:block; width:100%; height:40px; margin-top:16px; border:0; border-radius:6px; background:#1E4FA8; color:#fff; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
 .dw-btn:hover { background:#173F87; }
 @media (max-width:1100px) { .dw-grid { grid-template-columns:minmax(0,1fr); } }
+/* =====================================================================
+   UI-4Climat (specyfikacja/UI-4Climat.md, wzorzec UI-4Climat.css)
+   Etap 1: wspólne zmienne + menu, górny pasek, Pulpit, okna dialogowe.
+   Pozostałe moduły zachowują dotychczasowy wygląd do kolejnych etapów.
+   ===================================================================== */
+@media screen {
+  :root {
+    --crm-bg:#F5F7FB; --crm-surface:#FFFFFF; --crm-text:#192C46; --crm-muted:#637084;
+    --crm-accent:#345BB5; --crm-accent-hover:#294B99; --crm-selected:#EAF1FF;
+    --crm-line:#E4E7EF; --crm-line-dash:#E1E7F0; --crm-danger:#B42318; --crm-focus:#EC921A;
+    --crm-control-radius:8px; --crm-search-radius:9px; --crm-card-radius:14px; --crm-dialog-radius:18px; --crm-badge-radius:6px;
+    --crm-font:-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --sidebar-w:212px;
+  }
+  body, .v2-main { background:var(--crm-bg); }
+  .v2-sidebar, .v2-topbar, #v2-section-dashboard, .crm-dlg { font-family:var(--crm-font); }
+  #v2-section-dashboard, .v2-topbar { font-size:14px; line-height:1.5; color:var(--crm-text); }
+
+  /* Menu boczne: białe, 212 px, tekstowe */
+  .v2-sidebar { --sidebar-fg:var(--crm-text); --sidebar-fg-muted:var(--crm-text); --sidebar-fg-dim:var(--crm-muted); --sidebar-border:var(--crm-line); border-right:1px solid var(--crm-line); }
+  .v2-sidebar__nav { padding:6px 12px 10px; }
+  .v2-sidebar__nav .v2-sidebar__item { color:var(--crm-text); font-size:14px; font-weight:500; border-radius:var(--crm-control-radius); padding-top:9px; padding-bottom:9px; transition:background-color 150ms; }
+  .v2-sidebar__nav .v2-sidebar__item:hover { background:#F3F6FB; color:var(--crm-text); }
+  .v2-sidebar__nav .v2-sidebar__item--active, .v2-sidebar__nav .v2-sidebar__item--active:hover { background:var(--crm-selected); color:var(--crm-accent); font-weight:700; }
+  .v2-sidebar__nav .v2-sidebar__group-label { color:var(--crm-muted); }
+  .v2-sidebar__nav .v2-sidebar__group-label--item { color:var(--crm-text); }
+
+  /* Górny pasek: wyszukiwarka, data, profil */
+  .v2-topbar { background:var(--crm-surface); border-bottom:1px solid var(--crm-line); min-height:72px; padding:0 clamp(16px,3.8%,56px); gap:16px; }
+  .crm-top-search { position:relative; flex:0 1 360px; margin:0; }
+  .crm-top-search > i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--crm-muted); font-size:16px; pointer-events:none; }
+  .crm-top-search input { width:100%; height:38px; box-sizing:border-box; padding:0 12px 0 38px; border:1px solid var(--crm-line); border-radius:var(--crm-search-radius); background:var(--crm-surface); color:var(--crm-text); font:inherit; font-size:14px; }
+  .crm-top-search input::placeholder { color:var(--crm-muted); }
+  .crm-top-search #crmSideResults { top:44px; width:100%; min-width:320px; border-color:var(--crm-line); border-radius:var(--crm-control-radius); box-shadow:0 8px 24px rgba(25,44,70,.12); }
+  .crm-top-search #crmSideResults button, .crm-top-search #crmSideResults > div { color:var(--crm-text); border-bottom-color:var(--crm-line); }
+  .crm-top-search #crmSideResults button:hover { background:var(--crm-selected); }
+  .crm-top-search #crmSideResults small { color:var(--crm-muted); }
+  .crm-top-date { display:inline-flex; align-items:center; gap:7px; font-size:13px; color:var(--crm-muted); white-space:nowrap; }
+  .crm-top-date i { font-size:16px; }
+  .crm-top-user { display:inline-flex; align-items:center; gap:10px; font-weight:700; color:var(--crm-text); white-space:nowrap; }
+  .crm-top-user__av { width:34px; height:34px; border-radius:50%; background:var(--crm-selected); color:var(--crm-accent); display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; }
+  .v2-topbar__actions { gap:18px; }
+  .v2-topbar__cta { border-radius:var(--crm-control-radius); background:var(--crm-accent); padding:9px 13px; font-size:14px; font-weight:550; gap:7px; transition:background-color 150ms; }
+  .v2-topbar__cta:hover { background:var(--crm-accent-hover); }
+
+  /* Pulpit */
+  .v2-content:has(> #v2-section-dashboard.v2-section--active) { padding:30px clamp(16px,3.8%,56px); }
+  #v2-section-dashboard { max-width:1550px; }
+  .dw-hi { font-size:34px; font-weight:800; letter-spacing:-.03em; color:var(--crm-text); }
+  .dw-sub, .dw-kpi__label, .dw-kpi__sub, .dw-plan__date, .dw-row__note { color:var(--crm-muted); }
+  .dw-kpi__label { color:var(--crm-text); }
+  .dw-a { color:var(--crm-accent); }
+  .dw-kpis { gap:16px; }
+  .dw-kpi, .dw-plan { border-color:var(--crm-line-dash); border-radius:var(--crm-card-radius); padding:18px 20px; }
+  .dw-kpi__value { color:var(--crm-text); font-size:24px; }
+  .dw-h2 { font-size:18px; color:var(--crm-text); }
+  .dw-select { border-color:var(--crm-line); border-radius:var(--crm-control-radius); color:var(--crm-text); height:38px; }
+  .dw-tabs { border-bottom-color:var(--crm-line-dash); }
+  .dw-tab { border-color:var(--crm-line); border-radius:var(--crm-control-radius); color:var(--crm-text); font-weight:550; transition:background-color 150ms, box-shadow 150ms; }
+  .dw-tab:hover { box-shadow:inset 0 0 0 1px var(--crm-accent); }
+  .dw-tab--on, .dw-tab--on:hover { background:var(--crm-selected); border-color:transparent; color:var(--crm-accent); box-shadow:none; }
+  .dw-tab span { color:var(--crm-muted); } .dw-tab--on span { color:var(--crm-accent); }
+  .dw-row { border-bottom-color:var(--crm-line-dash); }
+  .dw-row__name, .dw-row__time strong, .dw-task__main strong { color:var(--crm-text); }
+  .dw-row__meta, .dw-row__time span, .dw-task__main span { color:var(--crm-muted); }
+  .dw-row__btn { border-color:var(--crm-line); border-radius:var(--crm-control-radius); color:var(--crm-text); font-size:13px; font-weight:550; padding:8px 11px; height:auto; gap:7px; transition:background-color 150ms, box-shadow 150ms; }
+  .dw-row__btn:hover { background:var(--crm-surface); box-shadow:inset 0 0 0 2px var(--crm-accent); }
+  .dw-row__btn--other { color:var(--crm-muted); background:#F6F7FA; }
+  .dw-row__btn--other:hover { box-shadow:inset 0 0 0 1px var(--crm-line); }
+  .dw-row__btn--mine { border-color:var(--crm-accent); color:var(--crm-accent); }
+  .dw-row__time--late strong, .dw-row__time--late span, .dw-late { color:var(--crm-danger); }
+  .dw-ico--ac { background:var(--crm-selected); color:var(--crm-accent); }
+  .dw-plan__count { color:var(--crm-accent); }
+  .dw-plan__date, .dw-task { border-bottom-color:var(--crm-line-dash); }
+  .dw-task input { accent-color:var(--crm-accent); }
+  .dw-btn { background:var(--crm-accent); border-radius:var(--crm-control-radius); font-weight:550; transition:background-color 150ms; }
+  .dw-btn:hover { background:var(--crm-accent-hover); }
+  #v2-section-dashboard .v2-card { border-color:var(--crm-line-dash); border-radius:var(--crm-card-radius); overflow:hidden; }
+
+  /* Okna dialogowe */
+  .crm-dlg { background:rgba(18,28,48,.45); }
+  .crm-dlg__box { border-top:0; border-radius:var(--crm-dialog-radius); padding:24px; max-width:min(460px,94vw); box-shadow:0 16px 40px rgba(18,28,48,.18); color:var(--crm-text); }
+  .crm-dlg__btn { border-radius:var(--crm-control-radius); font-weight:550; padding:9px 13px; }
+  .crm-dlg__btn--ok { background:var(--crm-accent); border-color:var(--crm-accent); }
+  .crm-dlg__btn--ok:hover { background:var(--crm-accent-hover); }
+
+  /* Fokus klawiatury: wyraźny i zawsze widoczny w odświeżonych częściach */
+  :is(.v2-sidebar, .v2-topbar, #v2-section-dashboard, .crm-dlg) :is(button, input, select, a):focus-visible { outline:3px solid var(--crm-focus); outline-offset:2px; }
+}
+@media screen and (max-width:900px) {
+  .v2-topbar { min-height:60px; padding:0 12px; gap:10px; }
+  .crm-top-search { flex:1 1 auto; }
+  .crm-top-date, .crm-top-user__name { display:none; }
+  .v2-burger { border-color:var(--crm-line); border-radius:var(--crm-control-radius); color:var(--crm-text); }
+}
+@media screen and (max-width:600px) {
+  .v2-topbar__cta, .dw-row__btn, .dw-tab, .dw-select, .crm-top-search input, .crm-dlg__btn { min-height:44px; }
+  .dw-kpi, .dw-plan { padding:14px; }
+  .dw-hi { font-size:26px; }
+  .crm-top-user { display:none; }
+}
 @media (max-width:700px) {
   .dw-kpis { grid-template-columns:minmax(0,1fr); gap:10px; }
   .dw-hi { font-size:24px; }
   .dw-row { grid-template-columns:48px minmax(0,1fr); gap:6px 10px; }
   .dw-row__ico { display:none; }
-  .dw-row__btn { grid-column:2; justify-self:start; }
+  .dw-row > .dw-row__btn, .dw-row > .dw-row__acts { grid-column:2; justify-self:start; }
   .dw-qhead { flex-wrap:wrap; }
 }
 @media (min-width:901px) and (max-height:820px) {
@@ -28053,11 +28162,18 @@ async function rekuExtraDelete(id) {
 /* ---------- Pasek boczny: logo, wyszukiwarka, zwijanie ---------- */
 function crmSideSearch() {
   const box = document.getElementById('crmSideResults');
-  const q = document.getElementById('crmSideSearch').value.trim().toLowerCase();
+  const raw = document.getElementById('crmSideSearch').value.trim();
+  const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ');
+  const q = norm(raw);
   if (q.length < 2) { box.hidden = true; return; }
-  const digits = q.replace(/\D/g, '');
-  const hits = (clientsDb || []).filter(c => [c.name, c.email, c.address, c.nip, c.phone].filter(Boolean).join(' ').toLowerCase().includes(q) ||
-    (digits.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(digits))).slice(0, 8);
+  // telefon: bez spacji, myślników i prefiksu +48 / 0048
+  const phoneDigits = v => { const t = String(v || '').trim(); let d = t.replace(/\D/g, ''); if (/^(\+|00)\s*48/.test(t)) d = d.replace(/^(00)?48/, ''); else if (d.length === 11 && d.startsWith('48')) d = d.slice(2); return d; };
+  const digits = /[a-z]/.test(q) ? '' : phoneDigits(raw);
+  // numer oferty (np. 4C-2026-0046 lub 0046) → klient z tej oferty
+  const offerHits = new Set((typeof offersDb !== 'undefined' && Array.isArray(offersDb) ? offersDb : [])
+    .filter(o => o.client_id && o.offer_no && norm(o.offer_no).includes(q)).map(o => o.client_id));
+  const hits = (clientsDb || []).filter(c => norm([c.name, c.email, c.address, c.nip, c.phone].filter(Boolean).join(' ')).includes(q) ||
+    (digits.length >= 4 && phoneDigits(c.phone).includes(digits)) || offerHits.has(c.id)).slice(0, 8);
   box.innerHTML = hits.length ? hits.map(c => `<button type="button" data-id="${_hubEsc(c.id)}"><strong>${_hubEsc(c.name)}</strong><small>${_hubEsc([c.phone, c.address].filter(Boolean).join(' · '))}</small></button>`).join('') : '<div>Brak wyników</div>';
   box.hidden = false;
 }
