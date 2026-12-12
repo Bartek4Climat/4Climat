@@ -6887,6 +6887,10 @@ function roundUp(val) { return Math.round(val * 100) / 100; }
 
 
 function variantNetTotal(v) {
+  if (!v) return 0;
+  // Oferta dowolna z kreatora: ta sama formuła co w PDF (crmCustomVariantNet). Wcześniej
+  // wariant custom_kit wpadał do gałęzi multi i przez brak v.outdoor dawał 0 zł.
+  if (v.type === 'custom_kit') return crmCustomVariantNet(v);
   if (v.type === 'install') {
     return parseFloat(v.priceNet) || 0;
   }
@@ -7011,6 +7015,87 @@ function crmCustomVariantNet(v) {
   const install = v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0);
   return (items + install) * (1 - (parseFloat(v.variantDiscount) || 0) / 100);
 }
+
+/* ============== WYBÓR WARIANTU: JEDNO ŹRÓDŁO DLA UMOWY, ZYSKOWNOŚCI I URZĄDZEŃ ============== */
+/* Trwały klucz wariantu. Nowe oferty mają wzId (id z kreatora, nie zmienia się przy przestawieniu
+   opcji). Starsze: klucz z nazwy i kwoty, bo zapisane v.id to tylko pozycja na liście. */
+function crmVariantKey(v, group, index) {
+  if (!v) return '';
+  const g = group || 'ac', nm = String(v.name || '').trim();
+  if (v.wzId) return g + ':wz:' + v.wzId;
+  // custom_kit: kwota pochodzi z zapisanego snapshotu pozycji, więc jest stała
+  if (v.type === 'custom_kit') return g + ':n:' + nm + '|' + (Math.round(crmCustomVariantNet(v) * 100) / 100).toFixed(2);
+  // starsze warianty liczą cenę z bieżącego katalogu — kwota nie może być częścią klucza
+  return g + ':i:' + (index != null ? index : '') + '|' + nm;
+}
+const CRM_KIND_LABEL = { ac: 'klimatyzacja', split: 'klimatyzacja', multi: 'klimatyzacja', hp: 'pompa ciepła', hrv: 'rekuperacja' };
+function crmVariantScopeText(v, group) {
+  if (group === 'hp' || (v && v.type === 'hp_kit')) return 'pompa ciepła';
+  if (v && v.type === 'custom_kit') {
+    const kinds = [...new Set((v.groups || []).map(g => CRM_KIND_LABEL[g && g.kind]).filter(Boolean))];
+    return kinds.length ? kinds.join(', ') : 'instalacja wg oferty';
+  }
+  if (v && v.type === 'install') return 'wycena instalacji';
+  return 'klimatyzacja';
+}
+/* Warianty oferty do wyboru, z numeracją taką jak w PDF klienta.
+   Oferta dowolna: PDF drukuje warianty od najdroższego („Wariant 1” = najdroższy). */
+function crmOfferVariantChoices(st) {
+  if (!st) return [];
+  const out = [];
+  const ac = (st.variants || []).map((v, i) => ({ v, i })).filter(x => x.v);
+  const custom = ac.filter(x => x.v.type === 'custom_kit');
+  const classic = ac.filter(x => x.v.type !== 'custom_kit');
+  if (custom.length) {
+    custom.map(x => ({ ...x, net: crmCustomVariantNet(x.v) }))
+      .sort((a, b) => b.net - a.net)
+      .forEach((x, n) => out.push({ group: 'ac', v: x.v, index: x.i, pdfNo: n + 1, net: x.net }));
+  }
+  classic.forEach((x, n) => out.push({ group: 'ac', v: x.v, index: x.i, pdfNo: custom.length + n + 1, net: variantNetTotal(x.v) }));
+  (st.hpVariants || []).forEach((v, i) => { if (v) out.push({ group: 'hp', v, index: i, pdfNo: i + 1, net: hpVariantNetTotal(v) }); });
+  out.forEach(c => {
+    c.key = crmVariantKey(c.v, c.group, c.index);
+    const nm = String(c.v.name || '').trim();
+    const pdf = (c.group === 'hp' ? 'Wariant PC ' : 'Wariant ') + c.pdfNo;
+    c.label = nm && !/^Wariant( dowolny| PC)? \d+$/i.test(nm) ? pdf + ' („' + nm + '”)' : pdf;
+    c.scopeText = crmVariantScopeText(c.v, c.group);
+  });
+  return out;
+}
+/* Okno wyboru jednego wariantu. Zwraca wybrany element z crmOfferVariantChoices albo null. */
+function crmPickOfferVariant(choices, title) {
+  return new Promise(resolve => {
+    const fmt = n => (Math.round(n * 100) / 100).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł netto';
+    const root = document.createElement('div');
+    root.className = 'crm-dlg';
+    root.innerHTML = `<form class="crm-dlg__box" role="dialog" aria-modal="true">
+      <div class="crm-dlg__msg"></div>
+      <div class="crm-dlg__choices" style="display:flex;flex-direction:column;gap:6px;margin:10px 0;text-align:left"></div>
+      <div class="crm-dlg__actions"><button type="button" class="crm-dlg__btn" data-x>Anuluj</button><button type="submit" class="crm-dlg__btn crm-dlg__btn--ok">Wybierz</button></div></form>`;
+    root.querySelector('.crm-dlg__msg').textContent = title || 'Który wariant wybrał klient?';
+    const list = root.querySelector('.crm-dlg__choices');
+    choices.forEach((c, i) => {
+      const lab = document.createElement('label');
+      lab.style.cssText = 'display:flex;gap:8px;align-items:baseline;cursor:pointer';
+      const r = document.createElement('input');
+      r.type = 'radio'; r.name = 'crmVariantPick'; r.value = String(i); r.required = true;
+      const t = document.createElement('span');
+      t.textContent = `${c.label}: ${c.scopeText}, ${fmt(c.net)}`;
+      lab.append(r, t); list.appendChild(lab);
+    });
+    const done = v => { root.remove(); resolve(v); };
+    root.querySelector('[data-x]').onclick = () => done(null);
+    root.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const sel = root.querySelector('input[name="crmVariantPick"]:checked');
+      done(sel ? choices[Number(sel.value)] : null);
+    };
+    root.onclick = e => e.stopPropagation();
+    document.body.appendChild(root);
+    root.querySelector('input')?.focus();
+  });
+}
+
 function crmOfferRange(st) {
   if (!st) return null;
   const scope = st.scope || 'ac';
@@ -20023,58 +20108,77 @@ function _ctrRecalcTotals() {
   _ctrRenderEditor();
 }
 
-/* Import pozycji z oferty tego klienta */
+/* Import pozycji z oferty tego klienta.
+   Warianty to alternatywy: do umowy trafia tylko wariant wybrany przez klienta (numeracja jak w PDF).
+   Pozycje dostają znacznik źródła (src), więc ponowny import zastępuje je zamiast dublować. */
 async function _ctrImportFromOffer(offerId) {
   if (!_ctrEditing || !offerId) return;
   const offer = (typeof offersDb !== 'undefined' ? offersDb : []).find(o => o.id === offerId);
   if (!offer) { showToast('Nie znaleziono oferty'); return; }
-  if (!offer.offer_data && !offer.data) {
-    // Brak snapshotu — dodaj jedną zbiorczą pozycję
-    if (!(await crmConfirm('Ta oferta nie ma pełnego snapshotu. Utworzyć jedną zbiorczą pozycję z sumaryczną wartością?'))) return;
-    if (!Array.isArray(_ctrEditing.data.items)) _ctrEditing.data.items = [];
-    const label = 'Instalacja wg oferty nr ' + (offer.offer_no || '—');
-    const priceNet = (offer.total_br || 0) / (1 + (offer.vat_rate || 23) / 100);
-    _ctrEditing.data.items.push({ name: label, unit: 'kpl.', qty: 1, priceNet: Math.round(priceNet * 100) / 100 });
-    _ctrEditing.offer_id = offerId;
-    _ctrRecalcTotals();
-    return;
-  }
-  // Pełny snapshot — importuj poszczególne warianty jako pozycje
-  const snap = offer.offer_data || offer.data;
-  const st = snap.state || {};
+  if (!_ctrEditing.data) _ctrEditing.data = {};
   if (!Array.isArray(_ctrEditing.data.items)) _ctrEditing.data.items = [];
-  // Warianty AC
-  (st.variants || []).forEach(v => {
-    if (v.type === 'hp_kit') {
-      const priceNet = (parseFloat(v.priceNet) || 0) + (v.includeInstall !== false ? (parseFloat(v.installPrice) || 0) : 0);
-      _ctrEditing.data.items.push({
-        name: (v.name || 'Wariant') + ' — pompa ciepła wraz z montażem',
-        unit: 'kpl.', qty: 1, priceNet: Math.round(priceNet * 100) / 100
-      });
-    } else if (v.type === 'install') {
-      _ctrEditing.data.items.push({
-        name: v.name || 'Wycena instalacji',
-        unit: 'kpl.', qty: 1, priceNet: parseFloat(v.priceNet) || 0
-      });
-    } else {
-      const total = (typeof variantNetTotal === 'function') ? variantNetTotal(v) : (v.priceNet || 0);
-      _ctrEditing.data.items.push({
-        name: (v.name || 'Wariant') + ' — instalacja klimatyzacji wraz z montażem',
-        unit: 'kpl.', qty: 1, priceNet: Math.round(total * 100) / 100
-      });
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  const tag = (item, key) => Object.assign(item, { src: { offerId, key, name: item.name, priceNet: item.priceNet, qty: item.qty } });
+  const fresh = [];
+  let chosen = [], vat = null;
+
+  if (!offer.offer_data && !offer.data) {
+    // Brak snapshotu — jedna zbiorcza pozycja
+    if (!(await crmConfirm('Ta oferta nie ma pełnego snapshotu. Utworzyć jedną zbiorczą pozycję z sumaryczną wartością?'))) return;
+    vat = Number(offer.vat_rate) || null;
+    const priceNet = (offer.total_br || 0) / (1 + (vat || 23) / 100);
+    fresh.push(tag({ name: 'Instalacja wg oferty nr ' + (offer.offer_no || '—'), unit: 'kpl.', qty: 1, priceNet: r2(priceNet) }, 'total'));
+  } else {
+    const st = (offer.offer_data || offer.data).state || {};
+    vat = st.vatRate != null ? Number(st.vatRate) : null;
+    const choices = crmOfferVariantChoices(st);
+    // Oferta końcowa (stary układ klimatyzacji): wszystkie pozycje są jednym zamówieniem
+    const finalAc = st.offerType === 'final' && st.scope !== 'custom';
+    for (const group of ['ac', 'hp']) {
+      const list = choices.filter(c => c.group === group);
+      if (!list.length) continue;
+      if (list.length === 1 || (finalAc && group === 'ac')) { chosen.push(...list); continue; }
+      const c = await crmPickOfferVariant(list, `Oferta ${offer.offer_no || ''}: który wariant${group === 'hp' ? ' pompy ciepła' : ''} wybrał klient? Do umowy trafi tylko ten zakres.`);
+      if (!c) return;
+      chosen.push(c);
     }
-  });
-  // Warianty HP (klasyczne — nie z wizarda)
-  (st.hpVariants || []).forEach(v => {
-    const total = (typeof hpVariantNetTotal === 'function') ? hpVariantNetTotal(v) : 0;
-    _ctrEditing.data.items.push({
-      name: (v.name || 'Wariant pompy') + (v.model ? ' — ' + v.model : ''),
-      unit: 'kpl.', qty: 1, priceNet: Math.round(total * 100) / 100
-    });
-  });
+    if (!chosen.length) { showToast('Oferta nie zawiera wariantów do importu'); return; }
+    chosen.forEach(c => fresh.push(tag({
+      name: `${c.label}: ${c.scopeText}${c.v.type === 'install' ? '' : ' wraz z montażem'} (oferta ${offer.offer_no || '—'})`,
+      unit: 'kpl.', qty: 1, priceNet: r2(c.net)
+    }, c.key)));
+    // Prace dodatkowe wspólne: tylko tam, gdzie PDF dolicza je do ceny (stary układ klimatyzacji).
+    // PDF oferty dowolnej ich nie drukuje i nie sumuje (crmOfferRange też je pomija).
+    if (st.scope !== 'custom' && chosen.some(c => c.group === 'ac')) {
+      const ex = r2((st.extras || []).reduce((s, e) => s + (Number(getExtraTotalNet(e)) || 0), 0));
+      if (ex > 0) fresh.push(tag({ name: `Prace dodatkowe wg oferty ${offer.offer_no || '—'}`, unit: 'kpl.', qty: 1, priceNet: ex }, 'extras'));
+    }
+    if (chosen.some(c => c.group === 'hp')) {
+      const ex = r2((st.hpExtras || []).reduce((s, e) => s + (parseFloat(e.priceNet) || 0) * (parseFloat(e.qty) || 1), 0));
+      if (ex > 0) fresh.push(tag({ name: `Prace dodatkowe (pompa ciepła) wg oferty ${offer.offer_no || '—'}`, unit: 'kpl.', qty: 1, priceNet: ex }, 'hpExtras'));
+    }
+  }
+
+  // Ponowny import: zastąp pozycje z tej oferty; ręcznie zmienione pokaż przed nadpisaniem
+  const items = _ctrEditing.data.items;
+  const prev = items.filter(it => it && it.src && it.src.offerId === offerId);
+  const edited = prev.filter(it => String(it.name) !== String(it.src.name) || r2(parseFloat(it.priceNet)) !== r2(it.src.priceNet) || (parseFloat(it.qty) || 1) !== (parseFloat(it.src.qty) || 1));
+  if (edited.length && !(await crmConfirm(`Pozycje z tej oferty zostały ręcznie zmienione:\n${edited.map(it => '• ' + it.name).join('\n')}\n\nZastąpić je danymi z oferty?`, { ok: 'Zastąp' }))) return;
+  const firstIdx = items.findIndex(it => prev.includes(it));
+  const kept = items.filter(it => !prev.includes(it));
+  kept.splice(firstIdx >= 0 ? firstIdx : kept.length, 0, ...fresh);
+  _ctrEditing.data.items = kept;
+
+  if (vat != null && !isNaN(vat)) _ctrEditing.vat_rate = vat;
+  _ctrEditing.data.offerSource = {
+    offerId, offerNo: offer.offer_no || null, version: offer.version_number || null,
+    variants: chosen.map(c => ({ key: c.key, label: c.label, net: r2(c.net) })), importedAt: new Date().toISOString()
+  };
   _ctrEditing.offer_id = offerId;
   _ctrRecalcTotals();
-  showToast('Zaimportowano pozycje z oferty');
+  const net = r2(fresh.reduce((s, it) => s + it.priceNet * it.qty, 0));
+  const fmt = n => n.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  showToast(`Oferta ${offer.offer_no || ''}${offer.version_number ? ' W' + String(offer.version_number).padStart(2, '0') : ''}, ${chosen.map(c => c.label).join(' + ') || 'suma oferty'}: ${fmt(net)} zł netto${vat != null ? ', VAT ' + vat + '%' : ''}. Sprawdź sumę przed zapisem.`);
 }
 
 function _ctrLinkParentContract(contractId) {
@@ -25160,6 +25264,7 @@ async function wzGeneratePdf(opts) {
           const installNet = itemsInstallNet + variantInstallNet;
           return {
             id: idx + 1,
+            wzId: v.id || null,              // trwały identyfikator wariantu (wybór klienta nie zależy od kolejności)
             name: v.name || `Wariant dowolny ${idx + 1}`,
             type: 'custom_kit',
             description: v.description || '',
@@ -25827,7 +25932,7 @@ function crmClassicToWz(snap) {
       includeMiniCards: st.includeMiniCards !== false, showPriceBreakdown: st.showPriceBreakdown === true, includeRaty: true, includeQr: true }
   };
   vars.forEach(v => {
-    wz.variants.push({ id: wzGenVariantId(), type: 'custom', name: v.name || '', description: v.description || '', items: v.customItems || [],
+    wz.variants.push({ id: v.wzId || wzGenVariantId(), type: 'custom', name: v.name || '', description: v.description || '', items: v.customItems || [],
       installNet: v.variantInstallExtra || 0, excludeInstall: !!v.excludeInstall, hideItemPrices: !!v.hideItemPrices, variantDiscount: v.variantDiscount || 0 });
   });
   return wz;
@@ -26862,10 +26967,15 @@ async function crmProfitFromOffer() {
     p.scope = o.scope === 'hp' ? 'hp' : o.scope === 'custom' ? 'other' : 'ac';
     const exact = crmRound2((crmOfferRange(st)?.max ?? (Number(o.total_br) || 0)) / (1 + vat / 100));
     const items = [];
-    if (st && o.scope !== 'hp' && o.scope !== 'custom') (st.variants || []).forEach((v, i) => items.push({ name: v.name || 'Wariant ' + (i + 1), net: variantNetTotal(v), equipment: prEquipment(v) }));
-    if (st && (o.scope === 'hp' || o.scope === 'both')) (st.hpVariants || []).forEach((v, i) => items.push({ name: v.name || 'Wariant PC ' + (i + 1), net: hpVariantNetTotal(v), equipment: [{ category: 'Sprzęt', name: 'Pompa ciepła: ' + (v.name || ''), amount: 0 }] }));
+    // Te same warianty i numeracja co w PDF i w imporcie umowy. Wcześniej oferty dowolne (custom)
+    // pomijały listę wariantów i przyjmowały wartość najdroższego.
+    if (st) crmOfferVariantChoices(st)
+      .filter(c => c.group === 'hp' ? (o.scope === 'hp' || o.scope === 'both') : o.scope !== 'hp')
+      .forEach(c => items.push({ name: c.label + ': ' + c.scopeText, net: c.net,
+        equipment: c.group === 'hp' ? [{ category: 'Sprzęt', name: 'Pompa ciepła: ' + (c.v.name || ''), amount: 0 }] : prEquipment(c.v) }));
     if (items.length > 1) {
-      const extras = [...(st.extras || []).map(getExtraTotalNet), ...(st.hpExtras || []).map(e => (parseFloat(e.priceNet) || 0) * (parseInt(e.qty) || 1))].reduce((a, b) => a + (Number(b) || 0), 0);
+      // Prace wspólne oferty dowolnej nie wchodzą do ceny w PDF (jak w crmOfferRange)
+      const extras = [...(o.scope === 'custom' ? [] : (st.extras || []).map(getExtraTotalNet)), ...(st.hpExtras || []).map(e => (parseFloat(e.priceNet) || 0) * (parseFloat(e.qty) || 1))].reduce((a, b) => a + (Number(b) || 0), 0);
       p._pick = { items, extras };
       prRenderEditor();
       return;
@@ -28638,7 +28748,8 @@ async function crmInstallFromOffer(offerId) {
     if (installedUnitsDb.some(u => u.offer_id === offer.id) &&
         !(await crmConfirm(`Z oferty ${offer.offer_no} są już dodane urządzenia.\n\nDodać je jeszcze raz?`, { ok: 'Dodaj ponownie' }))) return;
     const st = offer.offer_data?.state || {};
-    let variants = (st.variants || []).filter(Boolean);
+    // Kolejność i numeracja jak w PDF klienta (oferta dowolna: od najdroższego)
+    let variants = crmOfferVariantChoices(st).filter(c => c.group === 'ac').map(c => Object.assign({}, c.v, { _pdfLabel: c.label }));
     if (!variants.length) variants = (st.hpVariants || []).map(v => ({ type: 'hp_kit', name: v.name, hpItems: (v.items || []).map(i => ({ name: i.nameSnapshot })) }));
     iuoDialog(offer, client, variants);
   } catch (e) { showToast('Błąd: ' + String(e.message || e).slice(0, 150)); }
@@ -28653,7 +28764,7 @@ function iuoDialog(offer, client, variants) {
     <header><div><h2 id="iuoTitle">Instalacja z oferty ${escapeHtml(offer.offer_no || '')}</h2><p>${escapeHtml(client.name || '')}</p></div><button type="button" data-x aria-label="Zamknij">×</button></header>
     <div class="iuo__body">
       <div class="iuo__grid">
-        ${variants.length > 1 ? `<label class="iuo__wide">Który wariant wybrał klient?<select name="variant">${variants.map((v, i) => `<option value="${i}">${escapeHtml(v.name || 'Wariant ' + (i + 1))}</option>`).join('')}</select></label>` : ''}
+        ${variants.length > 1 ? `<label class="iuo__wide">Który wariant wybrał klient?<select name="variant">${variants.map((v, i) => `<option value="${i}">${escapeHtml(v._pdfLabel || v.name || 'Wariant ' + (i + 1))}</option>`).join('')}</select></label>` : ''}
         <label>Data montażu<input type="date" name="date" value="${today}" max="${today}" required></label>
         <label>Adres montażu<input name="address" value="${escapeHtml(client.address || '')}"></label>
         <label>Gwarancja (miesiące)<input type="number" name="months" min="0" max="180" required></label>
