@@ -1597,77 +1597,71 @@ body.v2-layout { background: var(--page-bg); }
       <nav id="crmHubTabs" class="hub-tabs" aria-label="Zakładki produktów" hidden></nav>
       <!-- SEKCJA: DASHBOARD -->
       <section id="v2-section-dashboard" class="v2-section v2-section--active">
-        <h1 class="v2-page-title" id="v2DashboardHi">Dzień dobry</h1>
-        <p class="v2-page-subtitle" id="v2DashboardDate">—</p>
-        <p class="st-since" id="v2StatsSince" hidden></p>
+        <div class="dw-head">
+          <h1 class="v2-page-title dw-hi" id="v2DashboardHi">Dzień dobry</h1>
+          <p class="dw-sub"><span id="v2DashboardDate">—</span> · Wspólne kontakty zespołu · <button type="button" class="dw-a" onclick="document.getElementById('dwPlanCard').scrollIntoView({behavior:'smooth',block:'center'})">Mój plan (<span id="dwPlanSub">—</span> do wykonania)</button></p>
+          <p class="st-since" id="v2StatsSince" hidden></p>
+        </div>
 
-        <div class="v2-kpi-grid" id="v2KpiGrid">
-          <div class="v2-kpi">
-            <div class="v2-kpi__label">Oferty w tym miesiącu</div>
-            <div class="v2-kpi__value" id="v2KpiOffersMonth">—</div>
-            <div class="v2-kpi__delta" id="v2KpiOffersDelta">&nbsp;</div>
+        <div class="dw-kpis" id="v2KpiGrid">
+          <div class="dw-kpi">
+            <div class="dw-kpi__label">Sprzedaż brutto · <span class="dw-month"></span></div>
+            <div class="dw-kpi__value" id="dwSales">—</div>
+            <div class="dw-kpi__sub" id="dwSalesSub">&nbsp;</div>
           </div>
-          <div class="v2-kpi">
-            <div class="v2-kpi__label">Wygrane w tym miesiącu</div>
-            <div class="v2-kpi__value" id="v2KpiWonMonth">—</div>
-            <div class="v2-kpi__delta" id="v2KpiWonDelta">&nbsp;</div>
+          <div class="dw-kpi">
+            <div class="dw-kpi__label">Konwersja · <span class="dw-month"></span></div>
+            <div class="dw-kpi__value" id="dwConv">—</div>
+            <div class="dw-kpi__sub" id="dwConvSub">&nbsp;</div>
           </div>
-          <div class="v2-kpi">
-            <div class="v2-kpi__label">Konwersja</div>
-            <div class="v2-kpi__value" id="v2KpiConversion">—</div>
-            <div class="v2-kpi__delta">zapytanie » akceptacja, 90 dni</div>
-          </div>
-          <div class="v2-kpi">
-            <div class="v2-kpi__label">Klienci w bazie</div>
-            <div class="v2-kpi__value" id="v2KpiClients">—</div>
-            <div class="v2-kpi__delta" id="v2KpiClientsDelta">&nbsp;</div>
+          <div class="dw-kpi">
+            <div class="dw-kpi__label">Mój plan · do wykonania</div>
+            <div class="dw-kpi__value" id="dwPlan">—</div>
+            <div class="dw-kpi__sub"><button type="button" class="dw-a" onclick="v2ShowSection('tasks')">Przejdź do zadań</button></div>
           </div>
         </div>
 
-        <div class="v2-two-col">
-          <div class="v2-card">
-            <div class="v2-card__head">
-              <div class="v2-card__title">Ostatnie oferty</div>
-              <button class="v2-card__link" onclick="v2ShowSection('offers-history')">Wszystkie oferty →</button>
+        <div class="dw-grid">
+          <div class="dw-main">
+            <div class="dw-qhead">
+              <h2 class="dw-h2">Kontakty zespołu</h2>
+              <select id="dwWho" class="dw-select" onchange="renderTodoFollowups()" aria-label="Czyje kontakty">
+                <option value="all">Cały zespół</option>
+                <option value="mine">Moi klienci</option>
+              </select>
             </div>
-            <div class="v2-card__body">
-              <div id="v2RecentOffersWrap">
-                <div style="padding:40px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div>
+            <div class="dw-tabs" role="tablist" id="dwTabs">
+              <button type="button" class="dw-tab dw-tab--on" data-tab="today" onclick="dwSetTab('today')">Na dziś <span>0</span></button>
+              <button type="button" class="dw-tab" data-tab="overdue" onclick="dwSetTab('overdue')">Zaległe <span>0</span></button>
+              <button type="button" class="dw-tab" data-tab="later" onclick="dwSetTab('later')">Później <span>0</span></button>
+              <button type="button" class="dw-tab" data-tab="closed" onclick="dwSetTab('closed')">Zamknięte <span>0</span></button>
+            </div>
+            <div id="v2TodoFollowups" class="dw-queue"><div class="dw-empty">Ładowanie…</div></div>
+
+            <div class="v2-card dw-card-gap">
+              <div class="v2-card__head">
+                <div class="v2-card__title">Ostatnie oferty</div>
+                <button class="v2-card__link" onclick="v2ShowSection('offers-history')">Wszystkie oferty →</button>
               </div>
+              <div class="v2-card__body"><div id="v2RecentOffersWrap"><div class="dw-empty">Ładowanie…</div></div></div>
             </div>
           </div>
 
-          <div style="display:flex;flex-direction:column;gap:16px;">
-            <div class="v2-card">
-              <div class="v2-card__head">
-                <div class="v2-card__title">Do zrobienia dziś <span id="v2TodoBadge" style="display:none;background:#B91C1C;color:#fff;font-size:12px;padding:2px 7px;border-radius:6px;margin-left:6px;font-weight:700;">0</span></div>
-                <button class="v2-card__link" onclick="v2ShowSection('clients')">Wszyscy klienci →</button>
-              </div>
-              <div class="v2-card__body" id="v2TodoFollowups">
-                <div style="padding:20px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div>
-              </div>
+          <aside class="dw-side">
+            <div class="dw-plan" id="dwPlanCard">
+              <div class="dw-plan__head"><h2 class="dw-h2">Mój plan</h2><span class="dw-plan__count" id="v2TasksBadge">0 / 0</span></div>
+              <div class="dw-plan__date" id="dwPlanDate"></div>
+              <div id="v2MyTasks"><div class="dw-empty">Ładowanie…</div></div>
+              <button type="button" class="dw-btn" onclick="openTaskModal(null)">Dodaj zadanie</button>
             </div>
-
-            <div class="v2-card">
-              <div class="v2-card__head">
-                <div class="v2-card__title">Moje zadania <span id="v2TasksBadge" style="display:none;background:#0F3461;color:#fff;font-size:12px;padding:2px 7px;border-radius:6px;margin-left:6px;font-weight:700;">0</span></div>
-                <button class="v2-card__link" onclick="v2ShowSection('tasks')">Wszystkie zadania →</button>
-              </div>
-              <div class="v2-card__body" id="v2MyTasks">
-                <div style="padding:20px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div>
-              </div>
-            </div>
-
             <div class="v2-card">
               <div class="v2-card__head">
                 <div class="v2-card__title">Kalendarz na dziś</div>
                 <button class="v2-card__link" onclick="v2ShowSection('calendar')">Otwórz kalendarz →</button>
               </div>
-              <div class="v2-card__body" id="v2TodayEvents">
-                <div style="padding:20px;text-align:center;color:#52627A;font-size:12px;">Ładowanie…</div>
-              </div>
+              <div class="v2-card__body" id="v2TodayEvents"><div class="dw-empty">Ładowanie…</div></div>
             </div>
-          </div>
+          </aside>
         </div>
       </section>
 
@@ -4145,48 +4139,38 @@ function renderMyTasksWidget() {
   const wrap = document.getElementById('v2MyTasks');
   const badge = document.getElementById('v2TasksBadge');
   if (!wrap) return;
-  if (typeof tasksDb === 'undefined') { wrap.innerHTML = '<div style="padding:20px;text-align:center;color:#52627A;font-size:12px;">Brak danych.</div>'; return; }
-
-  const myEmail = (currentUser?.email || '').toLowerCase();
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const tomorrowEnd = new Date(today.getTime() + 2 * 86400000);
-
-  const relevant = tasksDb.filter(t => {
-    if (t.status !== 'open') return false;
-    if (t.assignee_email?.toLowerCase() !== myEmail) return false;
-    if (!t.due_at) return false;
-    return new Date(t.due_at) < tomorrowEnd;
-  }).sort((a,b) => new Date(a.due_at) - new Date(b.due_at));
-
-  if (badge) {
-    if (relevant.length > 0) { badge.textContent = relevant.length; badge.style.display = 'inline-block'; }
-    else { badge.style.display = 'none'; }
-  }
-
-  if (relevant.length === 0) {
-    wrap.innerHTML = '<div style="padding:20px;text-align:center;color:#047857;font-size:12px;"><i class="ti ti-check" style="font-size:16px;"></i> Nic pilnego na dziś. Kliknij „Wszystkie zadania" żeby zobaczyć plan.</div>';
-    return;
-  }
-
-  wrap.innerHTML = relevant.slice(0, 6).map(t => {
-    const isOverdue = new Date(t.due_at) < today;
-    const dueLabel = _formatTaskDate(t.due_at);
-    const PRIO = { high: '#DC2626', med: '#D97706', low: '#64748B' }[t.priority || 'med'];
+  const todayEnd = new Date(today.getTime() + 86400000);
+  set('dwPlanDate', now.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()));
+  if (typeof tasksDb === 'undefined' || !Array.isArray(tasksDb)) { wrap.innerHTML = '<div class="dw-empty">Brak danych.</div>'; return; }
+  const myEmail = (currentUser?.email || '').toLowerCase();
+  // Plan na dziś: otwarte zadania z terminem do końca dnia (także zaległe) i zadania zamknięte dziś
+  const mine = tasksDb.filter(t => (t.assignee_email || '').toLowerCase() === myEmail && t.due_at && (
+    (t.status === 'open' && new Date(t.due_at) < todayEnd) ||
+    (t.status === 'done' && t.completed_at && new Date(t.completed_at) >= today)
+  )).sort((a, b) => (a.status === b.status ? 0 : a.status === 'open' ? -1 : 1) || new Date(a.due_at) - new Date(b.due_at));
+  const open = mine.filter(t => t.status === 'open').length;
+  const done = mine.length - open;
+  if (badge) badge.textContent = done + ' / ' + mine.length;
+  set('dwPlan', open); set('dwPlanSub', open);
+  if (!mine.length) { wrap.innerHTML = '<div class="dw-empty">Brak zadań na dziś.</div>'; return; }
+  wrap.innerHTML = mine.map(t => {
+    const due = new Date(t.due_at);
+    const late = t.status === 'open' && due < today;
     const client = t.related_client_id && typeof clientsDb !== 'undefined' ? clientsDb.find(c => c.id === t.related_client_id) : null;
-    return `
-      <button onclick="openTaskModal('${t.id}')" style="width:100%;background:transparent;border:none;border-bottom:1px solid #F1F5F9;text-align:left;cursor:pointer;font-family:inherit;padding:10px 12px;display:flex;flex-direction:column;gap:3px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
-          <span style="font-size:13px;font-weight:700;color:#0A2647;">${escapeHtml(t.title)}</span>
-          <span style="font-size:12px;color:${isOverdue ? '#B91C1C' : '#0F3461'};font-weight:700;white-space:nowrap;">${dueLabel}</span>
-        </div>
-        <div style="font-size:12px;color:#475569;display:flex;gap:10px;flex-wrap:wrap;">
-          <span style="display:inline-block;width:6px;height:6px;background:${PRIO};border-radius:50%;align-self:center;"></span>
-          ${client ? `<span>${escapeHtml(client.name)}</span>` : ''}
-        </div>
-      </button>
-    `;
-  }).join('') + (relevant.length > 6 ? `<div style="padding:10px;text-align:center;color:#43536A;font-size:12px;">+ ${relevant.length - 6} więcej…</div>` : '');
+    const when = late ? 'zaległe · ' + due.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' }) : due.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    const sub = [when, client ? client.name : null, client ? dwCity(client.address) : null].filter(Boolean).map(escapeHtml).join(' · ');
+    return `<div class="dw-task${t.status === 'done' ? ' dw-task--done' : ''}">
+      <input type="checkbox" ${t.status === 'done' ? 'checked' : ''} aria-label="Oznacz jako wykonane: ${escapeHtml(t.title)}" onchange="dwToggleTask('${t.id}', this)">
+      <button type="button" class="dw-task__main" onclick="openTaskModal('${t.id}')"><strong>${escapeHtml(t.title)}</strong><span class="${late ? 'dw-late' : ''}">${sub}</span></button>
+    </div>`;
+  }).join('');
+}
+async function dwToggleTask(id, box) {
+  if (box) box.disabled = true;
+  try { await toggleTaskStatus(id); } finally { renderMyTasksWidget(); }
 }
 
 function setTasksScope(scope) {
@@ -16371,53 +16355,8 @@ async function v2LoadDashboard() {
       return d.getMonth() === lm.getMonth() && d.getFullYear() === lm.getFullYear();
     });
 
-    // KPI
-    const offersMonthEl = document.getElementById('v2KpiOffersMonth');
-    const offersDeltaEl = document.getElementById('v2KpiOffersDelta');
-    if (offersMonthEl) offersMonthEl.textContent = thisMonth.length;
-    if (offersDeltaEl) {
-      const diff = thisMonth.length - lastMonth.length;
-      if (noPrev) offersDeltaEl.textContent = 'pomiar od ' + crmStatsLabel();
-      else if (diff > 0) offersDeltaEl.innerHTML = '<span class="v2-kpi__delta--up">↑ ' + diff + ' vs zeszły</span>';
-      else if (diff < 0) offersDeltaEl.innerHTML = '<span class="v2-kpi__delta--warn">↓ ' + Math.abs(diff) + ' vs zeszły</span>';
-      else offersDeltaEl.textContent = 'tyle samo co zeszły';
-    }
-
-    // Wygrane w tym miesiącu — bierzemy z lejka: klienci, którzy weszli w etap wygrany
-    let wonThisMonth = 0;
-    let wonLastMonth = 0;
-    try {
-      if (typeof clientsDb !== 'undefined' && Array.isArray(clientsDb)) {
-        clientsDb.forEach(c => {
-          if (!FUNNEL_WON.includes(crmStageOf(c))) return;
-          const when = crmEnteredAt(c, id => FUNNEL_WON.includes(id));
-          if (!when) return;
-          const d = new Date(when);
-          if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) wonThisMonth++;
-          const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-          if (d.getMonth() === lm.getMonth() && d.getFullYear() === lm.getFullYear()) wonLastMonth++;
-        });
-      }
-    } catch(e) {}
-    const wonEl = document.getElementById('v2KpiWonMonth');
-    const wonDeltaEl = document.getElementById('v2KpiWonDelta');
-    if (wonEl) wonEl.textContent = wonThisMonth;
-    if (wonDeltaEl) {
-      const diff = wonThisMonth - wonLastMonth;
-      if (noPrev) wonDeltaEl.textContent = 'pomiar od ' + crmStatsLabel();
-      else if (diff > 0) wonDeltaEl.innerHTML = '<span class="v2-kpi__delta--up">↑ ' + diff + ' vs zeszły</span>';
-      else if (diff < 0) wonDeltaEl.innerHTML = '<span class="v2-kpi__delta--warn">↓ ' + Math.abs(diff) + ' vs zeszły</span>';
-      else wonDeltaEl.textContent = 'tyle samo co zeszły';
-    }
-
-    // Konwersja: zapytania z ostatnich 90 dni » akceptacja (ta sama definicja co w lejku)
-    const conv = crmConversionStats(crmCohort(clientsDb, 90));
-    const convEl = document.getElementById('v2KpiConversion');
-    if (convEl) convEl.textContent = conv.total ? crmPct(conv.won, conv.total) : '—';
-
-    // Klienci w bazie
-    const clientsEl = document.getElementById('v2KpiClients');
-    if (clientsEl) clientsEl.textContent = (typeof clientsDb !== 'undefined' && clientsDb) ? clientsDb.length : '—';
+    // KPI wg Pulpitu W19 (zasady: START §5 „Wyniki”)
+    dwRenderKpis(now);
 
     // Ostatnie oferty (5)
     await crmEnsureRanges(list.slice(0, 5));
@@ -16438,67 +16377,130 @@ async function v2LoadDashboard() {
   }
 }
 
-/* Widget dashboardu: klienci z follow-up datą <= dziś (zaległe + na dziś).
-   Klik w kartę otwiera lejek z detalem klienta. */
+/* ===================== PULPIT W19 ===================== */
+const DW_MONTHS = ['styczeń','luty','marzec','kwiecień','maj','czerwiec','lipiec','sierpień','wrzesień','październik','listopad','grudzień'];
+let _dwTab = 'today';
+function dwSetTab(tab) { _dwTab = tab; renderTodoFollowups(); }
+function dwFmtMoney(n) { return (Math.round(n * 100) / 100).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' zł'; }
+function dwSameMonth(iso, ref) { if (!iso) return false; const d = new Date(iso); return d.getMonth() === ref.getMonth() && d.getFullYear() === ref.getFullYear(); }
+
+/* Liczniki: konwersja = wygrane w miesiącu / (wygrane + przegrane zamknięte w miesiącu).
+   Sprzedaż brutto liczona raz na zamówienie — kwota dopiero z zapisanego wyboru wariantu
+   (total_br oferty z alternatywami to maksimum, więc nie nadaje się do sumowania). */
+function dwRenderKpis(now) {
+  now = now || new Date();
+  document.querySelectorAll('.dw-month').forEach(el => el.textContent = DW_MONTHS[now.getMonth()] + ' ' + now.getFullYear());
+  const list = (typeof clientsDb !== 'undefined' && Array.isArray(clientsDb)) ? clientsDb : [];
+  let won = 0, lost = 0;
+  list.forEach(c => {
+    const st = crmStageOf(c);
+    if (FUNNEL_WON.includes(st) && dwSameMonth(crmEnteredAt(c, id => FUNNEL_WON.includes(id)), now)) won++;
+    else if (st === 7 && dwSameMonth(crmEnteredAt(c, id => id === 7), now)) lost++;
+  });
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  const acc = (typeof crmAcceptedSales === 'function') ? crmAcceptedSales(now) : null;
+  if (acc) { set('dwSales', dwFmtMoney(acc.gross)); set('dwSalesSub', acc.count + ' zamówień zespołu'); }
+  else { set('dwSales', '—'); set('dwSalesSub', won + ' zamówień zespołu · kwota po zapisie wybranego wariantu'); }
+  if (won + lost) { set('dwConv', Math.round(won / (won + lost) * 100) + '%'); set('dwConvSub', won + ' wygranych z ' + (won + lost) + ' zamkniętych spraw'); }
+  else { set('dwConv', 'brak danych'); set('dwConvSub', 'brak zamkniętych spraw w tym miesiącu'); }
+}
+
+function dwClientScope(clientId) {
+  const offs = (typeof offersDb !== 'undefined' && Array.isArray(offersDb) ? offersDb : []).filter(o => o.client_id === clientId);
+  if (!offs.length) return null;
+  const o = offs.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0];
+  const st = (o.offer_data && o.offer_data.state) || {};
+  if (o.scope === 'hp' || st.scope === 'hp') return 'hp';
+  const v = (st.variants || [])[0];
+  if (v && v.type === 'custom_kit') {
+    const kinds = new Set((v.groups || []).map(g => g && g.kind));
+    if (kinds.size === 1) return [...kinds][0] === 'hrv' ? 'hrv' : ([...kinds][0] === 'hp' ? 'hp' : 'ac');
+    return kinds.size ? 'multi' : 'ac';
+  }
+  return 'ac';
+}
+const DW_SCOPE = {
+  ac:    { label: 'Klimatyzacja', icon: 'ti-snowflake', cls: 'ac' },
+  hp:    { label: 'Pompa ciepła', icon: 'ti-flame',     cls: 'hp' },
+  hrv:   { label: 'Rekuperacja',  icon: 'ti-wind',      cls: 'hrv' },
+  multi: { label: 'Kilka systemów', icon: 'ti-stack-2', cls: 'ac' }
+};
+function dwCity(addr) {
+  const a = String(addr || '').trim(); if (!a) return '';
+  const m = a.match(/\d{2}-\d{3}\s+([^,\d]+)/); if (m) return m[1].trim();
+  const parts = a.split(',').map(x => x.trim()).filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 1] : '';
+}
+function dwDayLabel(d, today) {
+  const diff = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - today) / 86400000);
+  if (diff === 0) return 'Dziś';
+  if (diff === 1) return 'Jutro';
+  if (diff === -1) return 'Wczoraj';
+  return d.toLocaleDateString('pl-PL', { day: '2-digit', month: '2-digit' });
+}
+
+/* Kolejka kontaktów zespołu (dawniej „Do zrobienia dziś”). Nazwa funkcji zostaje,
+   bo wywołują ją zapisy follow-upów i zadań. Pokazuje wszystkie pozycje, bez limitu 8. */
 function renderTodoFollowups() {
   crmRenderLegacyBanner();
   const wrap = document.getElementById('v2TodoFollowups');
-  const badge = document.getElementById('v2TodoBadge');
   if (!wrap) return;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const tabsEl = document.getElementById('dwTabs');
+  if (typeof clientsDb === 'undefined' || !Array.isArray(clientsDb)) { wrap.innerHTML = '<div class="dw-empty">Brak danych klientów.</div>'; return; }
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const todayEnd = new Date(today.getTime() + 86400000);
-
-  if (typeof clientsDb === 'undefined' || !Array.isArray(clientsDb)) {
-    wrap.innerHTML = '<div style="padding:20px;text-align:center;color:#52627A;font-size:12px;">Brak danych klientów.</div>';
+  const closedFrom = new Date(today.getTime() - 14 * 86400000);
+  const me = (currentUser?.email || '').toLowerCase();
+  const who = document.getElementById('dwWho')?.value || 'all';
+  const rows = (typeof followupsDb !== 'undefined' ? followupsDb : []).map(f => {
+    const client = clientsDb.find(c => c.id === f.client_id);
+    if (!client) return null;
+    if (who === 'mine' && String(client.handler_email || '').toLowerCase() !== me) return null;
+    const open = f.status === 'open';
+    // sprawy utracone nie trafiają do kolejki; po akceptacji kontakty (montaż, serwis) zostają
+    if (open && crmStageOf(client) === 7) return null;
+    const when = new Date(open ? f.planned_at : (f.completed_at || f.planned_at));
+    let bucket;
+    if (!open) { if (f.status !== 'done' || when < closedFrom) return null; bucket = 'closed'; }
+    else bucket = when < today ? 'overdue' : (when < todayEnd ? 'today' : 'later');
+    return { f, client, when, bucket };
+  }).filter(Boolean);
+  const counts = { today: 0, overdue: 0, later: 0, closed: 0 };
+  rows.forEach(r => counts[r.bucket]++);
+  tabsEl?.querySelectorAll('.dw-tab').forEach(b => {
+    b.classList.toggle('dw-tab--on', b.dataset.tab === _dwTab);
+    b.setAttribute('aria-selected', b.dataset.tab === _dwTab ? 'true' : 'false');
+    const sp = b.querySelector('span'); if (sp) sp.textContent = counts[b.dataset.tab];
+  });
+  const items = rows.filter(r => r.bucket === _dwTab)
+    .sort((a, b) => _dwTab === 'closed' ? b.when - a.when : a.when - b.when);
+  if (!items.length) {
+    const msg = { today: 'Na dziś nie ma zaplanowanych kontaktów.', overdue: 'Brak zaległych kontaktów.', later: 'Brak kontaktów zaplanowanych na kolejne dni.', closed: 'Brak zamkniętych kontaktów z ostatnich 14 dni.' }[_dwTab];
+    wrap.innerHTML = `<div class="dw-empty">${msg}</div>`;
     return;
   }
-
-  const items = (typeof followupsDb !== 'undefined' ? followupsDb : [])
-    .filter(f => f.status === 'open' && new Date(f.planned_at) < todayEnd)
-    .map(f => {
-      const client = clientsDb.find(c => c.id === f.client_id);
-      if (!client || crmStageClosed(client)) return null;
-      const p = new Date(f.planned_at);
-      return { clientId: client.id, clientName: client.name, clientPhone: client.phone, plannedAt: f.planned_at, planned: p, isOverdue: p < today, type: f.type, note: f.note };
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.planned - b.planned);
-
-  if (badge) {
-    if (items.length > 0) { badge.textContent = items.length; badge.style.display = 'inline-block'; }
-    else { badge.style.display = 'none'; }
-  }
-
-  if (items.length === 0) {
-    wrap.innerHTML = '<div style="padding:20px;text-align:center;color:#047857;font-size:12px;"><i class="ti ti-check" style="font-size:16px;"></i> Nic zaległego. Świetnie!</div>';
-    return;
-  }
-
-  wrap.innerHTML = items.slice(0, 8).map(it => {
-    const type = FU_TYPES[it.type] || FU_TYPES.other;
-    const dateLabel = it.isOverdue
-      ? `<span style="color:#B91C1C;font-weight:700;">zaległe · ${_fmtPlDateTime(it.plannedAt)}</span>`
-      : `<span style="color:#0F3461;font-weight:700;">${_fmtPlDateTime(it.plannedAt)}</span>`;
-    const note = it.note ? escapeHtml(it.note.slice(0, 60)) + (it.note.length > 60 ? '…' : '') : '<em style="color:#52627A;">bez notatki</em>';
-    const phone = it.clientPhone ? `<i class="ti ti-phone" style="font-size:12px;"></i> ${escapeHtml(it.clientPhone)}` : '';
-    return `
-      <button onclick="v2OpenFollowup('${it.clientId}')" class="v2-list-item" style="width:100%;background:transparent;border:none;border-bottom:1px solid #F1F5F9;text-align:left;cursor:pointer;font-family:inherit;padding:10px 12px;display:flex;flex-direction:column;gap:3px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;">
-          <span style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#0A2647;">
-            <i class="ti ${type.icon}" style="font-size:12px;color:${type.color};"></i>
-            ${escapeHtml(it.clientName || '(brak nazwy)')}
-          </span>
-          <span style="font-size:12px;">${dateLabel}</span>
-        </div>
-        <div style="font-size:12px;color:#475569;display:flex;gap:10px;flex-wrap:wrap;">
-          ${phone}
-          <span>${note}</span>
-        </div>
-      </button>
-    `;
-  }).join('') + (items.length > 8 ? `<div style="padding:10px;text-align:center;color:#43536A;font-size:12px;">+ ${items.length - 8} więcej…</div>` : '');
+  wrap.innerHTML = items.map(({ f, client, when }) => {
+    const scopeKey = dwClientScope(client.id);
+    const sc = scopeKey ? DW_SCOPE[scopeKey] : null;
+    const fu = FU_TYPES[f.type] || FU_TYPES.other;
+    const icon = sc ? sc.icon : fu.icon;
+    const city = dwCity(client.address);
+    const note = f.status === 'done' ? (f.outcome || f.note || 'Zamknięty') : (f.note || fu.label);
+    const meta = [sc ? sc.label : null, crmStageName(crmStageOf(client)), client.handlerName ? 'Opiekun: ' + client.handlerName : null].filter(Boolean).map(escapeHtml).join(' · ');
+    const time = when.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    const overdue = f.status === 'open' && when < today;
+    return `<div class="dw-row">
+      <div class="dw-row__time${overdue ? ' dw-row__time--late' : ''}"><strong>${time}</strong><span>${escapeHtml(dwDayLabel(when, today))}</span></div>
+      <div class="dw-row__ico dw-ico--${sc ? sc.cls : 'other'}" aria-hidden="true"><i class="ti ${icon}"></i></div>
+      <div class="dw-row__main">
+        <div class="dw-row__name"><strong>${escapeHtml(client.name || '(brak nazwy)')}</strong>${city ? ' · ' + escapeHtml(city) : ''}</div>
+        <div class="dw-row__note">${escapeHtml(String(note).slice(0, 120))}</div>
+        <div class="dw-row__meta">${meta}</div>
+      </div>
+      <button type="button" class="dw-row__btn" onclick="v2OpenFollowup('${escapeHtml(client.id)}')"><i class="ti ${f.type === 'email' ? 'ti-mail' : 'ti-phone'}" aria-hidden="true"></i>Otwórz</button>
+    </div>`;
+  }).join('');
 }
 
 /* Pozycja z pulpitu otwiera kartę klienta na zakładce follow-upów */
@@ -27481,6 +27483,63 @@ body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item-icon { display:none; }
 .v2-sidebar__profile-logout { color:#64748B; }
 .v2-sidebar__profile-logout:hover { color:#0F2A4A; }
 body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
+/* === Pulpit W19 === */
+.dw-head { margin-bottom:22px; }
+.dw-hi { font-size:30px; letter-spacing:-.02em; margin:0 0 6px; color:#0F2A4A; }
+.dw-sub { margin:0; font-size:13px; color:#475569; }
+.dw-sub #v2DashboardDate { display:inline; margin:0; padding:0; font-size:inherit; color:inherit; }
+.dw-a { background:none; border:0; padding:0; font:inherit; color:#1E4FA8; text-decoration:underline; cursor:pointer; }
+.dw-kpis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; margin-bottom:28px; }
+.dw-kpi { background:#fff; border:1px solid #DCE3EC; border-radius:10px; padding:18px 20px; min-width:0; }
+.dw-kpi__label { font-size:13px; color:#334155; }
+.dw-kpi__value { font-size:24px; font-weight:700; color:#0F2A4A; margin:10px 0 8px; font-variant-numeric:tabular-nums; }
+.dw-kpi__sub { font-size:12px; color:#475569; }
+.dw-grid { display:grid; grid-template-columns:minmax(0,1fr) 292px; gap:28px; align-items:start; }
+.dw-main { min-width:0; }
+.dw-side { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.dw-qhead { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.dw-h2 { font-size:17px; font-weight:700; color:#0F2A4A; margin:0; }
+.dw-select { height:34px; padding:0 10px; border:1px solid #CBD5E1; border-radius:6px; background:#fff; font:inherit; font-size:13px; color:#0F2A4A; min-width:170px; }
+.dw-tabs { display:flex; flex-wrap:wrap; gap:6px; padding-bottom:14px; border-bottom:1px solid #DCE3EC; }
+.dw-tab { height:34px; padding:0 10px; border:1px solid #DCE3EC; border-radius:6px; background:#fff; font:inherit; font-size:13px; font-weight:600; color:#0F2A4A; cursor:pointer; }
+.dw-tab span { margin-left:4px; font-weight:500; color:#64748B; }
+.dw-tab--on { background:#E8F0FB; border-color:#E8F0FB; color:#1E4FA8; }
+.dw-tab--on span { color:#1E4FA8; }
+.dw-row { display:grid; grid-template-columns:56px 38px minmax(0,1fr) auto; gap:14px; align-items:center; padding:16px 0; border-bottom:1px solid #DCE3EC; }
+.dw-row__time strong { display:block; font-size:13px; color:#0F2A4A; font-variant-numeric:tabular-nums; }
+.dw-row__time span { font-size:12px; color:#64748B; }
+.dw-row__time--late strong, .dw-row__time--late span, .dw-late { color:#B91C1C; }
+.dw-row__ico { width:38px; height:38px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; }
+.dw-ico--ac { background:#E8F1FC; color:#1E4FA8; } .dw-ico--hp { background:#FDF1E4; color:#B45309; }
+.dw-ico--hrv { background:#E4F5EE; color:#047857; } .dw-ico--other { background:#F1F0FB; color:#6D28D9; }
+.dw-row__name { font-size:14px; color:#0F2A4A; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.dw-row__note { font-size:13px; color:#475569; margin:3px 0; }
+.dw-row__meta { font-size:12px; color:#64748B; }
+.dw-row__btn { display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 12px; border:1px solid #DCE3EC; border-radius:6px; background:#fff; font:inherit; font-size:13px; font-weight:600; color:#0F2A4A; cursor:pointer; white-space:nowrap; }
+.dw-row__btn:hover { background:#F1F5FA; }
+.dw-empty { padding:22px 0; text-align:center; font-size:13px; color:#475569; }
+.dw-card-gap { margin-top:28px; }
+.dw-plan { background:#fff; border:1px solid #DCE3EC; border-radius:10px; padding:18px 20px; }
+.dw-plan__head { display:flex; justify-content:space-between; align-items:baseline; }
+.dw-plan__count { font-size:13px; font-weight:700; color:#1E4FA8; }
+.dw-plan__date { font-size:13px; color:#475569; margin:4px 0 10px; padding-bottom:12px; border-bottom:1px solid #DCE3EC; }
+.dw-task { display:flex; gap:10px; align-items:flex-start; padding:10px 0; border-bottom:1px solid #DCE3EC; }
+.dw-task input { width:17px; height:17px; margin:2px 0 0; flex-shrink:0; accent-color:#1E4FA8; }
+.dw-task__main { flex:1; min-width:0; background:none; border:0; padding:0; text-align:left; font:inherit; cursor:pointer; }
+.dw-task__main strong { display:block; font-size:14px; color:#0F2A4A; }
+.dw-task__main span { display:block; font-size:12px; color:#64748B; margin-top:3px; }
+.dw-task--done .dw-task__main strong { text-decoration:line-through; color:#64748B; }
+.dw-btn { display:block; width:100%; height:40px; margin-top:16px; border:0; border-radius:6px; background:#1E4FA8; color:#fff; font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+.dw-btn:hover { background:#173F87; }
+@media (max-width:1100px) { .dw-grid { grid-template-columns:minmax(0,1fr); } }
+@media (max-width:700px) {
+  .dw-kpis { grid-template-columns:minmax(0,1fr); gap:10px; }
+  .dw-hi { font-size:24px; }
+  .dw-row { grid-template-columns:48px minmax(0,1fr); gap:6px 10px; }
+  .dw-row__ico { display:none; }
+  .dw-row__btn { grid-column:2; justify-self:start; }
+  .dw-qhead { flex-wrap:wrap; }
+}
 @media (min-width:901px) and (max-height:820px) {
   .v2-sidebar__nav .v2-sidebar__item { padding-top:2px; padding-bottom:2px; font-size:13px; min-height:0; }
   .v2-sidebar__nav .v2-sidebar__group-label { padding-top:5px; }
