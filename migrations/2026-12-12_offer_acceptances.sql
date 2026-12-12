@@ -1,5 +1,5 @@
 -- =====================================================================
--- PROJEKT MIGRACJI DO OCENY — NIE URUCHAMIAĆ BEZ ZGODY BARTOSZA
+-- Zatwierdzone przez Bartosza 2026-12-12 (wdrożone w Supabase)
 -- 4Climat CRM · trwały zapis wariantu zaakceptowanego przez klienta
 -- Data: 2026-12-12 · gałąź fix/wybrany-wariant
 --

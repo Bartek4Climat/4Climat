@@ -7079,6 +7079,98 @@ function crmPickOfferVariant(choices, title) {
   });
 }
 
+/* ============== ZAPISANY WYBÓR KLIENTA (tabela offer_acceptances) ==============
+   Jedna aktywna decyzja na ofertę (indeks unikalny w bazie). Umowa, zyskowność, rejestracja
+   urządzeń i Pulpit czytają ten zapis zamiast pytać o wariant od nowa. */
+let crmAcceptancesDb = null;
+async function crmLoadAcceptances(force) {
+  if (crmAcceptancesDb && !force) return crmAcceptancesDb;
+  try {
+    const r = await sbFetch('/rest/v1/offer_acceptances?revoked_at=is.null&select=*');
+    crmAcceptancesDb = Array.isArray(r) ? r : [];
+  } catch (e) { console.warn('offer_acceptances:', e); if (!crmAcceptancesDb) crmAcceptancesDb = []; }
+  return crmAcceptancesDb;
+}
+function crmActiveAcceptance(offerId) {
+  return (crmAcceptancesDb || []).find(a => a.offer_id === offerId && !a.revoked_at) || null;
+}
+/* Wybór wariantów: jeden na grupę (klimatyzacja / pompa ciepła). presetKeys = zapisany wybór.
+   Zwraca { chosen, fromSaved } albo null, gdy pracownik anulował. */
+async function crmChooseAcceptedVariants(offer, presetKeys, title) {
+  const st = ((offer && (offer.offer_data || offer.data)) || {}).state || {};
+  const choices = crmOfferVariantChoices(st);
+  const finalAc = st.offerType === 'final' && st.scope !== 'custom';
+  const chosen = [];
+  let fromSaved = !!(presetKeys && presetKeys.length);
+  for (const group of ['ac', 'hp']) {
+    const list = choices.filter(c => c.group === group);
+    if (!list.length) continue;
+    if (list.length === 1 || (finalAc && group === 'ac')) { chosen.push(...list); continue; }
+    const preset = presetKeys && list.find(c => presetKeys.includes(c.key));
+    if (preset) { chosen.push(preset); continue; }
+    fromSaved = false;
+    const c = await crmPickOfferVariant(list, title || `Oferta ${offer.offer_no || ''}: który wariant${group === 'hp' ? ' pompy ciepła' : ''} wybrał klient?`);
+    if (!c) return null;
+    chosen.push(c);
+  }
+  return { chosen, fromSaved };
+}
+/* Kwoty wybranego zakresu — te same zasady co w imporcie umowy (prace wspólne tylko tam, gdzie PDF je sumuje) */
+function crmAcceptanceTotals(offer, chosen) {
+  const st = ((offer && (offer.offer_data || offer.data)) || {}).state || {};
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+  let net = chosen.reduce((s, c) => s + (Number(c.net) || 0), 0);
+  if (st.scope !== 'custom' && chosen.some(c => c.group === 'ac')) net += (st.extras || []).reduce((s, e) => s + (Number(getExtraTotalNet(e)) || 0), 0);
+  if (chosen.some(c => c.group === 'hp')) net += (st.hpExtras || []).reduce((s, e) => s + (parseFloat(e.priceNet) || 0) * (parseFloat(e.qty) || 1), 0);
+  const vat = st.vatRate != null && !isNaN(Number(st.vatRate)) ? Number(st.vatRate) : null;
+  return { net: r2(net), vat, gross: vat == null ? null : r2(net * (1 + vat / 100)) };
+}
+async function crmRecordAcceptance(offer, chosen, note) {
+  const t = crmAcceptanceTotals(offer, chosen);
+  const now = new Date();
+  const row = {
+    offer_id: offer.id, offer_no: offer.offer_no || null, version_number: offer.version_number || null,
+    client_id: offer.client_id || null,
+    variants: chosen.map(c => ({ group: c.group, key: c.key, label: c.label, pdfNo: c.pdfNo, net: Math.round(c.net * 100) / 100 })),
+    total_net: t.net, vat_rate: t.vat, total_gross: t.gross,
+    decided_on: now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0'),
+    note: note || null
+  };
+  try {
+    const r = await sbFetch('/rest/v1/offer_acceptances', 'POST', row);
+    const saved = Array.isArray(r) ? r[0] : r;
+    if (saved) { crmAcceptancesDb = (crmAcceptancesDb || []).filter(a => a.offer_id !== offer.id).concat(saved); }
+    return saved || null;
+  } catch (e) {
+    if (/23505|duplicate key/i.test(String(e.message || e))) {
+      await crmLoadAcceptances(true);
+      showToast('Wybór wariantu dla tej oferty zapisał już ktoś inny — obowiązuje zapisany.');
+      return crmActiveAcceptance(offer.id);
+    }
+    throw e;
+  }
+}
+async function crmRevokeAcceptance(offerId, reason) {
+  await crmLoadAcceptances();
+  const a = crmActiveAcceptance(offerId);
+  if (!a) return false;
+  await sbFetch('/rest/v1/offer_acceptances?id=eq.' + encodeURIComponent(a.id) + '&select=id', 'PATCH_STRICT',
+    { revoked_at: new Date().toISOString(), revoked_by: currentUser?.id || null, revoke_reason: reason || null });
+  crmAcceptancesDb = (crmAcceptancesDb || []).filter(x => x.id !== a.id);
+  return true;
+}
+/* Sprzedaż miesiąca do Pulpitu: suma brutto zapisanych wyborów wg daty decyzji (jedno zamówienie = jedna oferta) */
+function crmAcceptedSales(ref) {
+  if (!crmAcceptancesDb) return null;
+  const list = crmAcceptancesDb.filter(a => {
+    if (a.revoked_at || !a.decided_on) return false;
+    const [y, m] = String(a.decided_on).split('-').map(Number);
+    return y === ref.getFullYear() && m === ref.getMonth() + 1;
+  });
+  if (!list.length) return null;
+  return { count: list.length, gross: list.reduce((s, a) => s + (Number(a.total_gross ?? a.total_net) || 0), 0) };
+}
+
 function crmOfferRange(st) {
   if (!st) return null;
   const scope = st.scope || 'ac';
@@ -16356,6 +16448,7 @@ async function v2LoadDashboard() {
     });
 
     // KPI wg Pulpitu W19 (zasady: START §5 „Wyniki”)
+    await crmLoadAcceptances(true);
     dwRenderKpis(now);
 
     // Ostatnie oferty (5)
@@ -16498,9 +16591,54 @@ function renderTodoFollowups() {
         <div class="dw-row__note">${escapeHtml(String(note).slice(0, 120))}</div>
         <div class="dw-row__meta">${meta}</div>
       </div>
-      <button type="button" class="dw-row__btn" onclick="v2OpenFollowup('${escapeHtml(client.id)}')"><i class="ti ${f.type === 'email' ? 'ti-mail' : 'ti-phone'}" aria-hidden="true"></i>Otwórz</button>
+      ${dwClaimButton(f, client)}
     </div>`;
   }).join('');
+}
+
+/* Przejęcie kontaktu: jedna osoba prowadzi rozmowę, reszta widzi kto. Nie zmienia opiekuna klienta.
+   Zapis warunkowy (claimed_by=is.null) — przy dwóch równoczesnych kliknięciach wygrywa jedno. */
+function dwPersonName(email) {
+  const e = String(email || '').toLowerCase();
+  const m = (typeof teamDb !== 'undefined' && Array.isArray(teamDb) ? teamDb : []).find(x => String(x.email || '').toLowerCase() === e);
+  const n = (m && (m.display_name || m.name)) || e.split('@')[0];
+  return n ? n.split(/[\s.]/)[0].replace(/^./, c => c.toUpperCase()) : '';
+}
+function dwClaimButton(f, client) {
+  const icon = `<i class="ti ${f.type === 'email' ? 'ti-mail' : 'ti-phone'}" aria-hidden="true"></i>`;
+  const open = `v2OpenFollowup('${escapeHtml(client.id)}')`;
+  if (f.status !== 'open') return `<button type="button" class="dw-row__btn" onclick="${open}">${icon}Otwórz</button>`;
+  const me = (currentUser?.email || '').toLowerCase();
+  const by = String(f.claimed_by || '').toLowerCase();
+  if (!by) return `<button type="button" class="dw-row__btn" onclick="dwClaim('${f.id}', this)">${icon}Przejmuję</button>`;
+  if (by === me) return `<span class="dw-row__acts"><button type="button" class="dw-row__btn dw-row__btn--mine" onclick="${open}">${icon}Prowadzę</button><button type="button" class="dw-row__link" onclick="dwRelease('${f.id}', this)">Oddaj</button></span>`;
+  return `<button type="button" class="dw-row__btn dw-row__btn--other" onclick="${open}" title="Kontakt przejęty ${f.claimed_at ? new Date(f.claimed_at).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : ''}">${icon}${f.type === 'email' ? 'Odpisuje' : 'Dzwoni'} ${escapeHtml(dwPersonName(by))}</button>`;
+}
+async function dwClaim(id, btn) {
+  if (btn) btn.disabled = true;
+  const f = (followupsDb || []).find(x => x.id === id);
+  const me = currentUser?.email || null;
+  try {
+    const r = await sbFetch('/rest/v1/followups?id=eq.' + encodeURIComponent(id) + '&claimed_by=is.null&status=eq.open&select=id,claimed_by,claimed_at',
+      'PATCH_STRICT', { claimed_by: me, claimed_at: new Date().toISOString() });
+    if (f && r && r[0]) Object.assign(f, r[0]);
+    if (f) v2OpenFollowup(f.client_id);
+  } catch (e) {
+    // brak zmienionego wiersza = ktoś przejął wcześniej albo kontakt zamknięto; pokaż aktualny stan
+    await loadFollowups();
+    const cur = (followupsDb || []).find(x => x.id === id);
+    showToast(cur && cur.claimed_by ? 'Kontakt przejął już ' + dwPersonName(cur.claimed_by) + '.' : 'Nie udało się przejąć kontaktu: ' + String(e.message || e).slice(0, 100));
+  }
+  renderTodoFollowups();
+}
+async function dwRelease(id, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    await sbFetch('/rest/v1/followups?id=eq.' + encodeURIComponent(id) + '&claimed_by=eq.' + encodeURIComponent(currentUser?.email || '') + '&select=id',
+      'PATCH_STRICT', { claimed_by: null, claimed_at: null });
+  } catch (e) { showToast('Nie oddano kontaktu: ' + String(e.message || e).slice(0, 100)); }
+  await loadFollowups();
+  renderTodoFollowups();
 }
 
 /* Pozycja z pulpitu otwiera kartę klienta na zakładce follow-upów */
@@ -20132,17 +20270,14 @@ async function _ctrImportFromOffer(offerId) {
   } else {
     const st = (offer.offer_data || offer.data).state || {};
     vat = st.vatRate != null ? Number(st.vatRate) : null;
-    const choices = crmOfferVariantChoices(st);
-    // Oferta końcowa (stary układ klimatyzacji): wszystkie pozycje są jednym zamówieniem
-    const finalAc = st.offerType === 'final' && st.scope !== 'custom';
-    for (const group of ['ac', 'hp']) {
-      const list = choices.filter(c => c.group === group);
-      if (!list.length) continue;
-      if (list.length === 1 || (finalAc && group === 'ac')) { chosen.push(...list); continue; }
-      const c = await crmPickOfferVariant(list, `Oferta ${offer.offer_no || ''}: który wariant${group === 'hp' ? ' pompy ciepła' : ''} wybrał klient? Do umowy trafi tylko ten zakres.`);
-      if (!c) return;
-      chosen.push(c);
-    }
+    // Zapisany wybór klienta ma pierwszeństwo; bez niego pracownik wskazuje wariant
+    await crmLoadAcceptances();
+    const acc = crmActiveAcceptance(offerId);
+    const pick = await crmChooseAcceptedVariants(offer, acc ? (acc.variants || []).map(v => v.key) : null,
+      `Oferta ${offer.offer_no || ''}: który wariant wybrał klient? Do umowy trafi tylko ten zakres.`);
+    if (!pick) return;
+    chosen = pick.chosen;
+    if (acc && !pick.fromSaved) showToast('Zapisany wybór nie pasuje już do wariantów oferty — sprawdź zakres.');
     if (!chosen.length) { showToast('Oferta nie zawiera wariantów do importu'); return; }
     chosen.forEach(c => fresh.push(tag({
       name: `${c.label}: ${c.scopeText}${c.v.type === 'install' ? '' : ' wraz z montażem'} (oferta ${offer.offer_no || '—'})`,
@@ -26747,16 +26882,40 @@ function crmOfferStatusSelect(o) {
 
 async function crmSetOfferStatus(offerId, el) {
   const status = el.value;
+  const cached = [typeof _myOffersCache !== 'undefined' ? _myOffersCache : [], window._clientCardData?.offers || []].flat().find(x => x && x.id === offerId);
+  const prevStatus = ['accepted', 'rejected'].includes(cached?.status) ? cached.status : 'active';
+  let pick = null, full = null;
   try {
+    if (status === 'accepted') {
+      // Przyjęcie = zapis konkretnego wariantu (START §6). Anulowanie wyboru nie zmienia statusu.
+      full = (await sbFetch('/rest/v1/offers?id=eq.' + encodeURIComponent(offerId) + '&select=id,client_id,offer_no,version_number,offer_data'))?.[0];
+      await crmLoadAcceptances(true);
+      if (full && !crmActiveAcceptance(offerId)) {
+        pick = await crmChooseAcceptedVariants(full);
+        if (!pick) { el.value = prevStatus; return; }
+      }
+    }
     const rows = await sbFetch('/rest/v1/offers?id=eq.' + encodeURIComponent(offerId) + '&select=id,client_id,offer_no', 'PATCH_STRICT', { status, updated_at: new Date().toISOString() });
     el.className = 'offer-status offer-status--' + status;
     [typeof _myOffersCache !== 'undefined' ? _myOffersCache : [], window._clientCardData?.offers || []].forEach(list => {
       const o = list.find(x => x.id === offerId); if (o) o.status = status;
     });
     crmForgetFunnelData();
-    showToast('Status oferty zapisany');
+    let msg = 'Status oferty zapisany';
+    if (status === 'accepted' && pick && full) {
+      try {
+        const a = await crmRecordAcceptance(full, pick.chosen);
+        if (a) msg = `Przyjęta: ${(a.variants || []).map(v => v.label).join(' + ')}, ${Number(a.total_net).toLocaleString('pl-PL', { minimumFractionDigits: 2 })} zł netto`;
+      } catch (e) { msg = 'Status zapisany, ale nie zapisano wybranego wariantu: ' + String(e.message || e).slice(0, 100); }
+    } else if (status !== 'accepted' && prevStatus === 'accepted') {
+      try { await crmRevokeAcceptance(offerId, 'zmiana statusu na ' + status); }
+      catch (e) { msg = 'Status zapisany, ale nie cofnięto zapisanego wyboru (uprawnienia autora lub właściciela).'; }
+    }
+    showToast(msg);
     if (status === 'accepted' && rows[0].client_id) await crmAdvanceStage(rows[0].client_id, 8, 'przyjęta oferta ' + (rows[0].offer_no || ''));
+    if (typeof dwRenderKpis === 'function') dwRenderKpis(new Date());
   } catch (e) {
+    el.value = prevStatus;
     showToast('Nie zapisano statusu: ' + String(e.message || e).slice(0, 120));
   }
 }
@@ -26972,12 +27131,20 @@ async function crmProfitFromOffer() {
     // pomijały listę wariantów i przyjmowały wartość najdroższego.
     if (st) crmOfferVariantChoices(st)
       .filter(c => c.group === 'hp' ? (o.scope === 'hp' || o.scope === 'both') : o.scope !== 'hp')
-      .forEach(c => items.push({ name: c.label + ': ' + c.scopeText, net: c.net,
+      .forEach(c => items.push({ key: c.key, name: c.label + ': ' + c.scopeText, net: c.net,
         equipment: c.group === 'hp' ? [{ category: 'Sprzęt', name: 'Pompa ciepła: ' + (c.v.name || ''), amount: 0 }] : prEquipment(c.v) }));
     if (items.length > 1) {
       // Prace wspólne oferty dowolnej nie wchodzą do ceny w PDF (jak w crmOfferRange)
       const extras = [...(o.scope === 'custom' ? [] : (st.extras || []).map(getExtraTotalNet)), ...(st.hpExtras || []).map(e => (parseFloat(e.priceNet) || 0) * (parseFloat(e.qty) || 1))].reduce((a, b) => a + (Number(b) || 0), 0);
       p._pick = { items, extras };
+      await crmLoadAcceptances();
+      const acc = crmActiveAcceptance(o.id);
+      const keys = acc ? (acc.variants || []).map(v => v.key) : [];
+      if (keys.length && items.some(x => keys.includes(x.key))) {
+        items.forEach(x => { x.on = keys.includes(x.key); });
+        prApplyPick();          // przychód z zapisanego wyboru klienta
+        return;
+      }
       prRenderEditor();
       return;
     }
@@ -27517,6 +27684,10 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
 .dw-row__meta { font-size:12px; color:#64748B; }
 .dw-row__btn { display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 12px; border:1px solid #DCE3EC; border-radius:6px; background:#fff; font:inherit; font-size:13px; font-weight:600; color:#0F2A4A; cursor:pointer; white-space:nowrap; }
 .dw-row__btn:hover { background:#F1F5FA; }
+.dw-row__btn--other { color:#64748B; background:#F8FAFC; }
+.dw-row__btn--mine { border-color:#1E4FA8; color:#1E4FA8; }
+.dw-row__acts { display:inline-flex; align-items:center; gap:8px; }
+.dw-row__link { background:none; border:0; padding:0; font:inherit; font-size:12px; color:#475569; text-decoration:underline; cursor:pointer; }
 .dw-empty { padding:22px 0; text-align:center; font-size:13px; color:#475569; }
 .dw-card-gap { margin-top:28px; }
 .dw-plan { background:#fff; border:1px solid #DCE3EC; border-radius:10px; padding:18px 20px; }
@@ -28839,8 +29010,9 @@ async function crmInstallFromOffer(offerId) {
         !(await crmConfirm(`Z oferty ${offer.offer_no} są już dodane urządzenia.\n\nDodać je jeszcze raz?`, { ok: 'Dodaj ponownie' }))) return;
     const st = offer.offer_data?.state || {};
     // Kolejność i numeracja jak w PDF klienta (oferta dowolna: od najdroższego)
-    let variants = crmOfferVariantChoices(st).filter(c => c.group === 'ac').map(c => Object.assign({}, c.v, { _pdfLabel: c.label }));
+    let variants = crmOfferVariantChoices(st).filter(c => c.group === 'ac').map(c => Object.assign({}, c.v, { _pdfLabel: c.label, _key: c.key }));
     if (!variants.length) variants = (st.hpVariants || []).map(v => ({ type: 'hp_kit', name: v.name, hpItems: (v.items || []).map(i => ({ name: i.nameSnapshot })) }));
+    await crmLoadAcceptances();
     iuoDialog(offer, client, variants);
   } catch (e) { showToast('Błąd: ' + String(e.message || e).slice(0, 150)); }
 }
@@ -28912,7 +29084,7 @@ function iuoDialog(offer, client, variants) {
     e.preventDefault();
     if (!devices.length) { showToast('Lista urządzeń jest pusta'); return; }
     const btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Zapisuję…';
-    const done = await iuoSave(offer, client, devices, { date: field('date').value, address: field('address').value.trim(), months: parseInt(field('months').value) || 0, interval: parseInt(field('interval').value) || 12 });
+    const done = await iuoSave(offer, client, devices, { date: field('date').value, address: field('address').value.trim(), months: parseInt(field('months').value) || 0, interval: parseInt(field('interval').value) || 12, variantKey: (variants[variants.length > 1 ? Number(field('variant').value) : 0] || {})._key });
     if (done === devices.length) {
       root.remove();
       showToast(`Dodano instalację (${done} urządz.) i zaplanowano przegląd`);
@@ -28922,6 +29094,12 @@ function iuoDialog(offer, client, variants) {
     }
   });
   document.body.appendChild(root);
+  // Zapisany wybór klienta ustawia wariant domyślnie (pracownik nadal może zmienić)
+  const acc = crmActiveAcceptance(offer.id);
+  if (acc && variants.length > 1) {
+    const i = variants.findIndex(v => (acc.variants || []).some(a => a.key === v._key));
+    if (i >= 0) field('variant').value = String(i);
+  }
   pick();
 }
 
@@ -28960,6 +29138,12 @@ async function iuoSave(offer, client, devices, o) {
   }
   if (done) {
     try {
+      if (!crmActiveAcceptance(offer.id) && o.variantKey && (offer.offer_data || offer.data)) {
+        try {
+          const chosen = crmOfferVariantChoices((offer.offer_data || offer.data).state || {}).filter(c => c.key === o.variantKey);
+          if (chosen.length) await crmRecordAcceptance(offer, chosen, 'zapisane przy rejestracji instalacji');
+        } catch (e) { console.warn('Zapis wyboru przy instalacji:', e); }
+      }
       if (offer.status !== 'accepted') {
         await sbFetch('/rest/v1/offers?id=eq.' + encodeURIComponent(offer.id) + '&select=id', 'PATCH_STRICT', { status: 'accepted', updated_at: new Date().toISOString() });
         [typeof _myOffersCache !== 'undefined' ? _myOffersCache : [], window._clientCardData?.offers || []].forEach(l => { const x = l.find(y => y.id === offer.id); if (x) x.status = 'accepted'; });

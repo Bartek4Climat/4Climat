@@ -6,7 +6,8 @@ const { extractFunction } = require('./extract');
 
 const FUNCS = ['variantNetTotal', 'hpVariantNetTotal', 'crmCustomVariantNet', 'crmOfferRange',
   'crmVariantKey', 'crmVariantScopeText', 'crmOfferVariantChoices', '_ctrImportFromOffer',
-  'crmProfitFromOffer', 'prApplyPick'];
+  'crmProfitFromOffer', 'prApplyPick', 'crmLoadAcceptances', 'crmActiveAcceptance', 'crmChooseAcceptedVariants',
+  'crmAcceptanceTotals', 'crmAcceptedSales'];
 
 function makeEnv() {
   const prelude = `
@@ -18,7 +19,8 @@ function makeEnv() {
     function crmRound2(v) { return Math.round(v * 100) / 100; }
     const CRM_KIND_LABEL = { ac: 'klimatyzacja', split: 'klimatyzacja', multi: 'klimatyzacja', hp: 'pompa ciepła', hrv: 'rekuperacja' };
     var offersDb = [], _ctrEditing = null, _prEdit = null, toasts = [], confirms = [], pickLog = [];
-    var confirmAnswer = true, pickRule = null, profitRows = [];
+    var confirmAnswer = true, pickRule = null, profitRows = [], accRows = [];
+    let crmAcceptancesDb = null;
     function showToast(m) { toasts.push(m); }
     async function crmConfirm(m) { confirms.push(m); return confirmAnswer; }
     async function crmPickOfferVariant(list, title) { pickLog.push(list.map(c => c.label)); return pickRule ? pickRule(list) : null; }
@@ -28,13 +30,13 @@ function makeEnv() {
       _ctrEditing.total_gross = Math.round(net * (1 + (_ctrEditing.vat_rate || 23) / 100) * 100) / 100;
     }
     async function loadProductsFromSupabase() {} async function loadBrandMarginsFromSupabase() {}
-    async function sbFetch() { return profitRows; }
+    async function sbFetch(path) { return String(path).includes('offer_acceptances') ? accRows : profitRows; }
     function prEquipment() { return []; }
     function prSetEquipment() {} function prRenderEditor() {}
   `;
   const api = `return {
     set: (k, v) => { switch (k) { case 'offers': offersDb = v; break; case 'ctr': _ctrEditing = v; break; case 'pr': _prEdit = v; break;
-      case 'pick': pickRule = v; break; case 'confirm': confirmAnswer = v; break; case 'rows': profitRows = v; break; } },
+      case 'pick': pickRule = v; break; case 'confirm': confirmAnswer = v; break; case 'rows': profitRows = v; break; case 'acc': accRows = v; crmAcceptancesDb = null; break; } },
     get ctr() { return _ctrEditing; }, get pr() { return _prEdit; }, toasts, confirms, pickLog,
     ${FUNCS.join(', ')} };`;
   return new Function(prelude + FUNCS.map(extractFunction).join('\n\n') + '\n' + api)();
@@ -135,6 +137,38 @@ const test = async (name, fn) => { await fn(); passed++; console.log('OK  ' + na
     pick.items.find(x => x.net === 10000).on = true;
     e.prApplyPick();
     assert.strictEqual(e.pr.revenue_net, 10000);
+  });
+
+  await test('zapisany wybór: umowa bez pytania, tańszy wariant 10 000 zł', async () => {
+    const e = makeEnv();
+    const o = offerWith([kit('wz_a', 'Tańszy', 10000), kit('wz_b', 'Droższy', 14000)]);
+    e.set('offers', [o]); e.set('ctr', { vat_rate: 23, data: { items: [] } });
+    e.set('pick', () => { throw new Error('nie powinno pytać'); });
+    e.set('acc', [{ id: 'A1', offer_id: 'OFF-T', variants: [{ group: 'ac', key: 'ac:wz:wz_a' }], total_net: 10000 }]);
+    await e._ctrImportFromOffer('OFF-T');
+    assert.strictEqual(e.pickLog.length, 0);
+    assert.deepStrictEqual(e.ctr.data.items.map(i => i.priceNet), [10000]);
+  });
+
+  await test('zapisany wybór: zyskowność bierze 10 000 zł bez listy wyboru', async () => {
+    const e = makeEnv();
+    const o = offerWith([kit('wz_a', 'Tańszy', 10000), kit('wz_b', 'Droższy', 14000)]); o.scope = 'custom';
+    e.set('rows', [o]); e.set('pr', { offer_id: 'OFF-T', costs: [] });
+    e.set('acc', [{ id: 'A1', offer_id: 'OFF-T', variants: [{ group: 'ac', key: 'ac:wz:wz_a' }], total_net: 10000 }]);
+    await e.crmProfitFromOffer();
+    assert.strictEqual(e.pr._pick, null);
+    assert.strictEqual(e.pr.revenue_net, 10000);
+  });
+
+  await test('kwoty akceptacji: 10 000 netto, VAT 8% = 10 800 brutto; sprzedaż miesiąca liczona raz', async () => {
+    const e = makeEnv();
+    const o = offerWith([kit('wz_a', 'Tańszy', 10000), kit('wz_b', 'Droższy', 14000)]);
+    const ch = e.crmOfferVariantChoices(o.offer_data.state).filter(c => c.v.wzId === 'wz_a');
+    assert.deepStrictEqual(e.crmAcceptanceTotals(o, ch), { net: 10000, vat: 8, gross: 10800 });
+    const now = new Date(), ym = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    e.set('acc', [{ offer_id: 'X', total_gross: 10800, decided_on: ym + '-05' }, { offer_id: 'Y', total_gross: 54000, decided_on: ym + '-06' }, { offer_id: 'Z', total_gross: 1, decided_on: '2020-01-01' }]);
+    await e.crmLoadAcceptances(true);
+    assert.deepStrictEqual(e.crmAcceptedSales(now), { count: 2, gross: 64800 });
   });
 
   console.log(`\n${passed} testów zaliczonych`);
