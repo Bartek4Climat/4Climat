@@ -1468,69 +1468,44 @@ body.v2-layout { background: var(--page-bg); }
       <div id="crmSideResults" hidden></div>
     </div>
     <nav class="v2-sidebar__nav" aria-label="Menu główne">
-      <div class="v2-sidebar__group-label">Sprzedaż</div>
-      <button class="v2-sidebar__item v2-sidebar__item--active" data-section="dashboard" onclick="v2ShowSection('dashboard')" title="Dashboard">
+      <button class="v2-sidebar__item v2-sidebar__item--active" data-section="dashboard" onclick="v2ShowSection('dashboard')" title="Pulpit">
         <i class="ti ti-layout-dashboard v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Dashboard</span>
+        <span class="v2-sidebar__item-label">Pulpit</span>
       </button>
-      <button class="v2-sidebar__item" data-section="clients" onclick="v2ShowSection('clients')" title="Baza klientów">
+      <button class="v2-sidebar__item" data-section="clients" onclick="v2ShowSection('clients')" title="Klienci">
         <i class="ti ti-users v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Baza klientów</span>
-      </button>
-      <button class="v2-sidebar__item" data-section="funnel" onclick="v2ShowSection('funnel')" title="Lejek sprzedaży">
-        <i class="ti ti-chart-arrows-vertical v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Lejek sprzedaży</span>
+        <span class="v2-sidebar__item-label">Klienci</span>
       </button>
       <button class="v2-sidebar__item" data-section="offers" onclick="v2ShowSection('offers')" title="Oferty">
         <i class="ti ti-file-invoice v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Oferty</span>
       </button>
-      <button class="v2-sidebar__item" data-section="hp_sizing" onclick="v2ShowSection('hp_sizing')" title="Dobór pompy ciepła">
-        <i class="ti ti-calculator v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Dobór pompy ciepła</span>
+      <button class="v2-sidebar__item" data-section="funnel" onclick="v2ShowSection('funnel')" title="Lejek sprzedażowy">
+        <i class="ti ti-chart-arrows-vertical v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Lejek sprzedażowy</span>
       </button>
-      <div class="v2-sidebar__group-label">Planowanie</div>
       <button class="v2-sidebar__item" data-section="calendar" onclick="v2ShowSection('calendar')" title="Kalendarz">
         <i class="ti ti-calendar v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Kalendarz</span>
       </button>
-      <button class="v2-sidebar__item" data-section="tasks" onclick="v2ShowSection('tasks')" title="Zadania">
-        <i class="ti ti-checklist v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Zadania</span>
-        <span class="v2-sidebar__item-badge" id="tasksSidebarBadge" style="display:none;"></span>
+      <button class="v2-sidebar__item" data-section="site-survey" onclick="v2ShowSection('site-survey')" title="Wizje lokalne">
+        <i class="ti ti-map-pin v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Wizje lokalne</span>
       </button>
-      <button class="v2-sidebar__item" data-section="schedule" onclick="v2ShowSection('schedule')" title="Grafik pracy">
-        <i class="ti ti-clock-hour-8 v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Grafik pracy</span>
+      <button class="v2-sidebar__item" data-section="contracts" onclick="v2ShowSection('contracts')" title="Dokumenty">
+        <i class="ti ti-file-text v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Dokumenty</span>
       </button>
-      <div class="v2-sidebar__group-label">Realizacja</div>
-      <button class="v2-sidebar__item" data-section="installed_units" onclick="v2ShowSection('installed_units')" title="Instalacje">
-        <i class="ti ti-device-desktop v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Instalacje</span>
-      </button>
-      <button class="v2-sidebar__item" data-section="services" onclick="v2ShowSection('services')" title="Serwisy">
+      <button class="v2-sidebar__item" data-section="services" onclick="v2ShowSection('services')" title="Serwis">
         <i class="ti ti-tool v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Serwisy</span>
+        <span class="v2-sidebar__item-label">Serwis</span>
         <span class="v2-sidebar__item-badge" id="servicesSidebarBadge" style="display:none;background:#B91C1C;"></span>
       </button>
-      <button class="v2-sidebar__item" data-section="site-survey" onclick="v2ShowSection('site-survey')" title="Wizja lokalna">
-        <i class="ti ti-map-pin v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Wizja lokalna</span>
+      <button class="v2-sidebar__item v2-sidebar__item--sub" data-section="installed_units" onclick="v2ShowSection('installed_units')" title="Urządzenia klientów">
+        <i class="ti ti-device-desktop v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Urządzenia klientów</span>
       </button>
-      <div class="v2-sidebar__group-label">Dokumenty</div>
-      <button class="v2-sidebar__item" data-section="contracts" onclick="v2ShowSection('contracts')" title="Umowy i protokoły">
-        <i class="ti ti-file-text v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Umowy i protokoły</span>
-      </button>
-      <button class="v2-sidebar__item" data-section="profit" onclick="v2ShowSection('profit')" title="Rentowność projektu" style="display:none;">
-        <i class="ti ti-report-money v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Rentowność projektu</span>
-      </button>
-      <button class="v2-sidebar__item" data-section="ows" onclick="v2ShowSection('ows')" title="Warunki handlowe">
-        <i class="ti ti-file-certificate v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Warunki handlowe</span>
-      </button>
-      <div class="v2-sidebar__group-label">Produkty</div>
+      <div class="v2-sidebar__group-label">Katalog</div>
       <button class="v2-sidebar__item" data-hub="ac" onclick="crmOpenHub('ac')" title="Klimatyzacja">
         <i class="ti ti-air-conditioning v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Klimatyzacja</span>
@@ -1544,19 +1519,40 @@ body.v2-layout { background: var(--page-bg); }
         <span class="v2-sidebar__item-label">Rekuperacja</span>
       </button>
       <div class="v2-sidebar__sep"></div>
-      <button class="v2-sidebar__item" data-section="warehouse" onclick="v2ShowSection('warehouse')" title="Magazyn">
-        <i class="ti ti-package v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Magazyn</span>
+      <button class="v2-sidebar__item" data-section="settings" onclick="v2ShowSection('settings')" title="Ustawienia">
+        <i class="ti ti-settings v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Ustawienia</span>
       </button>
-      <div class="v2-sidebar__group-label">System</div>
+      <div class="v2-sidebar__group-label">Narzędzia</div>
+      <button class="v2-sidebar__item" data-section="tasks" onclick="v2ShowSection('tasks')" title="Zadania">
+        <i class="ti ti-checklist v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Zadania</span>
+        <span class="v2-sidebar__item-badge" id="tasksSidebarBadge" style="display:none;"></span>
+      </button>
+      <button class="v2-sidebar__item" data-section="hp_sizing" onclick="v2ShowSection('hp_sizing')" title="Dobór pompy ciepła">
+        <i class="ti ti-calculator v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Dobór pompy ciepła</span>
+      </button>
+      <button class="v2-sidebar__item" data-section="schedule" onclick="v2ShowSection('schedule')" title="Grafik pracy">
+        <i class="ti ti-clock-hour-8 v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Grafik pracy</span>
+      </button>
+      <button class="v2-sidebar__item" data-section="ows" onclick="v2ShowSection('ows')" title="Warunki handlowe">
+        <i class="ti ti-file-certificate v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Warunki handlowe</span>
+      </button>
       <button class="v2-sidebar__item" data-section="automation" onclick="v2ShowSection('automation')" title="Automatyzacja">
         <i class="ti ti-robot v2-sidebar__item-icon" aria-hidden="true"></i>
         <span class="v2-sidebar__item-label">Automatyzacja</span>
         <span class="v2-sidebar__item-badge" id="automationSidebarBadge" style="display:none;background:#B45309;"></span>
       </button>
-      <button class="v2-sidebar__item" data-section="settings" onclick="v2ShowSection('settings')" title="Ustawienia">
-        <i class="ti ti-settings v2-sidebar__item-icon" aria-hidden="true"></i>
-        <span class="v2-sidebar__item-label">Ustawienia</span>
+      <button class="v2-sidebar__item" data-section="profit" onclick="v2ShowSection('profit')" title="Rentowność projektu" style="display:none;">
+        <i class="ti ti-report-money v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Rentowność projektu</span>
+      </button>
+      <button class="v2-sidebar__item" data-section="warehouse" onclick="v2ShowSection('warehouse')" title="Magazyn">
+        <i class="ti ti-package v2-sidebar__item-icon" aria-hidden="true"></i>
+        <span class="v2-sidebar__item-label">Magazyn</span>
       </button>
     </nav>
     <div class="v2-sidebar__profile">
@@ -1576,7 +1572,7 @@ body.v2-layout { background: var(--page-bg); }
       <div class="crm-netbar" id="crmNetBar" aria-hidden="true"></div>
       <button type="button" class="v2-burger" onclick="crmToggleMenu()" aria-label="Menu"><i class="ti ti-menu-2" aria-hidden="true"></i></button>
       <div class="v2-topbar__breadcrumb">
-        <span class="v2-topbar__breadcrumb-current" id="v2Breadcrumb">Dashboard</span>
+        <span class="v2-topbar__breadcrumb-current" id="v2Breadcrumb">Pulpit</span>
       </div>
       <div class="v2-topbar__actions">
         <button type="button" class="crm-save" id="crmSaveStatus" onclick="crmShowSaveErrors()" aria-live="polite" hidden><i></i><span></span></button>
@@ -16112,22 +16108,22 @@ setTimeout(pollForLogin, 500);
    ===================================================================== */
 
 const V2_SECTION_LABELS = {
-  'dashboard': 'Dashboard',
+  'dashboard': 'Pulpit',
   'offers': 'Oferty',
   'offers-history': 'Historia ofert',
-  'clients': 'Baza klientów',
-  'funnel': 'Lejek sprzedaży',
+  'clients': 'Klienci',
+  'funnel': 'Lejek sprzedażowy',
   'schedule': 'Grafik pracy',
   'hub': 'Produkty',
   'files': 'Pliki',
   'reku_devices': 'Rekuperacja — urządzenia',
   'reku_extras': 'Rekuperacja — prace dodatkowe',
   'calendar': 'Kalendarz',
-  'site-survey': 'Wizja lokalna',
-  'contracts': 'Umowy i protokoły',
+  'site-survey': 'Wizje lokalne',
+  'contracts': 'Dokumenty',
   'warehouse': 'Magazyn',
-  'installed_units': 'Instalacje',
-  'services': 'Serwisy',
+  'installed_units': 'Urządzenia klientów',
+  'services': 'Serwis',
   'products': 'Produkty klimatyzacji',
   'hp_products': 'Pompy ciepła',
   'ac_catalog': 'Katalog klimatyzacji',
@@ -27399,6 +27395,8 @@ document.addEventListener('keydown', (e) => { const m = document.getElementById(
 .v2-sidebar__nav .v2-sidebar__group-label { padding:10px 12px 3px; font-size:11px; }
 .v2-sidebar__nav .v2-sidebar__item { position:relative; flex-shrink:0; }
 .v2-sidebar__nav .v2-sidebar__item--active::before { content:''; position:absolute; left:-10px; top:4px; bottom:4px; width:3px; background:#5BB8E8; border-radius:0 2px 2px 0; }
+body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item--sub { padding-left:34px; font-size:13px; }
+body:not(.crm-rail) .v2-sidebar__nav .v2-sidebar__item--sub .v2-sidebar__item-icon { display:none; }
 .v2-sidebar__sep { height:1px; margin:8px 12px 4px; background:var(--sidebar-border); flex-shrink:0; }
 #v2-section-schedule .v2-toolbar { margin-top:0; }
 .hub-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:0 2px; margin-bottom:16px; border-bottom:1px solid #CBD5E1; }
