@@ -14246,13 +14246,14 @@ async function generatePdf() {
     for (const key in n) if (key !== 'margin' && key !== 'fit' && n[key] && typeof n[key] === 'object') pdfScale(n[key], k);
     return n;
   }
+  let _pdfMargins = [40, 40, 40, 50];   // układ W08 ma wyższy nagłówek — pomiar stron musi to uwzględnić
   function pdfPageCount(nodes, styles) {
     return new Promise(resolve => {
       let pages = 1;
       try {
         // podgląd i załączniki podmieniają createPdf — do pomiaru używamy oryginału
         (pdfMake.__realCreate || pdfMake.createPdf.bind(pdfMake))({
-          pageSize: 'A4', pageMargins: [40, 40, 40, 50], styles, defaultStyle: { font: 'Roboto' },
+          pageSize: 'A4', pageMargins: _pdfMargins, styles, defaultStyle: { font: 'Roboto' },
           content: pdfClone(nodes), footer: (page, count) => { pages = count; return null; }, pageBreakBefore: () => false
         }).getBuffer(() => resolve(pages));
       } catch (e) { console.warn('Dopasowanie strony:', e); resolve(1); }
@@ -14845,9 +14846,259 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
   /* ---- Sekcja custom services (unbreakable) ---- */
   
 
+
+  /* ======== NOWY UKŁAD OFERTY (wzorzec W08, specyfikacja/Kreator-i-oferta.md) ========
+     Strona 1: okładka z danymi, zakresem i zestawieniem wariantów (ciąg dalszy na kolejnych stronach),
+     dalej karty systemów wg wariantów, ostatnia strona: skrócone warunki, zamówienie, wizja, kontakt.
+     Włączany dla nowych ofert (state.variantOrder === 'manual'); stare dokumenty bez zmian. */
+  const W8 = { navy: '#10324D', teal: '#007778', light: '#EEF3F8', tealBg: '#E8F5F4', text: '#192C46', muted: '#5B6B80', line: '#DCE3EC' };
+  const W8_MARGINS = [36, 138, 36, 44];
+  const w8Zl = n => crmFmtZl(n, 2);
+  const W8_KIND = { split: 'Split', multi: 'Multisplit', ac: 'Klimatyzacja', hp: 'Pompa ciepła', hrv: 'Rekuperacja' };
+  const w8NoLines = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+  const w8RowLines = { hLineWidth: (i, node) => (i === 0 ? 0 : 0.6), vLineWidth: () => 0, hLineColor: () => W8.line, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+  function w8ItemNet(it) { return (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * crmQty(it.qty); }
+  function w8ItemInst(it) { return (parseFloat(it.installPrice) || 0) * crmQty(it.qty); }
+  function w8Systems(v) {
+    const items = uniOrderItems(v.groups, v.customItems || []);
+    let no = 0;
+    const numbered = items.map(it => ({ it, no: ++no }));
+    const gs = (v.groups || []).map(g => ({ g, rows: numbered.filter(x => x.it.groupId === g.id) })).filter(x => x.rows.length);
+    const shared = numbered.filter(x => !(v.groups || []).some(g => g.id === x.it.groupId));
+    return { gs, shared, all: numbered };
+  }
+  function w8VariantGross(v) {
+    const net = (v.customItems || []).reduce((s, it) => s + w8ItemNet(it), 0) + (v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0));
+    return roundUp(net * (1 - (parseFloat(v.variantDiscount) || 0) / 100) * vatMult);
+  }
+  function w8SystemGross(v, rows) {
+    const net = rows.reduce((s, x) => s + w8ItemNet(x.it) + (v.excludeInstall ? 0 : w8ItemInst(x.it)), 0);
+    return roundUp(net * (1 - (parseFloat(v.variantDiscount) || 0) / 100) * vatMult);
+  }
+  function w8SystemLabel(g, rows) {
+    let kind = W8_KIND[g.kind] || 'System';
+    if (g.kind === 'multi') { const n = rows.filter(x => x.it._dbCategory === 'multi_wew' || (x.it._acxSnap && x.it._acxSnap.kategoria === 'jedn_wew')).reduce((a, x) => a + crmQty(x.it.qty), 0); if (n) kind += ' ' + n + '+1'; }
+    return kind;
+  }
+  function w8Unit(it) { const u = String(it.unit || '').trim(); return crmQtyText(it.qty) + (u ? ' ' + u : ''); }
+  function w8Header(currentPage) {
+    const logo = (typeof DB !== 'undefined' && DB.logo) ? 'data:image/jpeg;base64,' + DB.logo : null;
+    const right = [{ text: (offerNo || 'ROBOCZA'), bold: true, fontSize: 9, color: W8.text, alignment: 'right' },
+      { text: dateDisplay, fontSize: 7.5, color: W8.muted, alignment: 'right', margin: [0, 2, 0, 0] }];
+    const left = [{ text: clientName || '—', bold: true, fontSize: 8.5, color: W8.text },
+      { text: [clientPhone, clientEmail].filter(Boolean).join('   ·   ') || ' ', fontSize: 7.5, color: W8.muted, margin: [0, 2, 0, 0] }];
+    const addr = [{ text: 'ADRES INWESTYCJI', bold: true, fontSize: 6.5, color: W8.teal, characterSpacing: 0.6 },
+      { text: clientAddress || '—', fontSize: 8, color: W8.text, margin: [0, 2, 0, 0] },
+      ...(clientNip ? [{ text: 'NIP ' + clientNip, fontSize: 7.5, color: W8.muted, margin: [0, 1, 0, 0] }] : [])];
+    return { stack: [
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: 380, h: 3, color: W8.navy }, { type: 'rect', x: 380, y: 0, w: 215.28, h: 3, color: '#2FA7B4' }] },
+      { margin: [36, 14, 36, 0], columns: [
+        logo ? { image: logo, width: 96 } : { text: '4Climat', bold: true, fontSize: 16, color: W8.navy },
+        { width: '*', stack: right, margin: [0, 4, 0, 0] }
+      ] },
+      { margin: [36, 10, 36, 0], table: { widths: ['*'], body: [[{ fillColor: W8.light, margin: [12, 9, 12, 9], columns: [{ width: '*', stack: left }, { width: '*', stack: addr }] }]] }, layout: w8NoLines }
+    ] };
+  }
+  function w8Footer(currentPage, pageCount) {
+    const pad = n => String(n).padStart(2, '0');
+    return { margin: [36, 12, 36, 0], columns: [
+      { width: 'auto', text: [{ text: '4Climat', bold: true }, { text: '   ·   ' + (offerNo || '') }], fontSize: 7.5, color: W8.text },
+      { width: '*', text: pad(currentPage) + '  /  ' + pad(pageCount), fontSize: 7.5, color: W8.text, alignment: 'right' }
+    ] };
+  }
+  function w8Breadcrumb(parts) { return { text: parts.join('   /   ').toUpperCase(), fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.6, margin: [0, 0, 0, 4] }; }
+  function w8Kinds(vs) {
+    const k = new Set(); vs.forEach(v => (v.groups || []).forEach(g => k.add(g.kind === 'hp' ? 'Pompa ciepła' : g.kind === 'hrv' ? 'Rekuperacja' : 'Klimatyzacja')));
+    return [...k];
+  }
+  function w8Cover(vs) {
+    const kinds = w8Kinds(vs);
+    const title = String(state.offerTitle || '').trim() || (kinds.join(', ') || 'Oferta');
+    const rooms = [...new Set(((vs[0] && vs[0].groups) || []).map(g => String(g.name || '').trim()).filter(Boolean))];
+    const sub = rooms.length ? rooms.join(', ') : '';
+    const out = [{ table: { widths: ['*'], body: [[{ fillColor: W8.navy, margin: [20, 18, 20, 20], stack: [
+        { text: ('Oferta   /   ' + kinds.join(' · ')).toUpperCase(), fontSize: 7, bold: true, color: '#9FD9DD', characterSpacing: 0.8 },
+        { text: title, fontSize: 24, bold: true, color: '#FFFFFF', margin: [0, 8, 0, 0] },
+        ...(sub ? [{ text: sub, fontSize: 10.5, color: '#D7E2EE', margin: [0, 6, 0, 0] }] : [])
+      ] }]] }, layout: w8NoLines, margin: [0, 6, 0, 14] }];
+    const scope = String(state.offerScope || '').trim();
+    if (scope) out.push({ text: 'ZAKRES PRAC', fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.6 }, { text: scope, fontSize: 9.5, color: W8.text, lineHeight: 1.3, margin: [0, 4, 0, 12] });
+    out.push({ columns: [
+      { width: '*', text: [{ text: vs.length > 1 ? 'Zestawienie ' + vs.length + ' wariantów' : 'Zakres i cena', bold: true }, { text: vs.length > 1 ? '  ·  proszę wybrać jeden wariant' : '' , color: W8.muted }], fontSize: 9, color: W8.text },
+      { width: 'auto', text: [...((vs[0].customItems || []).length ? [{ text: 'Karty systemów  str. ', color: W8.muted }, { pageReference: 'card-v1-s1', color: W8.teal, bold: true }, { text: '   ·   ', color: W8.muted }] : []), { text: 'Warunki i zamówienie  str. ', color: W8.muted }, { pageReference: 'w8-final', color: W8.teal, bold: true }], fontSize: 8 }
+    ], margin: [0, 0, 0, 8] });
+    return out;
+  }
+  function w8VariantSummary(v, n) {
+    const { gs, shared } = w8Systems(v);
+    const showUnit = !v.hideItemPrices;
+    const name = String(v.name || '').trim();
+    const named = name && !/^Wariant( dowolny)? \d+$/i.test(name);
+    const body = [];
+    const widths = showUnit ? [20, '*', 'auto', 70] : [20, '*', 'auto'];
+    const span = widths.length;
+    const fill = c => Array.from({ length: span - 1 }, () => ({ text: '', fillColor: c }));
+    const sysRow = (label, first, cardId) => [{ colSpan: span, fillColor: W8.tealBg, margin: [8, 5, 6, 5], columns: [
+      { width: '*', text: label, fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5 },
+      ...(first && cardId ? [{ width: 'auto', text: [{ text: 'Karty wariantu ›  ', linkToDestination: cardId, color: W8.teal, bold: true }, { text: 'str. ', color: W8.muted }, { pageReference: cardId, color: W8.muted }], fontSize: 7.5 }] : [])
+    ] }, ...fill(W8.tealBg)];
+    const itemRow = x => [
+      { text: x.no + '.', fontSize: 8.5, color: W8.muted, margin: [8, 5, 0, 5] },
+      { text: String(x.it.name || '').trim() || '—', fontSize: 8.5, color: W8.text, margin: [4, 5, 6, 5] },
+      { text: w8Unit(x.it), fontSize: 8.5, bold: true, color: W8.text, alignment: 'right', margin: [6, 5, 8, 5] },
+      ...(showUnit ? [{ text: w8Zl(roundUp((parseFloat(x.it.priceNet) || 0) * (1 - (parseFloat(x.it.discount) || 0) / 100) * vatMult)), fontSize: 8, color: W8.muted, alignment: 'right', margin: [4, 5, 8, 5] }] : [])
+    ];
+    gs.forEach((s, k) => {
+      body.push(sysRow(['System ' + (k + 1), w8SystemLabel(s.g, s.rows), String(s.g.name || '').trim()].filter(Boolean).join('   ·   ').toUpperCase(), k === 0, 'card-v' + n + '-s1'));
+      s.rows.forEach(x => body.push(itemRow(x)));
+    });
+    if (shared.length) { body.push(sysRow(gs.length ? 'POZYCJE WSPÓLNE DLA WARIANTU' : 'ZAKRES', !gs.length, 'card-v' + n + '-s1')); shared.forEach(x => body.push(itemRow(x))); }
+    if (showUnit) body.unshift([{ text: '' }, { text: '' }, { text: 'Ilość', fontSize: 7, color: W8.muted, alignment: 'right', margin: [6, 0, 8, 2] }, { text: 'Cena jedn. brutto', fontSize: 7, color: W8.muted, alignment: 'right', margin: [4, 0, 8, 2] }]);
+    const rowsCount = body.length;
+    return { id: 'sum-v' + n, unbreakable: rowsCount <= 16, margin: [0, 0, 0, 16], stack: [
+      { table: { widths: ['*', 'auto'], body: [[
+        { text: [{ text: 'Wariant ' + n }, ...(named ? [{ text: '   /   ' + name }] : [])], bold: true, fontSize: 10.5, color: '#FFFFFF', margin: [12, 8, 4, 8] },
+        { text: w8Zl(w8VariantGross(v)) + ' brutto', bold: true, fontSize: 10.5, color: '#FFFFFF', alignment: 'right', margin: [4, 8, 12, 8] }
+      ]] }, layout: Object.assign({}, w8NoLines, { fillColor: () => W8.navy }) },
+      ...(String(v.description || '').trim() ? [{ text: String(v.description).trim(), fontSize: 8.5, color: W8.muted, lineHeight: 1.25, margin: [2, 5, 2, 2] }] : []),
+      { margin: [0, 4, 0, 0], table: { headerRows: 0, widths, body }, layout: w8RowLines }
+    ] };
+  }
+  function w8WarrantyFor(brand) {
+    const b = String(brand || '').toLowerCase().split(' ')[0];
+    if (!b) return '';
+    const line = String(OWS_TEMPLATES.gwarancje || '').split('\n').find(l => l.toLowerCase().replace(/^[-•\s]+/, '').startsWith(b));
+    if (!line) return '';
+    const i = line.indexOf(':');
+    return i > 0 ? line.slice(i + 1).trim() : '';
+  }
+  function w8DeviceBlock(c, it) {
+    const s = c.mc.specs || {};
+    const photo = acCardPhoto(c);
+    const title = acCardTitle(c);
+    const code = s.catalog_number || (it && it.kod) || '';
+    const link = (it && it.link) || s.url || '';
+    const info = [{ text: title, fontSize: 14, bold: true, color: W8.text }];
+    if (code) info.push({ text: code, fontSize: 8, color: W8.muted, margin: [0, 3, 0, 0] });
+    const power = s.power_range || s.power_nom || (c.meta && c.meta.moc_kw ? String(c.meta.moc_kw).replace('.', ',') + ' kW' : '');
+    if (c.cat === 'multi_zew' && power) info.push({ text: 'Moc  ' + power, fontSize: 8.5, bold: true, color: W8.text, margin: [0, 8, 0, 0] });
+    if (c.cat === 'multi_wew' && (c.room || c.qty > 1)) info.push({ text: [c.room, c.qty > 1 ? c.qty + ' jednostki' : ''].filter(Boolean).join('   ·   '), fontSize: 8, color: W8.muted, margin: [0, 6, 0, 0] });
+    const color = (it && it.color) || s.kolor || s.color || '';
+    if (color) info.push({ text: [{ text: 'Kolor   ', color: W8.muted }, { text: color }], fontSize: 8, color: W8.text, margin: [0, 6, 0, 0] });
+    if (link) info.push({ text: (c.cat === 'multi_zew' ? 'Agregat' : c.cat === 'multi_wew' ? 'Jednostka' : 'Opis') + ' na stronie producenta  ›', link, fontSize: 8, bold: true, color: W8.teal, decoration: 'underline', decorationColor: '#9FD9DD', margin: [0, 10, 0, 0] });
+    const ar = acPhotoAspect(photo) || 1.4;
+    const pw = Math.min(230, Math.max(150, 120 * ar));
+    const head = photo ? { columns: [{ width: pw, image: photo, fit: [pw, 140], alignment: 'center' }, { width: '*', stack: info, margin: [18, 10, 0, 0] }], columnGap: 0, margin: [0, 6, 0, 10] }
+      : { stack: info, margin: [0, 6, 0, 10] };
+    const th = (t, a) => ({ text: t, fontSize: 6.8, bold: true, color: W8.teal, characterSpacing: 0.5, fillColor: W8.tealBg, alignment: a || 'left', margin: [8, 5, 8, 5] });
+    const td = (t, a, b) => ({ text: t || '—', fontSize: 8, bold: !!b, color: W8.text, alignment: a || 'left', margin: [8, 4, 8, 4] });
+    const dB = v => v ? String(v) + (/dB/i.test(v) ? '' : ' dB(A)') : '';
+    const mm = v => v ? String(v).replace(/x/gi, ' × ') + (/mm/i.test(v) ? '' : ' mm') : '';
+    const tables = [];
+    if (c.cat === 'split') {
+      const pw2 = String(power || '').split('/').map(x => x.trim());
+      tables.push({ table: { widths: ['*', 90, 90], body: [
+        [th('PARAMETRY ZESTAWU'), th('CHŁODZENIE', 'right'), th('GRZANIE', 'right')],
+        [td('Moc nominalna'), td(pw2[0] && /kW/i.test(pw2[0]) ? pw2[0] : (pw2[0] ? pw2[0] + ' kW' : ''), 'right', true), td(pw2[1] ? (/kW/i.test(pw2[1]) ? pw2[1] : pw2[1] + ' kW') : '', 'right', true)],
+        [td('Klasa energetyczna'), td(s.class_cool, 'right', true), td(s.class_heat, 'right', true)],
+        [td('Efektywność sezonowa'), td(s.seer ? 'SEER  ' + s.seer : '', 'right', true), td(s.scop ? 'SCOP  ' + s.scop : '', 'right', true)]
+      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+      tables.push({ table: { widths: ['*', 140, 90], body: [
+        [th('JEDNOSTKA'), th('SZER. × WYS. × GŁ.', 'right'), th('GŁOŚNOŚĆ', 'right')],
+        [td('Wewnętrzna'), td(mm(s.dim_in), 'right', true), td(dB(s.noise_in), 'right', true)],
+        [td('Zewnętrzna'), td(mm(s.dim_out), 'right', true), td(dB(s.noise_out), 'right', true)]
+      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+    } else if (c.cat === 'multi_wew' || c.cat === 'multi_zew') {
+      const dim = c.cat === 'multi_wew' ? s.dim_in : s.dim_out, noise = c.cat === 'multi_wew' ? s.noise_in : s.noise_out;
+      tables.push({ table: { widths: ['*', 140, 90], body: [
+        [th('KOLOR'), th('SZER. × WYS. × GŁ.', 'right'), th('GŁOŚNOŚĆ', 'right')],
+        [td(color || 'Do potwierdzenia'), td(mm(dim), 'right', true), td(dB(noise), 'right', true)]
+      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+    } else {
+      const rows = acCardRows(c);
+      if (rows.length) tables.push({ table: { widths: ['*', 'auto'], body: [[th('PARAMETRY'), th('', 'right')], ...rows.map(r => [td(r[0]), td(r[1], 'right', true)])] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+    }
+    const feats = s.features || s.description || '';
+    if (feats) tables.push({ text: 'FUNKCJE I WYPOSAŻENIE', fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5, margin: [0, 2, 0, 3] }, { text: String(feats).replace(/\s*\n+\s*/g, ' · '), fontSize: 8.3, color: W8.text, lineHeight: 1.25, margin: [0, 0, 0, 8] });
+    return { stack: [head, ...tables] };
+  }
+  function w8SystemPage(v, n, s, k, count, nextId) {
+    const cards = acCardData(s.rows.map(x => x.it));
+    const nums = s.rows.map(x => x.no);
+    const posText = nums.length === 1 ? 'Pozycja ' + nums[0] : 'Pozycje ' + nums[0] + '–' + nums[nums.length - 1];
+    const room = String(s.g.name || '').trim() || w8SystemLabel(s.g, s.rows);
+    const nodes = [
+      { id: 'card-v' + n + '-s' + (k + 1), ...w8Breadcrumb(['Wariant ' + n, 'System ' + (k + 1) + ' z ' + count, w8SystemLabel(s.g, s.rows)]) },
+      { text: room, fontSize: 20, bold: true, color: W8.text },
+      { text: posText + (s.g.desc ? '   ·   ' + s.g.desc : ''), fontSize: 8.5, color: W8.muted, margin: [0, 3, 0, 4] }
+    ];
+    if (cards.length) cards.forEach(c => nodes.push(w8DeviceBlock(c, s.rows.map(x => x.it).find(it => (it._acxSnap && c.meta && it._acxSnap.model === c.meta.model) || (it._sbid && c.meta && c.meta.model && String(it.name || '').includes(c.meta.model))) || s.rows[0].it)));
+    else nodes.push({ margin: [0, 8, 0, 8], table: { widths: [20, '*', 'auto'], body: s.rows.map(x => [
+      { text: x.no + '.', fontSize: 8.5, color: W8.muted, margin: [6, 5, 0, 5] }, { text: x.it.name || '—', fontSize: 8.5, color: W8.text, margin: [4, 5, 6, 5] }, { text: w8Unit(x.it), fontSize: 8.5, bold: true, alignment: 'right', margin: [6, 5, 6, 5] }]) }, layout: w8RowLines });
+    const brand = cards[0] && cards[0].meta && cards[0].meta.marka;
+    const wr = w8WarrantyFor(brand);
+    const wrMain = wr ? wr.split(/[,;]/)[0].trim() : '';
+    const wrMore = wr ? wr.slice(wrMain.length).replace(/^[,;\s]+/, '').trim() : '';
+    nodes.push({ margin: [0, 6, 0, 8], table: { widths: ['*'], body: [[{ fillColor: W8.light, margin: [12, 8, 12, 8], stack: [
+      { columns: [
+        { width: '*', text: [{ text: 'Gwarancja na urządzenia', bold: true }, { text: '   ·   ' + (wrMain || 'wg warunków producenta'), bold: !!wrMain }], fontSize: 8, color: W8.text },
+        { width: 'auto', text: [{ text: 'Montaż 4Climat   ', color: W8.muted }, { text: '24 miesiące', bold: true }], fontSize: 8, color: W8.text }
+      ], columnGap: 14 },
+      ...(wrMore ? [{ text: wrMore.charAt(0).toUpperCase() + wrMore.slice(1) + '.', fontSize: 7.5, color: W8.muted, margin: [0, 3, 0, 0] }] : [])
+    ] }]] }, layout: w8NoLines });
+    const sys = w8SystemGross(v, s.rows), all = w8VariantGross(v);
+    nodes.push({ unbreakable: true, table: { widths: ['*', '*'], body: [[
+      count > 1 ? { stack: [{ text: 'W TYM SYSTEM Z MONTAŻEM   ·   BRUTTO', fontSize: 6.8, bold: true, color: '#C5D3E2', characterSpacing: 0.5 }, { text: w8Zl(sys), fontSize: 11, color: '#FFFFFF', margin: [0, 4, 0, 0] }], margin: [12, 9, 6, 9] } : { text: '', margin: [12, 9, 6, 9] },
+      { stack: [{ text: ('Wariant ' + n + '   ·   razem brutto').toUpperCase(), fontSize: 6.8, bold: true, color: '#C5D3E2', characterSpacing: 0.5, alignment: 'right' }, { text: w8Zl(all), fontSize: 14, bold: true, color: '#FFFFFF', alignment: 'right', margin: [0, 3, 0, 0] }], margin: [6, 9, 12, 9] }
+    ]] }, layout: Object.assign({}, w8NoLines, { fillColor: () => W8.navy }) });
+    nodes.push({ margin: [0, 8, 0, 0], columns: [
+      { width: '*', text: '‹  Zestawienie wariantu ' + n, linkToDestination: 'sum-v' + n, fontSize: 8, bold: true, color: W8.teal },
+      ...(nextId ? [{ width: 'auto', text: [{ text: 'System ' + (k + 2) + '   ·   str. ', color: W8.teal, bold: true, linkToDestination: nextId }, { pageReference: nextId, color: W8.teal, bold: true }, { text: '  ›', color: W8.teal, bold: true }], fontSize: 8 }] : [])
+    ] });
+    return nodes;
+  }
+  function w8Body(vs) {
+    const out = [...w8Cover(vs)];
+    vs.forEach((v, i) => out.push(w8VariantSummary(v, i + 1)));
+    vs.forEach((v, i) => {
+      const n = i + 1;
+      let { gs, shared } = w8Systems(v);
+      if (!gs.length && shared.length) gs = [{ g: { id: null, name: 'Zakres wariantu', kind: '' }, rows: shared }];
+      gs.forEach((s, k) => {
+        out.push({ text: '', pageBreak: 'before' });
+        out.push(...w8SystemPage(v, n, s, k, gs.length, k + 1 < gs.length ? 'card-v' + n + '-s' + (k + 2) : null));
+      });
+    });
+    return out;
+  }
+  function w8ContactBlock() {
+    const li = (t) => ({ text: t, fontSize: 8.5, color: W8.text, lineHeight: 1.3, margin: [0, 2, 0, 0] });
+    const head = t => ({ text: t, fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5, margin: [0, 0, 0, 3] });
+    const cell = (stack, m) => ({ fillColor: W8.light, margin: m, stack });
+    const fin = state.showFinancing !== false;
+    return { margin: [0, 14, 0, 0], table: { widths: ['*', '*', '*'], body: [[
+      cell([head('JAK ZŁOŻYĆ ZAMÓWIENIE'),
+        li('1. Proszę wskazać wybrany wariant — mailowo na kontakt@4climat.pl lub osobiście w salonie.'),
+        li('2. Potwierdzamy zamówienie i wystawiamy fakturę zaliczkową (50% wartości brutto).'),
+        li('3. Uzgadniamy termin montażu; pozostałe 50% płatne w dniu odbioru prac.'),
+        ...(fin ? [li('Oferta dostępna w finansowaniu ratalnym (Santander Consumer Bank).')] : [])], [12, 10, 8, 10]),
+      cell([head('WIZJA LOKALNA I KONTAKT'),
+        li('Wizję lokalną umówimy telefonicznie: 500 191 918.'),
+        li('Salon: DOMAR, poziom „0”, ul. Braniborska 14, Wrocław.'),
+        li('kontakt@4climat.pl   ·   www.4climat.pl')], [10, 10, 8, 10]),
+      cell([head('OFERTĘ PRZYGOTOWAŁ'),
+        { text: salesName, fontSize: 9.5, bold: true, color: W8.text, margin: [0, 2, 0, 0] },
+        ...(salesRole ? [li(salesRole)] : []),
+        ...(salesPhone ? [li('tel. ' + salesPhone)] : []),
+        ...(salesEmail ? [li(salesEmail)] : [])], [10, 10, 12, 10])
+    ]] }, layout: Object.assign({}, w8NoLines, { paddingLeft: (i) => (i ? 6 : 0) }) };
+  }
+
+
   /* ---- Główna budowa contentu ---- */
   const content = [];
   const owsBlocks = []; // OWS zbierane na koniec
+  let w08 = false;      // nowy układ oferty (W08)
 
   // Nagłówek (wspólny start)
   buildHeader().forEach(b => content.push(b));
@@ -14880,7 +15131,16 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     // Nowe oferty: numeracja jak w kreatorze. Starsze (bez variantOrder): jak w wydanym PDF — od najdroższego.
     if (state.variantOrder !== 'manual') customVariants.sort((a, b) => _pdfVarTotal(b) - _pdfVarTotal(a));
 
-    if (customVariants.length > 0) {
+    w08 = state.variantOrder === 'manual' && customVariants.length > 0;
+    if (w08) {
+      content.length = 0;                      // nagłówek z danymi klienta powtarza się na każdej stronie (header)
+      _pdfMargins = W8_MARGINS;
+      w8Body(customVariants).forEach(n => content.push(n));
+      if (noteBlock) owsBlocks.push(noteBlock);
+      const owsCustomW8 = buildOwsBlock(owsText, 'WARUNKI OFERTY');
+      if (owsCustomW8) owsBlocks.push(owsCustomW8);
+    }
+    if (customVariants.length > 0 && !w08) {
       customVariants.forEach((v, vIdx) => {
         // Każdy wariant od drugiego — na nowej stronie
         if (vIdx > 0) content.push({ text: '', pageBreak: 'before' });
@@ -15296,7 +15556,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
 
   // KARTY PRODUKTÓW — dołączane opcjonalnie do PDF, każda na osobnej stronie
   // (po ofertach, przed OWS). Generowane z v._productCard (uzupełnione przez wzAttachProductCards).
-  if (Array.isArray(state.variants)) {
+  if (Array.isArray(state.variants) && !w08) {
     state.variants.forEach(v => {
       if (v && v._productCard) {
         const cardBlock = buildProductCardPdfBlock(v._productCard);
@@ -15321,12 +15581,37 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
   };
   // Warunki oferty: osobna strona, normalna czcionka (bez skalowania do jednej strony)
   const termsNodes = owsBlocks.filter(Boolean);
+  if (w08) {
+    // Ostatnia strona W08: skrócone warunki + zamówienie, wizja, kontakt + podpis i QR — jedna strona
+    content.push({ text: '', pageBreak: 'before' });
+    {
+      // style nazwane → jawne rozmiary (dziedziczone jak w pdfmake), potem stała, zwarta skala strony końcowej
+      const inl = (n, inh) => {
+        if (Array.isArray(n)) { n.forEach(x => inl(x, inh)); return n; }
+        if (!n || typeof n !== 'object') return n;
+        if (n.style) [].concat(n.style).forEach(st => { const d = styles[st] || {}; ['fontSize', 'bold', 'color', 'lineHeight'].forEach(k => { if (n[k] == null && d[k] != null) n[k] = d[k]; }); });
+        if (n.fontSize == null) n.fontSize = inh;
+        for (const key in n) if (key !== 'margin' && n[key] && typeof n[key] === 'object') inl(n[key], n.fontSize);
+        return n;
+      };
+      const K = 0.86;
+      // nagłówek „OGÓLNE WARUNKI SPRZEDAŻY” zastępuje tytuł strony; podpis i finansowanie w bloku kontaktu
+      const terms = pdfClone(termsNodes).map(n => (n && n.stack) ? Object.assign(n, { stack: n.stack.filter(x => !(x && x.text === 'OGÓLNE WARUNKI SPRZEDAŻY')) }) : n);
+      const fin = pdfScale(inl({ fontSize: 10, stack: [
+        { id: 'w8-final', ...w8Breadcrumb(['Warunki i zamówienie']) },
+        { text: 'Skrócone warunki sprzedaży i kolejne kroki', fontSize: 18, bold: true, color: W8.text, margin: [0, 0, 0, 8] },
+        ...terms, w8ContactBlock()
+      ] }, 10), K);
+      content.push(finalScaleImgs(fin, K));
+    }
+  } else {
   if (termsNodes.length) content.push({ pageBreak: 'before', stack: termsNodes });
   // Podpis, kody QR i raty: osobny, nierozdzielny blok na kolejnej stronie
   content.push({ pageBreak: 'before', _fit: (level) => {
     const node = pdfScale({ unbreakable: true, stack: pdfClone(finalPageStack) }, level.k);
     return finalScaleImgs(node, level.k);
   } });
+  }
 
 
   /* ---- Footer — tylko numer strony ---- */
@@ -15346,15 +15631,17 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
 
   const docDefinition = {
     pageSize: 'A4',
-    pageMargins: [40, 40, 40, 50],
+    pageMargins: w08 ? W8_MARGINS : [40, 40, 40, 50],
+    ...(w08 ? { header: w8Header } : {}),
     info: {
       title: `Oferta 4Climat ${offerNo}`,
       author: '4Climat',
       subject: 'Oferta handlowa',
     },
     content,
-    footer,
+    footer: w08 ? w8Footer : footer,
     pageBreakBefore: function(currentNode) {
+      if (w08) return false;   // układ W08: podziały stron ustawione jawnie, ostatnia strona dopasowana skalą
       if (currentNode.id === 'rulesBlock') {
         if (currentNode.startPosition && currentNode.startPosition.top > (842 - 50 - 160)) {
           return true;
@@ -17502,10 +17789,10 @@ function wzRenderStepVariants() {
   const sys = n => n === 1 ? '1 system' : (n >= 2 && n <= 4 ? n + ' systemy' : n + ' systemów');
   const active = wzActiveVariant();
   const b = wzState.basics || {}, c = wzState.client || {};
-  const title = b.reservedOfferNo ? 'Oferta ' + b.reservedOfferNo : 'Nowa oferta';
   const head = `<div class="wzs-head">
-      <div><h1 class="wzs-title">${escapeHtml(title)}</h1>
-      <p class="wzs-meta">${[c.name || c.company, c.address, b.reservedOfferNo ? null : 'szkic'].filter(Boolean).map(escapeHtml).join(' · ')}</p></div>
+      <div class="wzs-head__main"><input class="wzs-title" aria-label="Tytuł oferty" value="${escapeHtml(b.offerTitle || '')}" placeholder="Tytuł oferty, np. Klimatyzacja salonu i sypialni" maxlength="90"
+          onchange="wzSetBasic('offerTitle', this.value.trim())">
+      <p class="wzs-meta">${[c.name || c.company, c.address, b.reservedOfferNo || 'szkic'].filter(Boolean).map(escapeHtml).join(' · ')}</p></div>
       <div class="wzs-actions"><button type="button" class="wzs-btn" onclick="wzSaveDraftManual()">Zapisz szkic</button><button type="button" class="wzs-btn wzs-btn--primary" onclick="wzGoStep('finalize')">Podgląd PDF</button></div>
     </div>`;
   const tabs = `<div class="wzs-tabs" role="tablist" aria-label="Warianty oferty">
@@ -17538,11 +17825,20 @@ function wzRenderStepVariants() {
       <label class="wzs-check"><input type="checkbox" ${showUnit ? 'checked' : ''} onchange="wzSetUnitPrices(this.checked)"> Pokaż ceny jednostkowe w PDF</label>
       <p class="wzs-note">${showUnit ? 'Klient zobaczy ceny każdej pozycji.' : 'Klient zobaczy sumy systemów i wariantów.'}</p>
     </aside>`;
+  const shared = `<details class="wzs-shared">
+      <summary><b>Dane klienta i inwestycji</b><span>${escapeHtml([c.name || c.company, c.phone, c.email].filter(Boolean).join(' · ') || 'uzupełnij w kroku 1')}</span></summary>
+      <div class="wzs-shared__body">
+        <p class="wzs-muted">${escapeHtml([c.address, c.nip ? 'NIP ' + c.nip : ''].filter(Boolean).join(' · ') || 'Brak adresu inwestycji')} · <button type="button" class="wzs-link" onclick="wzGoStep('basics')">Zmień dane klienta</button></p>
+        <label class="wzs-field"><span>Zakres prac (okładka oferty)</span>
+          <textarea rows="2" maxlength="600" placeholder="np. Salon na własny klimatyzator split. W sypialni i gabinecie dwie jednostki podłączone do wspólnego agregatu."
+            onchange="wzSetBasic('offerScope', this.value.trim())">${escapeHtml(b.offerScope || '')}</textarea></label>
+      </div></details>`;
   return `<div class="wzn-root wzs">
     ${head}
     ${tabs}
     <div class="wzs-grid">
       <div class="wzs-main">
+        ${shared}
         <div class="wzs-vhead"><h2>Wariant ${idx + 1}</h2>
           <div class="wzs-vacts"><button type="button" class="wzs-btn" onclick="wzDuplicateVariant('${active.id}')">Powiel wariant</button>
           <button type="button" class="wzs-link wzs-link--danger" onclick="wzRemoveCustomVariant('${active.id}')">Usuń</button></div></div>
@@ -18113,19 +18409,20 @@ function uniGroupBar(v, gid) {
   const fmt = x => Number(x || 0).toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const g = gid && (v.groups || []).find(x => x.id === gid), active = (v.activeGroup || null) === (g ? g.id : null);
   const net = uniGroupNet(v, g ? g.id : null);
-  const btn = (extra, label) => `<button type="button" ${extra} style="padding:5px 10px;background:#fff;color:#0F3461;border:1px solid #C9D9EA;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;">${label}</button>`;
-  return `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;margin-top:14px;background:#fff;border:1px solid #C9D9EA;border-left:4px solid ${active ? '#0F3461' : '#C9D9EA'};border-radius:4px;">
-    ${g ? `<span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1B4F8C;">${escapeHtml(UNI_KINDS[g.kind] || 'System')}</span>
-    <input type="text" value="${escapeHtml(g.name)}" onblur="wzUniGroupName('${v.id}','${g.id}',this.value)" style="flex:1;min-width:140px;padding:5px 8px;border:1px solid #E2E8F0;border-radius:4px;font-size:13px;font-weight:700;color:#0A2647;">`
-    : `<strong style="flex:1;font-size:13px;color:#0A2647;">Pozycje wspólne <span style="font-weight:400;color:#43536A;">(dojazd, rabat, prace dodatkowe)</span></strong>`}
-    <span style="font-size:13px;font-weight:700;color:#0A2647;">${fmt(net)} zł netto</span>
-    ${active ? '<span style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;background:#0F3461;color:#fff;border-radius:3px;">Aktywny</span>' : btn(`onclick="wzUniSetActive('${v.id}',${g ? "'" + g.id + "'" : 'null'})" title="Nowe pozycje z bazy będą dodawane do tego systemu"`, 'Ustaw jako aktywny')}
+  const btn = (extra, label) => `<button type="button" class="wzs-mini" ${extra}>${label}</button>`;
+  const sysNo = g ? (v.groups || []).indexOf(g) + 1 : 0;
+  return `<div class="wzs-sys${active ? ' wzs-sys--on' : ''}">
+    ${g ? `<span class="wzs-sys__kind">System ${sysNo}  /  ${escapeHtml(UNI_KINDS[g.kind] || 'System')}</span>
+    <input type="text" class="wzs-sys__name" aria-label="Pomieszczenie lub lokalizacja systemu" value="${escapeHtml(g.name)}" onblur="wzUniGroupName('${v.id}','${g.id}',this.value)">`
+    : `<strong class="wzs-sys__shared">Pozycje wspólne <span>(dojazd, rabat, prace dodatkowe)</span></strong>`}
+    <span class="wzs-sys__sum">${fmt(net)} zł netto</span>
+    ${active ? '<span class="wzs-sys__badge">Nowe pozycje tutaj</span>' : btn(`onclick="wzUniSetActive('${v.id}',${g ? "'" + g.id + "'" : 'null'})" title="Nowe pozycje z bazy będą dodawane do tego systemu"`, 'Ustaw jako aktywny')}
     ${g ? btn(`onclick="wzUniRemoveGroup('${v.id}','${g.id}')" title="Usuń system"`, '<i class="ti ti-trash" style="font-size:12px;"></i>') : ''}
   </div>`;
 }
 function uniKindBar(kind) {
   const lbl = kind === 'acc' ? 'Wyposażenie dodatkowe' : (kind === 'work' ? 'Prace' : 'Prace dodatkowe');
-  return `<div style="margin:${kind === 'acc' ? '8' : '14'}px 0 0 40px;padding:4px 8px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#1B4F8C;border-bottom:1px solid #C9D9EA;">${lbl}</div>`;
+  return `<div class="wzs-kindbar">${lbl}</div>`;
 }
 function uniGroupHeader(v, items, i) {
   const it = items[i], p = i > 0 ? items[i - 1] : null, hasG = (v.groups || []).length > 0;
@@ -18143,21 +18440,21 @@ function uniEmptyGroupBars(v) {
 function uniSystemsBar(v) {
   const gs = v.groups || [];
   const act = gs.some(g => g.id === v.activeGroup) ? v.activeGroup : '';
-  const ab = (fn, ic, label, primary) => `<button type="button" onclick="${fn}" style="padding:7px 12px;background:${primary ? '#0F3461' : '#fff'};color:${primary ? '#fff' : '#0F3461'};border:1px solid ${primary ? '#0F3461' : '#C9D9EA'};border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;"><i class="ti ${ic}" style="font-size:12px;"></i> ${label}</button>`;
-  const lbl = t => `<span style="font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#43536A;">${t}</span>`;
-  return `<div style="margin-bottom:12px;padding:10px 12px;background:#fff;border:1px solid #E2E8F0;border-radius:4px;display:flex;flex-direction:column;gap:8px;">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${lbl('Klimatyzacja')}
+  const ab = (fn, ic, label, primary) => `<button type="button" class="wzs-add${primary ? ' wzs-add--main' : ''}" onclick="${fn}">+ ${label}</button>`;
+  const lbl = t => `<span class="wzs-addbar__lbl">${t}</span>`;
+  return `<div class="wzs-addbar">
+    <div class="wzs-addbar__row">${lbl('Klimatyzacja')}
       ${ab(`wzCustomVariantPickAcxFromDb('${v.id}', {cat:'zestaw', seg:'rezydencyjne'})`, 'ti-snowflake', 'Split rezydencyjny', true)}
       ${ab(`wzCustomVariantPickAcxFromDb('${v.id}', {cat:'zestaw', seg:'komercyjne'})`, 'ti-building-factory-2', 'Komercyjne (zestawy i jednostki)', true)}
       ${ab(`wzMultiBuilder('${v.id}')`, 'ti-layout-grid', 'Multisplit (agregat + jednostki)', true)}
       ${ab(`wzCustomVariantPickAcxFromDb('${v.id}', {q:'',brand:'',cat:'',seg:''})`, 'ti-list-search', 'Osprzęt i pozostałe z katalogu')}
-      <span style="width:1px;height:22px;background:#E2E8F0;margin:0 6px;"></span>${lbl('Pompa ciepła')}
+      <span class="wzs-addbar__sep"></span>${lbl('Pompa ciepła')}
       ${ab(`wzCustomVariantPickHpFromDb('${v.id}', 'hp')`, 'ti-flame', 'Pompa ciepła', true)}
       ${ab(`wzCustomVariantPickHpFromDb('${v.id}', 'acc')`, 'ti-list-search', 'Osprzęt do pomp ciepła')}
-      <span style="width:1px;height:22px;background:#E2E8F0;margin:0 6px;"></span>
+      <span class="wzs-addbar__sep"></span>
       ${ab(`wzCustomVariantAddItem('${v.id}')`, 'ti-plus', 'Pozycja ręcznie')}</div>
-    ${gs.length > 1 ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">${lbl('Montaż i nowe pozycje trafiają do')}
-      <select onchange="wzUniSetActive('${v.id}', this.value)" style="padding:5px 8px;border:1px solid #CBD5E1;border-radius:4px;font-size:13px;font-weight:600;min-width:220px;background:#fff;"><option value=""${act ? '' : ' selected'}>Pozycje wspólne</option>${gs.map(g => `<option value="${g.id}"${g.id === act ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>` : ''}
+    ${gs.length > 1 ? `<div class="wzs-addbar__row">${lbl('Nowe pozycje i montaż trafiają do')}
+      <select class="wzs-addbar__sel" onchange="wzUniSetActive('${v.id}', this.value)"><option value=""${act ? '' : ' selected'}>Pozycje wspólne</option>${gs.map(g => `<option value="${g.id}"${g.id === act ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>` : ''}
   </div>`;
 }
 function uniItemMeta(v, i, it) {
@@ -25456,6 +25753,8 @@ async function wzGeneratePdf(opts) {
     state.offerType = wzState.basics.offerType;
     state.vatRate = wzState.basics.vatRate || 8;
     state.variantOrder = 'manual';   // numeracja wariantów = kolejność w kreatorze
+    state.offerTitle = wzState.basics.offerTitle || '';
+    state.offerScope = wzState.basics.offerScope || '';
     state.owsKey = crmOwsKey(wzState.finalize?.owsKey);
     state.attachments = (wzState.finalize?.attachments || []).map(a => ({...a}));
     state.linkedClientId = wzState.client.linkedId || null;
@@ -26134,7 +26433,7 @@ function crmClassicToWz(snap) {
   const wz = {
     basics: {
       scope: 'custom', mode: '',
-      offerType: st.offerType || 'variants', vatRate: st.vatRate || 8,
+      offerType: st.offerType || 'variants', vatRate: st.vatRate || 8, offerTitle: st.offerTitle || '', offerScope: st.offerScope || '',
       offerDate: f.offerDate || '', validityDays: parseInt(f.validityDays) || 14,
       salesName: f.salesName || '', salesRole: f.salesRole || '', salesPhone: f.salesPhone || '', salesEmail: f.salesEmail || ''
     },
@@ -27897,7 +28196,16 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
   /* Kreator ofert — krok „Warianty” wg Kreator-widok.html */
   .wzs { font-family:var(--crm-font); color:var(--crm-text); }
   .wzs-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-  .wzs-title { margin:0; font-size:29px; letter-spacing:-1px; font-weight:800; color:var(--crm-text); }
+  .wzs-head__main { flex:1 1 420px; min-width:0; }
+  .wzs-title { display:block; width:100%; margin:0; padding:2px 6px 2px 0; border:1px solid transparent; border-radius:var(--crm-control-radius); background:transparent; font:inherit; font-size:29px; letter-spacing:-1px; font-weight:800; color:var(--crm-text); }
+  .wzs-title:hover { border-color:var(--crm-line); }
+  .wzs-title:focus { border-color:var(--crm-accent); background:#fff; padding-left:8px; }
+  .wzs-title::placeholder { color:#9AA6B6; font-weight:700; }
+  .wzs-shared { border:1px solid var(--crm-line-dash); border-radius:var(--crm-card-radius); padding:0; margin:0 0 18px; background:#fff; }
+  .wzs-shared summary { display:flex; justify-content:space-between; gap:12px; padding:14px 16px; cursor:pointer; list-style:none; }
+  .wzs-shared summary::-webkit-details-marker { display:none; }
+  .wzs-shared summary span { color:var(--crm-accent); font-size:13px; font-weight:600; text-align:right; }
+  .wzs-shared__body { padding:0 16px 6px; }
   .wzs-meta { margin:2px 0 0; font-size:13px; color:var(--crm-muted); }
   .wzs-actions, .wzs-vacts { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .wzs-btn { border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); background:#fff; padding:9px 13px; font:inherit; font-weight:550; color:var(--crm-text); cursor:pointer; transition:background-color 150ms, box-shadow 150ms; }
@@ -27937,6 +28245,33 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
   .wzs-field > span { display:block; font-size:13px; color:var(--crm-muted); margin-bottom:5px; }
   .wzs-field input, .wzs-field textarea { width:100%; box-sizing:border-box; border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); padding:9px 13px; font:inherit; color:var(--crm-text); background:#fff; resize:vertical; }
   .wzs :is(button, input, select, a):focus-visible { outline:3px solid var(--crm-focus); outline-offset:2px; }
+  /* Edytor pozycji wariantu w stylu UI-4Climat (nadpisania ograniczone do kreatora) */
+  .wzs #wzVariantsList > .wzn-variant { background:transparent !important; overflow:visible !important; }
+  .wzs #wzVariantsList > .wzn-variant > div:nth-child(2) { padding:0 !important; }
+  .wzs #wzVariantsList div[style*="background:#F1F5F9"] { background:transparent !important; border:0 !important; padding:0 !important; }
+  .wzs #wzVariantsList :is(input, select, textarea) { border:1px solid #DFE5EF !important; border-radius:var(--crm-control-radius) !important; font-family:inherit !important; font-size:13px !important; color:var(--crm-text) !important; min-height:36px; box-sizing:border-box; background:#fff; }
+  .wzs #wzVariantsList button { border-radius:var(--crm-control-radius) !important; font-family:inherit !important; }
+  .wzs #wzVariantsList div[style*="background:#fff;padding:8px;border-radius:5px"] { background:transparent !important; border-radius:0 !important; padding:10px 2px !important; border-bottom:1px solid var(--crm-line) !important; }
+  .wzs #wzVariantsList div[style*="text-transform:uppercase"] { color:var(--crm-muted) !important; }
+  .wzs #wzVariantsList div[style*="color:#1B4F8C"] { color:var(--crm-text) !important; }
+  .wzs-addbar { display:flex; flex-direction:column; gap:10px; margin:4px 0 14px; padding:14px 0 16px; border-top:1px solid var(--crm-line); border-bottom:1px solid var(--crm-line); }
+  .wzs-addbar__row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .wzs-addbar__lbl { font-size:12px; font-weight:600; color:var(--crm-muted); margin-right:2px; }
+  .wzs-addbar__sep { width:1px; height:24px; background:var(--crm-line); margin:0 6px; }
+  .wzs-addbar__sel { min-width:220px; }
+  .wzs-add { padding:8px 11px; border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); background:#fff; font:inherit; font-size:13px; font-weight:550; color:var(--crm-text); cursor:pointer; transition:background-color 150ms, box-shadow 150ms; }
+  .wzs-add--main { color:var(--crm-accent); }
+  .wzs-add:hover { box-shadow:inset 0 0 0 2px var(--crm-accent); }
+  .wzs-sys { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px; padding:9px 12px; background:#EFF4FB; border-radius:var(--crm-control-radius); border-left:3px solid transparent; }
+  .wzs-sys--on { border-left-color:var(--crm-accent); }
+  .wzs-sys__kind { font-size:12px; font-weight:700; color:var(--crm-text); white-space:nowrap; }
+  .wzs #wzVariantsList .wzs-sys__name { flex:1; min-width:140px; font-weight:600 !important; background:#fff; padding:6px 10px; }
+  .wzs-sys__shared { flex:1; font-size:13px; color:var(--crm-text); } .wzs-sys__shared span { font-weight:400; color:var(--crm-muted); }
+  .wzs-sys__sum { font-size:13px; font-weight:600; color:var(--crm-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .wzs-sys__badge { font-size:12px; font-weight:600; padding:4px 10px; border-radius:var(--crm-badge-radius); background:var(--crm-selected); color:var(--crm-accent); }
+  .wzs-mini { padding:6px 10px; border:1px solid #DFE5EF; border-radius:var(--crm-control-radius); background:#fff; font:inherit; font-size:12px; font-weight:550; color:var(--crm-text); cursor:pointer; }
+  .wzs-mini:hover { box-shadow:inset 0 0 0 2px var(--crm-accent); }
+  .wzs-kindbar { margin:12px 0 2px 40px; padding:4px 2px; font-size:12px; font-weight:600; color:var(--crm-muted); border-bottom:1px solid var(--crm-line); }
 
   /* Fokus klawiatury: wyraźny i zawsze widoczny w odświeżonych częściach */
   :is(.v2-sidebar, .v2-topbar, #v2-section-dashboard, .crm-dlg) :is(button, input, select, a):focus-visible { outline:3px solid var(--crm-focus); outline-offset:2px; }
@@ -27949,6 +28284,10 @@ body.crm-rail .v2-sidebar__nav .v2-sidebar__group-label--item { display:none; }
 }
 @media screen and (max-width:850px) {
   .wzs-grid { grid-template-columns:minmax(0,1fr); }
+  .wzs #wzVariantsList div[style*="grid-template-columns:40px 1fr 60px 70px 110px 100px 104px"] { grid-template-columns:28px repeat(3, minmax(0,1fr)) !important; row-gap:8px !important; }
+  .wzs #wzVariantsList div[style*="grid-template-columns:40px 1fr 60px 70px 110px 100px 104px"] > :nth-child(2) { grid-column:2 / -1; }
+  .wzs #wzVariantsList div[style*="grid-template-columns:40px 1fr 60px 70px 110px 100px 104px"][style*="text-transform:uppercase"] { display:none !important; }
+  .wzs-kindbar { margin-left:0; }
   .wzs-tabs { flex-wrap:nowrap; }
   .wzs-aside { position:static; }
   .wzs-main, .wzs-aside { padding:14px; }
