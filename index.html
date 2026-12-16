@@ -14815,6 +14815,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     const NAVY = '#0F3461';
     return {
       id: 'rulesBlock', margin: [0, 0, 0, 0],
+      _w8sections: sections,
       stack: [
         { text: 'OGÓLNE WARUNKI SPRZEDAŻY', fontSize: 14, bold: true, color: NAVY, margin: [0, 0, 0, 8] },
         { fontSize: 8.8, color: '#1A2332', lineHeight: 1.15,
@@ -14851,12 +14852,39 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
      Strona 1: okładka z danymi, zakresem i zestawieniem wariantów (ciąg dalszy na kolejnych stronach),
      dalej karty systemów wg wariantów, ostatnia strona: skrócone warunki, zamówienie, wizja, kontakt.
      Włączany dla nowych ofert (state.variantOrder === 'manual'); stare dokumenty bez zmian. */
-  const W8 = { navy: '#10324D', teal: '#007778', light: '#EEF3F8', tealBg: '#E8F5F4', text: '#192C46', muted: '#5B6B80', line: '#DCE3EC' };
-  const W8_MARGINS = [36, 138, 36, 44];
+  const W8 = { navy: '#10324D', teal: '#007778', teal2: '#2FA7B4', light: '#EEF2F7', tealBg: '#EAF3F3', text: '#16324F', muted: '#5B6B80', line: '#D5DEE8' };
+  const W8_MARGINS = [42, 150, 42, 52];
+  const W8_W = 595.28 - W8_MARGINS[0] - W8_MARGINS[2];          // szerokość treści
   const w8Zl = n => crmFmtZl(n, 2);
   const W8_KIND = { split: 'Split', multi: 'Multisplit', ac: 'Klimatyzacja', hp: 'Pompa ciepła', hrv: 'Rekuperacja' };
   const w8NoLines = { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
-  const w8RowLines = { hLineWidth: (i, node) => (i === 0 ? 0 : 0.6), vLineWidth: () => 0, hLineColor: () => W8.line, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+  const w8RowLines = { hLineWidth: (i) => (i === 0 ? 0 : 0.6), vLineWidth: () => 0, hLineColor: () => W8.line, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+
+  /* Zaokrąglone tła (pdfmake nie zaokrągla tabel): blok dostaje znaczniki początku i końca,
+     pierwszy przebieg mierzy ich położenie, drugi rysuje pod treścią zaokrąglone prostokąty (background). */
+  const w8Boxes = [];
+  function w8Box(nodes, opt) {
+    const o = opt || {};
+    const id = 'w8bx' + (w8Boxes.length + 1);
+    w8Boxes.push({ id, fill: o.fill || W8.light, r: o.r == null ? 6 : o.r, w: o.w || null });
+    const mark = sfx => ({ text: ' ', id: id + sfx, fontSize: 0.5, lineHeight: 1, margin: [0, 0, 0, 0] });
+    return { margin: o.margin || [0, 0, 0, 0], stack: [mark('_s'), { stack: [].concat(nodes), margin: o.pad || [14, 10, 14, 10] }, mark('_e')] };
+  }
+  let w8KeepN = 0;
+  function w8Keep(node) {
+    const id = 'w8keep' + (++w8KeepN);
+    const mark = sfx => ({ text: ' ', id: id + sfx, fontSize: 0.5, lineHeight: 1 });
+    return { w8keep: id, margin: node.margin, id: node.id, stack: [mark('_s'), Object.assign({}, node, { margin: [0, 0, 0, 0], id: undefined }), mark('_e')] };
+  }
+  function w8Background(pos, pageH) {
+    return (page) => ({ canvas: w8Boxes.map(b => {
+      const s0 = pos[b.id + '_s'], e0 = pos[b.id + '_e'];
+      if (!s0 || s0.p !== page) return null;
+      const bottom = (e0 && e0.p === s0.p) ? e0.y : pageH - W8_MARGINS[3];
+      return { type: 'rect', x: s0.x, y: s0.y, w: b.w || (W8_MARGINS[0] + W8_W - s0.x), h: Math.max(4, bottom - s0.y), r: b.r, color: b.fill };
+    }).filter(Boolean) });
+  }
+
   function w8ItemNet(it) { return (parseFloat(it.priceNet) || 0) * (1 - (parseFloat(it.discount) || 0) / 100) * crmQty(it.qty); }
   function w8ItemInst(it) { return (parseFloat(it.installPrice) || 0) * crmQty(it.qty); }
   function w8Systems(v) {
@@ -14881,88 +14909,172 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     return kind;
   }
   function w8Unit(it) { const u = String(it.unit || '').trim(); return crmQtyText(it.qty) + (u ? ' ' + u : ''); }
-  function w8Header(currentPage) {
-    const logo = (typeof DB !== 'undefined' && DB.logo) ? 'data:image/jpeg;base64,' + DB.logo : null;
-    const right = [{ text: (offerNo || 'ROBOCZA'), bold: true, fontSize: 9, color: W8.text, alignment: 'right' },
-      { text: dateDisplay, fontSize: 7.5, color: W8.muted, alignment: 'right', margin: [0, 2, 0, 0] }];
-    const left = [{ text: clientName || '—', bold: true, fontSize: 8.5, color: W8.text },
-      { text: [clientPhone, clientEmail].filter(Boolean).join('   ·   ') || ' ', fontSize: 7.5, color: W8.muted, margin: [0, 2, 0, 0] }];
-    const addr = [{ text: 'ADRES INWESTYCJI', bold: true, fontSize: 6.5, color: W8.teal, characterSpacing: 0.6 },
-      { text: clientAddress || '—', fontSize: 8, color: W8.text, margin: [0, 2, 0, 0] },
-      ...(clientNip ? [{ text: 'NIP ' + clientNip, fontSize: 7.5, color: W8.muted, margin: [0, 1, 0, 0] }] : [])];
+  const w8Kicker = (t, color) => ({ text: t.toUpperCase(), fontSize: 7.5, bold: true, color: color || W8.teal, characterSpacing: 0.4 });
+
+  /* Nagłówek każdej strony: pasek granat/turkus, logo, numer i data, zaokrąglony blok klienta (tło w background) */
+  let w8Logo = null;
+  async function w8CropLogo() {
+    if (window._w8LogoCache) return window._w8LogoCache;
+    if (typeof DB === 'undefined' || !DB.logo) return null;
+    const src = 'data:image/jpeg;base64,' + DB.logo;
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+      }
+      if (x1 <= x0 || y1 <= y0) return src;
+      const pad = 2, w = x1 - x0 + 1 + 2 * pad, h = y1 - y0 + 1 + 2 * pad;
+      const o = document.createElement('canvas'); o.width = w; o.height = h;
+      const og = o.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, w, h);
+      og.drawImage(c, x0 - pad, y0 - pad, w, h, 0, 0, w, h);
+      return (window._w8LogoCache = o.toDataURL('image/png'));
+    } catch (e) { return src; }
+  }
+  function w8DateNum(d) { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '.' + m[2] + '.' + m[1] : (dateDisplay || ''); }
+  function w8Header() {
+    const right = [{ text: (offerNo || 'ROBOCZA'), bold: true, fontSize: 10, color: W8.text, alignment: 'right' },
+      { text: 'Data wystawienia   ' + w8DateNum(offerDate), fontSize: 7.5, color: W8.muted, alignment: 'right', margin: [0, 4, 0, 0] }];
+    const left = [{ text: [{ text: clientName || '—' }, ...(clientNip ? [{ text: '      NIP ' + clientNip }] : [])], bold: true, fontSize: 9.5, color: W8.text },
+      { text: [clientPhone, clientEmail].filter(Boolean).join('   ·   ') || ' ', fontSize: 7.5, color: W8.muted, margin: [0, 6, 0, 0] }];
+    const addr = [w8Kicker('Adres inwestycji'), { text: clientAddress || '—', bold: true, fontSize: 9, color: W8.text, margin: [0, 6, 0, 0] }];
     return { stack: [
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: 380, h: 3, color: W8.navy }, { type: 'rect', x: 380, y: 0, w: 215.28, h: 3, color: '#2FA7B4' }] },
-      { margin: [36, 14, 36, 0], columns: [
-        logo ? { image: logo, width: 96 } : { text: '4Climat', bold: true, fontSize: 16, color: W8.navy },
-        { width: '*', stack: right, margin: [0, 4, 0, 0] }
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: 395, h: 4, color: W8.navy }, { type: 'rect', x: 395, y: 0, w: 200.28, h: 4, color: W8.teal2 }] },
+      { margin: [W8_MARGINS[0], 14, W8_MARGINS[2], 0], columns: [
+        w8Logo ? { image: w8Logo, width: 112 } : { text: '4Climat', bold: true, fontSize: 18, color: W8.navy },
+        { width: '*', stack: right, margin: [0, 3, 0, 0] }
       ] },
-      { margin: [36, 10, 36, 0], table: { widths: ['*'], body: [[{ fillColor: W8.light, margin: [12, 9, 12, 9], columns: [{ width: '*', stack: left }, { width: '*', stack: addr }] }]] }, layout: w8NoLines }
+      { margin: [W8_MARGINS[0] + 14, 22, W8_MARGINS[2] + 14, 0], columns: [{ width: '*', stack: left }, { width: '*', stack: addr }] }
     ] };
   }
+  const W8_CLIENT_BOX = { y: 58, h: 52 };
   function w8Footer(currentPage, pageCount) {
     const pad = n => String(n).padStart(2, '0');
-    return { margin: [36, 12, 36, 0], columns: [
-      { width: 'auto', text: [{ text: '4Climat', bold: true }, { text: '   ·   ' + (offerNo || '') }], fontSize: 7.5, color: W8.text },
-      { width: '*', text: pad(currentPage) + '  /  ' + pad(pageCount), fontSize: 7.5, color: W8.text, alignment: 'right' }
+    return { stack: [
+      { canvas: [{ type: 'line', x1: W8_MARGINS[0], y1: 0, x2: W8_MARGINS[0] + W8_W, y2: 0, lineWidth: 0.6, lineColor: W8.line }] },
+      { margin: [W8_MARGINS[0], 9, W8_MARGINS[2], 0], columns: [
+        { width: 'auto', text: [{ text: '4Climat', bold: true, color: W8.text }, { text: '            NIP 897-000-12-40   ·   www.4climat.pl', color: W8.muted }], fontSize: 7 },
+        { width: '*', text: pad(currentPage) + '   /   ' + pad(pageCount), bold: true, fontSize: 7.5, color: W8.text, alignment: 'right' }
+      ] }
     ] };
   }
-  function w8Breadcrumb(parts) { return { text: parts.join('   /   ').toUpperCase(), fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.6, margin: [0, 0, 0, 4] }; }
+  function w8Breadcrumb(parts) { return { text: parts.join('   /   ').toUpperCase(), fontSize: 7.5, bold: true, color: W8.teal, characterSpacing: 0.3, margin: [0, 0, 0, 6] }; }
+  function w8KindSet(vs) { const k = new Set(); vs.forEach(v => (v.groups || []).forEach(g => { if (g.kind) k.add(g.kind); })); return k; }
   function w8Kinds(vs) {
-    const k = new Set(); vs.forEach(v => (v.groups || []).forEach(g => k.add(g.kind === 'hp' ? 'Pompa ciepła' : g.kind === 'hrv' ? 'Rekuperacja' : 'Klimatyzacja')));
+    const k = new Set(); w8KindSet(vs).forEach(x => k.add(x === 'hp' ? 'Pompa ciepła' : x === 'hrv' ? 'Rekuperacja' : 'Klimatyzacja'));
     return [...k];
   }
+  function w8KindLine(vs) {
+    const k = w8KindSet(vs), out = [];
+    if (k.has('split')) out.push('klimatyzatory ścienne typu split');
+    if (k.has('multi')) out.push('klimatyzacja typu multi split');
+    if (k.has('ac') && !k.has('split') && !k.has('multi')) out.push('klimatyzacja');
+    if (k.has('hp')) out.push('pompa ciepła powietrze–woda');
+    if (k.has('hrv')) out.push('wentylacja mechaniczna z odzyskiem ciepła');
+    const s = out.join(', ');
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+  function w8Brands(vs) {
+    const b = [];
+    vs.forEach(v => { try { acCardData(v.customItems || []).forEach(c => { const m = c.meta && String(c.meta.marka || '').trim(); if (m && !b.includes(m)) b.push(m); }); } catch (e) {} });
+    return b;
+  }
+  function w8DefaultTitle(vs) {
+    const k = w8KindSet(vs);
+    if (k.size === 1 && k.has('hp')) return 'Pompa ciepła powietrze–woda';
+    if (k.size === 1 && k.has('split')) return 'Klimatyzacja ścienna';
+    if (k.size === 1 && k.has('multi')) return 'Klimatyzacja multi split';
+    if (k.size === 1 && k.has('hrv')) return 'Rekuperacja';
+    return w8Kinds(vs).join(', ') || 'Zestawienie wariantów';
+  }
+  // Spis treści: zakresy stron uzupełniane po pomiarze układu
+  const w8Toc = { sum: { text: '' }, cards: { text: '' }, final: { text: '' } };
+  function w8HouseIcon() {
+    const c = '#FFFFFF', t = '#5FC3C8';
+    return { width: 150, margin: [0, 4, 0, 0], canvas: [
+      { type: 'polyline', points: [{ x: 6, y: 58 }, { x: 75, y: 4 }, { x: 144, y: 58 }], lineWidth: 1.6, lineColor: c },
+      { type: 'polyline', points: [{ x: 26, y: 44 }, { x: 26, y: 128 }, { x: 124, y: 128 }, { x: 124, y: 44 }], lineWidth: 1.6, lineColor: c },
+      { type: 'polyline', points: [{ x: 38, y: 122 }, { x: 38, y: 50 }, { x: 75, y: 22 }, { x: 112, y: 50 }, { x: 112, y: 122 }], lineWidth: 0.8, lineColor: t },
+      { type: 'line', x1: 48, y1: 84, x2: 102, y2: 84, lineWidth: 1.4, lineColor: t },
+      { type: 'line', x1: 48, y1: 96, x2: 102, y2: 96, lineWidth: 1.4, lineColor: t },
+      { type: 'line', x1: 48, y1: 108, x2: 102, y2: 108, lineWidth: 1.4, lineColor: t },
+      ...[60, 75, 90].map(x => ({ type: 'polyline', points: [{ x, y: 74 }, { x: x - 3, y: 68 }, { x, y: 62 }, { x: x - 3, y: 56 }], lineWidth: 1, lineColor: t }))
+    ] };
+  }
   function w8Cover(vs) {
-    const kinds = w8Kinds(vs);
-    const title = String(state.offerTitle || '').trim() || (kinds.join(', ') || 'Oferta');
-    const rooms = [...new Set(((vs[0] && vs[0].groups) || []).map(g => String(g.name || '').trim()).filter(Boolean))];
-    const sub = rooms.length ? rooms.join(', ') : '';
-    const out = [{ table: { widths: ['*'], body: [[{ fillColor: W8.navy, margin: [20, 18, 20, 20], stack: [
-        { text: ('Oferta   /   ' + kinds.join(' · ')).toUpperCase(), fontSize: 7, bold: true, color: '#9FD9DD', characterSpacing: 0.8 },
-        { text: title, fontSize: 24, bold: true, color: '#FFFFFF', margin: [0, 8, 0, 0] },
-        ...(sub ? [{ text: sub, fontSize: 10.5, color: '#D7E2EE', margin: [0, 6, 0, 0] }] : [])
-      ] }]] }, layout: w8NoLines, margin: [0, 6, 0, 14] }];
-    const scope = String(state.offerScope || '').trim();
-    if (scope) out.push({ text: 'ZAKRES PRAC', fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.6 }, { text: scope, fontSize: 9.5, color: W8.text, lineHeight: 1.3, margin: [0, 4, 0, 12] });
-    out.push({ columns: [
-      { width: '*', text: [{ text: vs.length > 1 ? 'Zestawienie ' + vs.length + ' wariantów' : 'Zakres i cena', bold: true }, { text: vs.length > 1 ? '  ·  proszę wybrać jeden wariant' : '' , color: W8.muted }], fontSize: 9, color: W8.text },
-      { width: 'auto', text: [...((vs[0].customItems || []).length ? [{ text: 'Karty systemów  str. ', color: W8.muted }, { pageReference: 'card-v1-s1', color: W8.teal, bold: true }, { text: '   ·   ', color: W8.muted }] : []), { text: 'Warunki i zamówienie  str. ', color: W8.muted }, { pageReference: 'w8-final', color: W8.teal, bold: true }], fontSize: 8 }
-    ], margin: [0, 0, 0, 8] });
+    const k = w8KindSet(vs);
+    const forLine = String(state.offerFor || '').trim() || (clientName ? 'dla ' + clientName : '');
+    const brands = w8Brands(vs);
+    const kindLine = w8KindLine(vs);
+    const text = [
+      { text: 'Oferta handlowa', fontSize: 22, bold: true, color: '#FFFFFF' },
+      ...(forLine ? [{ text: forLine, fontSize: k.has('hp') ? 15 : 22, bold: true, color: '#FFFFFF', margin: [0, k.has('hp') ? 8 : 2, 0, 0] }] : []),
+      ...(kindLine ? [{ text: kindLine + (brands.length && !k.has('hp') ? ':' : ''), fontSize: 10.5, color: '#FFFFFF', margin: [0, 18, 0, 0] }] : []),
+      ...(brands.length ? [{ text: brands.join(', '), fontSize: 10.5, color: '#FFFFFF', margin: [0, 4, 0, 0] }] : [])
+    ];
+    const inner = k.has('hp') ? { columns: [{ width: '*', stack: text, margin: [0, 18, 0, 0] }, w8HouseIcon()] } : { stack: text };
+    const out = [w8Box(inner, { fill: W8.navy, r: 8, pad: k.has('hp') ? [20, 26, 34, 26] : [20, 18, 20, 18], margin: [0, 8, 0, 34] })];
+    let scope = String(state.offerScope || '').trim();
+    if (!scope && vs.length > 1) {
+      const g = vs.map(w8VariantGross); const lo = Math.min(...g), hi = Math.max(...g);
+      scope = 'Do wyboru jest ' + vs.length + ' wariantów. Ich ceny z montażem wynoszą od ' + w8Zl(lo) + ' do ' + w8Zl(hi) + ' brutto.';
+    }
+    if (scope) out.push(w8Kicker('Zakres prac'), { text: scope, fontSize: 10, color: W8.text, lineHeight: 1.4, margin: [0, 10, 0, 30] });
+    const hasCards = vs.some(v => (v.customItems || []).length);
+    const rows = [['Zestawienie wariantów', 'Urządzenia, montaż i ceny brutto', 'w8-sum', w8Toc.sum]];
+    if (hasCards) rows.push([k.size === 1 && k.has('hp') ? 'Karty pomp ciepła' : 'Karty produktów', 'Zdjęcia, parametry, funkcje i gwarancja', 'w8-cards', w8Toc.cards]);
+    rows.push(['Warunki sprzedaży i zamówienie', 'Zakres montażu, płatność, gwarancja i kontakt', 'w8-final', w8Toc.final]);
+    out.push(w8Kicker('Spis treści'), { margin: [0, 10, 0, 0], table: { widths: ['*', 70], body: rows.map(r => [
+      { stack: [{ text: r[0], fontSize: 11, bold: true, color: W8.text, linkToDestination: r[2] }, { text: r[1], fontSize: 7.5, color: W8.muted, margin: [0, 5, 0, 0] }], margin: [0, 13, 0, 13] },
+      Object.assign(r[3], { fontSize: 10, bold: true, color: W8.teal, alignment: 'right', margin: [0, 16, 0, 0], linkToDestination: r[2] })
+    ]) }, layout: { ...w8RowLines, hLineWidth: () => 0.6 } });
+    out.push({ text: 'Oferta jest ważna przez ' + validityDays + ' dni od momentu wystawienia.', fontSize: 8.5, bold: true, color: W8.text, margin: [0, 14, 0, 0] });
     return out;
+  }
+  function w8VariantNetR(v) {
+    const net = (v.customItems || []).reduce((s, it) => s + w8ItemNet(it), 0) + (v.excludeInstall ? 0 : (parseFloat(v.installPrice) || 0));
+    return roundUp(net * (1 - (parseFloat(v.variantDiscount) || 0) / 100));
+  }
+  function w8SubLine(it) {
+    const note = String(it.note || '').trim();
+    const color = String(it.color || '').trim();
+    return [note, color && !note.toLowerCase().includes(color.toLowerCase()) ? color : ''].filter(Boolean).join('   ·   ');
   }
   function w8VariantSummary(v, n) {
     const { gs, shared } = w8Systems(v);
     const showUnit = !v.hideItemPrices;
     const name = String(v.name || '').trim();
     const named = name && !/^Wariant( dowolny)? \d+$/i.test(name);
-    const body = [];
-    const widths = showUnit ? [20, '*', 'auto', 70] : [20, '*', 'auto'];
-    const span = widths.length;
-    const fill = c => Array.from({ length: span - 1 }, () => ({ text: '', fillColor: c }));
-    const sysRow = (label, first, cardId) => [{ colSpan: span, fillColor: W8.tealBg, margin: [8, 5, 6, 5], columns: [
-      { width: '*', text: label, fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5 },
-      ...(first && cardId ? [{ width: 'auto', text: [{ text: 'Karty wariantu ›  ', linkToDestination: cardId, color: W8.teal, bold: true }, { text: 'str. ', color: W8.muted }, { pageReference: cardId, color: W8.muted }], fontSize: 7.5 }] : [])
-    ] }, ...fill(W8.tealBg)];
-    const itemRow = x => [
-      { text: x.no + '.', fontSize: 8.5, color: W8.muted, margin: [8, 5, 0, 5] },
-      { text: String(x.it.name || '').trim() || '—', fontSize: 8.5, color: W8.text, margin: [4, 5, 6, 5] },
-      { text: w8Unit(x.it), fontSize: 8.5, bold: true, color: W8.text, alignment: 'right', margin: [6, 5, 8, 5] },
-      ...(showUnit ? [{ text: w8Zl(roundUp((parseFloat(x.it.priceNet) || 0) * (1 - (parseFloat(x.it.discount) || 0) / 100) * vatMult)), fontSize: 8, color: W8.muted, alignment: 'right', margin: [4, 5, 8, 5] }] : [])
-    ];
-    gs.forEach((s, k) => {
-      body.push(sysRow(['System ' + (k + 1), w8SystemLabel(s.g, s.rows), String(s.g.name || '').trim()].filter(Boolean).join('   ·   ').toUpperCase(), k === 0, 'card-v' + n + '-s1'));
-      s.rows.forEach(x => body.push(itemRow(x)));
-    });
-    if (shared.length) { body.push(sysRow(gs.length ? 'POZYCJE WSPÓLNE DLA WARIANTU' : 'ZAKRES', !gs.length, 'card-v' + n + '-s1')); shared.forEach(x => body.push(itemRow(x))); }
-    if (showUnit) body.unshift([{ text: '' }, { text: '' }, { text: 'Ilość', fontSize: 7, color: W8.muted, alignment: 'right', margin: [6, 0, 8, 2] }, { text: 'Cena jedn. brutto', fontSize: 7, color: W8.muted, alignment: 'right', margin: [4, 0, 8, 2] }]);
-    const rowsCount = body.length;
-    return { id: 'sum-v' + n, unbreakable: rowsCount <= 16, margin: [0, 0, 0, 16], stack: [
-      { table: { widths: ['*', 'auto'], body: [[
-        { text: [{ text: 'Wariant ' + n }, ...(named ? [{ text: '   /   ' + name }] : [])], bold: true, fontSize: 10.5, color: '#FFFFFF', margin: [12, 8, 4, 8] },
-        { text: w8Zl(w8VariantGross(v)) + ' brutto', bold: true, fontSize: 10.5, color: '#FFFFFF', alignment: 'right', margin: [4, 8, 12, 8] }
-      ]] }, layout: Object.assign({}, w8NoLines, { fillColor: () => W8.navy }) },
-      ...(String(v.description || '').trim() ? [{ text: String(v.description).trim(), fontSize: 8.5, color: W8.muted, lineHeight: 1.25, margin: [2, 5, 2, 2] }] : []),
-      { margin: [0, 4, 0, 0], table: { headerRows: 0, widths, body }, layout: w8RowLines }
+    const widths = showUnit ? [26, '*', 70, 60] : [26, '*', 60];
+    const sysRow = label => w8Box({ text: label, fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.2 }, { fill: W8.tealBg, r: 4, pad: [12, 7, 12, 7], margin: [0, 6, 0, 2] });
+    const items = rows => ({ table: { widths, body: rows.map(x => {
+      const sub = w8SubLine(x.it);
+      return [
+        { text: x.no + '.', fontSize: 8.5, bold: true, color: W8.text, margin: [4, 7, 0, 7] },
+        { stack: [{ text: String(x.it.name || '').trim() || '—', fontSize: 8.5, bold: true, color: W8.text }, ...(sub ? [{ text: sub, fontSize: 7.5, color: W8.muted, margin: [0, 2, 0, 0] }] : [])], margin: [0, 7, 6, 7] },
+        ...(showUnit ? [{ text: w8Zl(roundUp((parseFloat(x.it.priceNet) || 0) * (1 - (parseFloat(x.it.discount) || 0) / 100) * vatMult)), fontSize: 8, color: W8.muted, alignment: 'right', margin: [4, 7, 6, 7] }] : []),
+        { text: w8Unit(x.it), fontSize: 8, color: W8.text, alignment: 'right', margin: [6, 7, 4, 7] }
+      ];
+    }) }, layout: { ...w8RowLines, hLineWidth: (i) => (i === 0 ? 0 : 0.6) } });
+    const parts = [];
+    gs.forEach((s, k) => { parts.push(sysRow(['System ' + (k + 1), w8SystemLabel(s.g, s.rows)].join('   /   ').toUpperCase() + (s.g.name ? '      ·      ' + String(s.g.name).trim().toUpperCase() : ''))); parts.push(items(s.rows)); });
+    if (shared.length) { parts.push(sysRow(gs.length ? 'POZYCJE WSPÓLNE DLA WARIANTU' : 'ZAKRES WARIANTU')); parts.push(items(shared)); }
+    const gross = w8VariantGross(v), net = w8VariantNetR(v);
+    const bar = w8Box({ columns: [
+      { width: '*', text: [{ text: 'Wariant ' + n }, ...(named ? [{ text: '    /    ' + name }] : [])], bold: true, fontSize: 10, color: '#FFFFFF' },
+      { width: 'auto', text: w8Zl(gross) + ' brutto', bold: true, fontSize: 10, color: '#FFFFFF' }
+    ] }, { fill: W8.navy, r: 6, pad: [12, 10, 12, 10] });
+    const desc = String(v.description || '').trim() ? [{ text: String(v.description).trim(), fontSize: 8.5, color: W8.muted, lineHeight: 1.3, margin: [2, 7, 2, 0] }] : [];
+    const cardId = 'card-v' + n + '-s1';
+    const foot = { margin: [4, 8, 4, 0], columns: [
+      { width: '*', text: 'Netto  ' + w8Zl(net) + '      ·      VAT ' + (parseFloat(state.vatRate) || 0) + '%   ' + w8Zl(roundUp(gross - net)), fontSize: 7.5, bold: true, color: W8.teal },
+      { width: 'auto', text: [{ text: 'Karta wariantu   ·   str. ', linkToDestination: cardId }, { pageReference: cardId, linkToDestination: cardId }, { text: '   ›', linkToDestination: cardId }], fontSize: 7.5, bold: true, color: W8.teal }
     ] };
+    return w8Keep({ id: 'sum-v' + n, margin: [0, 6, 0, 20], stack: [bar, ...desc, ...parts, foot] });
   }
   function w8WarrantyFor(brand) {
     const b = String(brand || '').toLowerCase().split(' ')[0];
@@ -14972,128 +15084,209 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     const i = line.indexOf(':');
     return i > 0 ? line.slice(i + 1).trim() : '';
   }
+  function w8TableHead(cols) {
+    return w8Box({ columns: cols.map(c => ({ width: c.w, text: c.t, fontSize: 7, bold: true, color: W8.teal, alignment: c.a || 'left' })), columnGap: 8 }, { fill: W8.tealBg, r: 4, pad: [10, 7, 10, 7], margin: [0, 12, 0, 0] });
+  }
+  function w8TableRows(cols, rows) {
+    return { table: { widths: cols.map(c => c.w), body: rows.map(r => r.map((v, i) => ({ text: v || '—', fontSize: 8.5, bold: i > 0, color: W8.text, alignment: cols[i].a || 'left',
+      margin: [i === 0 ? 10 : 4, 6, i === cols.length - 1 ? 10 : 4, 6] }))) }, layout: { ...w8RowLines, hLineWidth: (i) => (i === 0 ? 0 : 0.6) } };
+  }
+  function w8HpRow(rows, re) { const r = rows.find(x => re.test(x[0])); return r ? String(r[1]) : ''; }
   function w8DeviceBlock(c, it) {
     const s = c.mc.specs || {};
     const photo = acCardPhoto(c);
-    const title = acCardTitle(c);
     const code = s.catalog_number || (it && it.kod) || '';
     const link = (it && it.link) || s.url || '';
-    const info = [{ text: title, fontSize: 14, bold: true, color: W8.text }];
-    if (code) info.push({ text: code, fontSize: 8, color: W8.muted, margin: [0, 3, 0, 0] });
-    const power = s.power_range || s.power_nom || (c.meta && c.meta.moc_kw ? String(c.meta.moc_kw).replace('.', ',') + ' kW' : '');
-    if (c.cat === 'multi_zew' && power) info.push({ text: 'Moc  ' + power, fontSize: 8.5, bold: true, color: W8.text, margin: [0, 8, 0, 0] });
-    if (c.cat === 'multi_wew' && (c.room || c.qty > 1)) info.push({ text: [c.room, c.qty > 1 ? c.qty + ' jednostki' : ''].filter(Boolean).join('   ·   '), fontSize: 8, color: W8.muted, margin: [0, 6, 0, 0] });
     const color = (it && it.color) || s.kolor || s.color || '';
-    if (color) info.push({ text: [{ text: 'Kolor   ', color: W8.muted }, { text: color }], fontSize: 8, color: W8.text, margin: [0, 6, 0, 0] });
-    if (link) info.push({ text: (c.cat === 'multi_zew' ? 'Agregat' : c.cat === 'multi_wew' ? 'Jednostka' : 'Opis') + ' na stronie producenta  ›', link, fontSize: 8, bold: true, color: W8.teal, decoration: 'underline', decorationColor: '#9FD9DD', margin: [0, 10, 0, 0] });
-    const ar = acPhotoAspect(photo) || 1.4;
-    const pw = Math.min(230, Math.max(150, 120 * ar));
-    const head = photo ? { columns: [{ width: pw, image: photo, fit: [pw, 140], alignment: 'center' }, { width: '*', stack: info, margin: [18, 10, 0, 0] }], columnGap: 0, margin: [0, 6, 0, 10] }
-      : { stack: info, margin: [0, 6, 0, 10] };
-    const th = (t, a) => ({ text: t, fontSize: 6.8, bold: true, color: W8.teal, characterSpacing: 0.5, fillColor: W8.tealBg, alignment: a || 'left', margin: [8, 5, 8, 5] });
-    const td = (t, a, b) => ({ text: t || '—', fontSize: 8, bold: !!b, color: W8.text, alignment: a || 'left', margin: [8, 4, 8, 4] });
+    const power = s.power_range || s.power_nom || (c.meta && c.meta.moc_kw ? String(c.meta.moc_kw).replace('.', ',') + ' kW' : '');
+    const kW = v => v ? (/kW/i.test(v) ? v : v + ' kW') : '';
+    const pw2 = String(power || '').split('/').map(x => x.trim());
     const dB = v => v ? String(v) + (/dB/i.test(v) ? '' : ' dB(A)') : '';
-    const mm = v => v ? String(v).replace(/x/gi, ' × ') + (/mm/i.test(v) ? '' : ' mm') : '';
-    const tables = [];
+    const mm = v => v ? String(v).replace(/\s*[x×]\s*/gi, ' × ') + (/mm/i.test(v) ? '' : ' mm') : '';
+    const linkNode = t => ({ text: t + '   ›', link, fontSize: 9, bold: true, color: W8.teal, margin: [0, 14, 0, 0] });
+    const head = info => photo ? { columns: [{ width: 220, image: photo, fit: [220, 150], alignment: 'center' }, { width: '*', stack: info, margin: [26, 16, 0, 0] }], margin: [0, 10, 0, 6] }
+      : { stack: info, margin: [0, 10, 0, 4] };
+    const out = [];
+    if (c.cat === 'hp' && Array.isArray(s.rows)) {
+      const rows = s.rows;
+      const heater = w8HpRow(rows, /^Grzałka/);
+      const outU = w8HpRow(rows, /^Jednostka zewn/), inU = w8HpRow(rows, /^Jednostka wewn/);
+      const info = [{ text: heater ? 'Zestaw z grzałką ' + heater : (c.head || acCardTitle(c)), fontSize: 14, bold: true, color: W8.text }];
+      const kv = (l, v) => ({ columns: [{ width: 70, text: l, fontSize: 8.5, color: W8.text }, { width: '*', text: v, fontSize: 8.5, color: W8.text }], margin: [0, 8, 0, 0] });
+      if (outU) info.push(kv('Na zewnątrz', outU));
+      if (inU) info.push(kv('W budynku', inU));
+      if (!outU && !inU && code) info.push({ text: code, fontSize: 9, color: W8.muted, margin: [0, 8, 0, 0] });
+      if (link) info.push(linkNode('Opis na stronie producenta'));
+      if (s.description) out.push({ text: s.description, fontSize: 9, color: W8.muted, lineHeight: 1.35, margin: [0, 0, 0, 4] });
+      out.push(head(info));
+      const used = new Set();
+      const pick = re => { const r = rows.find(x => re.test(x[0])); if (r) used.add(r); return r ? String(r[1]) : ''; };
+      const moc = pick(/^Moc grzewcza/);
+      if (moc) out.push({ margin: [0, 8, 0, 0], text: [{ text: 'Moc grzewcza ' + moc.replace(/\s*\(.*\)\s*$/, ''), fontSize: 11, bold: true }, { text: '      przy 7°C na zewnątrz i 35°C na zasilaniu instalacji (A7/W35).', fontSize: 8.5, color: W8.muted }], color: W8.text });
+      const cls = pick(/^Klasa energ/), scop = pick(/^SCOP/);
+      const split2 = v => { const m = String(v).split('/'); return [String(m[0] || '').replace(/przy.*$/, '').trim(), String(m[1] || '').replace(/przy.*$/, '').trim()]; };
+      if (cls || scop) {
+        const cols = [{ w: '*', t: 'TEMPERATURA WODY NA ZASILANIU' }, { w: 100, t: '35°C', a: 'right' }, { w: 100, t: '55°C', a: 'right' }];
+        const tr = []; if (cls) tr.push(['Klasa energetyczna', ...split2(cls)]); if (scop) tr.push(['SCOP w klimacie umiarkowanym', ...split2(scop)]);
+        out.push(w8TableHead(cols), w8TableRows(cols, tr));
+        if (scop) out.push({ text: 'SCOP określa, ile ciepła w sezonie uzyskujemy z jednej jednostki energii elektrycznej.', fontSize: 7.5, color: W8.muted, margin: [0, 6, 0, 0] });
+      }
+      [outU, inU].forEach(() => {}); rows.forEach(r => { if (/^Jednostka (zewn|wewn)|^Grzałka|^COP/.test(r[0])) used.add(r); });
+      const rest = rows.filter(r => !used.has(r));
+      if (rest.length) {
+        const cell = r => r ? { text: [{ text: r[0] + '   ', color: W8.muted }, { text: String(r[1]), bold: true }], fontSize: 8, color: W8.text, margin: [0, 4, 10, 4] } : { text: '' };
+        const body = []; for (let i = 0; i < rest.length; i += 2) body.push([cell(rest[i]), cell(rest[i + 1])]);
+        out.push({ margin: [0, 8, 0, 0], table: { widths: ['*', '*'], body }, layout: { ...w8RowLines, hLineWidth: (i) => (i === 0 ? 0 : 0.6) } });
+      }
+      return { stack: out, margin: [0, 0, 0, 8] };
+    }
+    const typeTitle = c.cat === 'split' ? 'Klimatyzator ścienny' + (pw2[0] ? ' ' + kW(pw2[0]) : '')
+      : c.cat === 'multi_zew' ? 'Agregat multi split' + (pw2[0] ? ' ' + kW(pw2[0]) : '')
+      : c.cat === 'multi_wew' ? 'Jednostka wewnętrzna' + (pw2[0] ? ' ' + kW(pw2[0]) : '') : acCardTitle(c);
+    const info = [{ text: typeTitle, fontSize: 14, bold: true, color: W8.text }];
+    if (typeTitle !== acCardTitle(c)) info.push({ text: acCardTitle(c), fontSize: 9, color: W8.muted, margin: [0, 5, 0, 0] });
+    if (code) info.push({ text: code, fontSize: 8.5, bold: true, color: W8.text, margin: [0, 8, 0, 0] });
+    if (c.cat === 'multi_wew' && (c.room || c.qty > 1)) info.push({ text: [c.room, c.qty > 1 ? c.qty + ' jednostki' : ''].filter(Boolean).join('   ·   '), fontSize: 8.5, color: W8.muted, margin: [0, 10, 0, 0] });
+    if (color) info.push({ text: 'Kolor   ·   ' + color, fontSize: 8.5, color: W8.text, margin: [0, 10, 0, 0] });
+    if (link) info.push(linkNode(c.cat === 'multi_zew' ? 'Agregat na stronie producenta' : 'Opis na stronie producenta'));
+    out.push(head(info));
     if (c.cat === 'split') {
-      const pw2 = String(power || '').split('/').map(x => x.trim());
-      tables.push({ table: { widths: ['*', 90, 90], body: [
-        [th('PARAMETRY ZESTAWU'), th('CHŁODZENIE', 'right'), th('GRZANIE', 'right')],
-        [td('Moc nominalna'), td(pw2[0] && /kW/i.test(pw2[0]) ? pw2[0] : (pw2[0] ? pw2[0] + ' kW' : ''), 'right', true), td(pw2[1] ? (/kW/i.test(pw2[1]) ? pw2[1] : pw2[1] + ' kW') : '', 'right', true)],
-        [td('Klasa energetyczna'), td(s.class_cool, 'right', true), td(s.class_heat, 'right', true)],
-        [td('Efektywność sezonowa'), td(s.seer ? 'SEER  ' + s.seer : '', 'right', true), td(s.scop ? 'SCOP  ' + s.scop : '', 'right', true)]
-      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
-      tables.push({ table: { widths: ['*', 140, 90], body: [
-        [th('JEDNOSTKA'), th('SZER. × WYS. × GŁ.', 'right'), th('GŁOŚNOŚĆ', 'right')],
-        [td('Wewnętrzna'), td(mm(s.dim_in), 'right', true), td(dB(s.noise_in), 'right', true)],
-        [td('Zewnętrzna'), td(mm(s.dim_out), 'right', true), td(dB(s.noise_out), 'right', true)]
-      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+      const cols = [{ w: '*', t: 'PARAMETRY ZESTAWU' }, { w: 110, t: 'CHŁODZENIE', a: 'right' }, { w: 110, t: 'GRZANIE', a: 'right' }];
+      out.push(w8TableHead(cols), w8TableRows(cols, [
+        ['Moc nominalna', kW(pw2[0]), kW(pw2[1])],
+        ['Klasa energetyczna', s.class_cool, s.class_heat],
+        ['Efektywność sezonowa', s.seer ? 'SEER   ' + s.seer : '', s.scop ? 'SCOP   ' + s.scop : '']
+      ]));
+      const cols2 = [{ w: '*', t: 'JEDNOSTKA' }, { w: 160, t: 'SZER. × WYS. × GŁ.', a: 'right' }, { w: 110, t: 'GŁOŚNOŚĆ', a: 'right' }];
+      out.push(w8TableHead(cols2), w8TableRows(cols2, [['Wewnętrzna', mm(s.dim_in), dB(s.noise_in)], ['Zewnętrzna', mm(s.dim_out), dB(s.noise_out)]]));
     } else if (c.cat === 'multi_wew' || c.cat === 'multi_zew') {
-      const dim = c.cat === 'multi_wew' ? s.dim_in : s.dim_out, noise = c.cat === 'multi_wew' ? s.noise_in : s.noise_out;
-      tables.push({ table: { widths: ['*', 140, 90], body: [
-        [th('KOLOR'), th('SZER. × WYS. × GŁ.', 'right'), th('GŁOŚNOŚĆ', 'right')],
-        [td(color || 'Do potwierdzenia'), td(mm(dim), 'right', true), td(dB(noise), 'right', true)]
-      ] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+      const cols = [{ w: '*', t: c.cat === 'multi_zew' ? 'AGREGAT' : 'JEDNOSTKA' }, { w: 160, t: 'SZER. × WYS. × GŁ.', a: 'right' }, { w: 110, t: 'GŁOŚNOŚĆ', a: 'right' }];
+      out.push(w8TableHead(cols), w8TableRows(cols, [[c.cat === 'multi_zew' ? 'Jednostka zewnętrzna' : 'Jednostka wewnętrzna', mm(c.cat === 'multi_wew' ? s.dim_in : s.dim_out), dB(c.cat === 'multi_wew' ? s.noise_in : s.noise_out)]]));
     } else {
       const rows = acCardRows(c);
-      if (rows.length) tables.push({ table: { widths: ['*', 'auto'], body: [[th('PARAMETRY'), th('', 'right')], ...rows.map(r => [td(r[0]), td(r[1], 'right', true)])] }, layout: w8RowLines, margin: [0, 0, 0, 8] });
+      const cols = [{ w: '*', t: 'PARAMETRY' }, { w: 200, t: '', a: 'right' }];
+      if (rows.length) out.push(w8TableHead(cols), w8TableRows(cols, rows.map(r => [r[0], r[1]])));
     }
     const feats = s.features || s.description || '';
-    if (feats) tables.push({ text: 'FUNKCJE I WYPOSAŻENIE', fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5, margin: [0, 2, 0, 3] }, { text: String(feats).replace(/\s*\n+\s*/g, ' · '), fontSize: 8.3, color: W8.text, lineHeight: 1.25, margin: [0, 0, 0, 8] });
-    return { stack: [head, ...tables] };
+    const tmin = s.heat_min ? 'Grzanie do ' + String(s.heat_min).replace(/^(\d)/, '+$1') + ' °C' : '';
+    if (feats || tmin) out.push({ margin: [0, 16, 0, 5], columns: [{ width: '*', ...w8Kicker('Funkcje i wyposażenie') }, ...(tmin ? [{ width: 'auto', text: tmin, fontSize: 7.5, bold: true, color: W8.teal }] : [])] });
+    if (feats) out.push({ text: String(feats).replace(/\s*\n+\s*/g, ' · '), fontSize: 8.5, color: W8.text, lineHeight: 1.35 });
+    return { stack: out, margin: [0, 0, 0, 8] };
+  }
+  function w8PosText(nums) {
+    if (nums.length === 1) return 'Pozycja ' + nums[0];
+    if (nums.length === 2) return 'Pozycje ' + nums[0] + ' i ' + nums[1];
+    return 'Pozycje ' + nums[0] + '–' + nums[nums.length - 1];
   }
   function w8SystemPage(v, n, s, k, count, nextId) {
     const cards = acCardData(s.rows.map(x => x.it));
-    const nums = s.rows.map(x => x.no);
-    const posText = nums.length === 1 ? 'Pozycja ' + nums[0] : 'Pozycje ' + nums[0] + '–' + nums[nums.length - 1];
-    const room = String(s.g.name || '').trim() || w8SystemLabel(s.g, s.rows);
+    const name = String(v.name || '').trim();
+    const named = name && !/^Wariant( dowolny)? \d+$/i.test(name);
+    const label = w8SystemLabel(s.g, s.rows);
+    const title = (count === 1 && named) ? name : (String(s.g.name || '').trim() || label);
+    const sub = [w8PosText(s.rows.map(x => x.no)), String(s.g.desc || '').trim()].filter(Boolean).join('   ·   ');
     const nodes = [
-      { id: 'card-v' + n + '-s' + (k + 1), ...w8Breadcrumb(['Wariant ' + n, 'System ' + (k + 1) + ' z ' + count, w8SystemLabel(s.g, s.rows)]) },
-      { text: room, fontSize: 20, bold: true, color: W8.text },
-      { text: posText + (s.g.desc ? '   ·   ' + s.g.desc : ''), fontSize: 8.5, color: W8.muted, margin: [0, 3, 0, 4] }
+      { id: 'card-v' + n + '-s' + (k + 1), ...w8Breadcrumb(['Wariant ' + n, 'System ' + (k + 1) + ' z ' + count, label]) },
+      { text: title, fontSize: 20, bold: true, color: W8.text },
+      { text: sub, fontSize: 8.5, color: W8.muted, margin: [0, 5, 0, 2] }
     ];
-    if (cards.length) cards.forEach(c => nodes.push(w8DeviceBlock(c, s.rows.map(x => x.it).find(it => (it._acxSnap && c.meta && it._acxSnap.model === c.meta.model) || (it._sbid && c.meta && c.meta.model && String(it.name || '').includes(c.meta.model))) || s.rows[0].it)));
-    else nodes.push({ margin: [0, 8, 0, 8], table: { widths: [20, '*', 'auto'], body: s.rows.map(x => [
-      { text: x.no + '.', fontSize: 8.5, color: W8.muted, margin: [6, 5, 0, 5] }, { text: x.it.name || '—', fontSize: 8.5, color: W8.text, margin: [4, 5, 6, 5] }, { text: w8Unit(x.it), fontSize: 8.5, bold: true, alignment: 'right', margin: [6, 5, 6, 5] }]) }, layout: w8RowLines });
+    const findIt = c => s.rows.map(x => x.it).find(it => (it._acxSnap && c.meta && it._acxSnap.model === c.meta.model) || (c.meta && c.meta.model && String(it.name || '').includes(c.meta.model))) || s.rows[0].it;
+    if (cards.length) cards.forEach(c => nodes.push(w8DeviceBlock(c, findIt(c))));
+    else nodes.push({ margin: [0, 10, 0, 8], table: { widths: [26, '*', 72], body: s.rows.map(x => [
+      { text: x.no + '.', fontSize: 8.5, bold: true, color: W8.text, margin: [4, 7, 0, 7] }, { text: x.it.name || '—', fontSize: 8.5, bold: true, color: W8.text, margin: [0, 7, 6, 7] }, { text: w8Unit(x.it), fontSize: 8, alignment: 'right', margin: [6, 7, 4, 7] }]) }, layout: w8RowLines });
     const brand = cards[0] && cards[0].meta && cards[0].meta.marka;
     const wr = w8WarrantyFor(brand);
-    const wrMain = wr ? wr.split(/[,;]/)[0].trim() : '';
-    const wrMore = wr ? wr.slice(wrMain.length).replace(/^[,;\s]+/, '').trim() : '';
-    nodes.push({ margin: [0, 6, 0, 8], table: { widths: ['*'], body: [[{ fillColor: W8.light, margin: [12, 8, 12, 8], stack: [
-      { columns: [
-        { width: '*', text: [{ text: 'Gwarancja na urządzenia', bold: true }, { text: '   ·   ' + (wrMain || 'wg warunków producenta'), bold: !!wrMain }], fontSize: 8, color: W8.text },
-        { width: 'auto', text: [{ text: 'Montaż 4Climat   ', color: W8.muted }, { text: '24 miesiące', bold: true }], fontSize: 8, color: W8.text }
-      ], columnGap: 14 },
-      ...(wrMore ? [{ text: wrMore.charAt(0).toUpperCase() + wrMore.slice(1) + '.', fontSize: 7.5, color: W8.muted, margin: [0, 3, 0, 0] }] : [])
-    ] }]] }, layout: w8NoLines });
-    const sys = w8SystemGross(v, s.rows), all = w8VariantGross(v);
-    nodes.push({ unbreakable: true, table: { widths: ['*', '*'], body: [[
-      count > 1 ? { stack: [{ text: 'W TYM SYSTEM Z MONTAŻEM   ·   BRUTTO', fontSize: 6.8, bold: true, color: '#C5D3E2', characterSpacing: 0.5 }, { text: w8Zl(sys), fontSize: 11, color: '#FFFFFF', margin: [0, 4, 0, 0] }], margin: [12, 9, 6, 9] } : { text: '', margin: [12, 9, 6, 9] },
-      { stack: [{ text: ('Wariant ' + n + '   ·   razem brutto').toUpperCase(), fontSize: 6.8, bold: true, color: '#C5D3E2', characterSpacing: 0.5, alignment: 'right' }, { text: w8Zl(all), fontSize: 14, bold: true, color: '#FFFFFF', alignment: 'right', margin: [0, 3, 0, 0] }], margin: [6, 9, 12, 9] }
-    ]] }, layout: Object.assign({}, w8NoLines, { fillColor: () => W8.navy }) });
-    nodes.push({ margin: [0, 8, 0, 0], columns: [
-      { width: '*', text: '‹  Zestawienie wariantu ' + n, linkToDestination: 'sum-v' + n, fontSize: 8, bold: true, color: W8.teal },
-      ...(nextId ? [{ width: 'auto', text: [{ text: 'System ' + (k + 2) + '   ·   str. ', color: W8.teal, bold: true, linkToDestination: nextId }, { pageReference: nextId, color: W8.teal, bold: true }, { text: '  ›', color: W8.teal, bold: true }], fontSize: 8 }] : [])
+    const wrMain = wr ? wr.split(';')[0].trim() : '';
+    const wrMore = wr ? wr.slice(wrMain.length).replace(/^[;\s]+/, '').trim() : '';
+    const tail = [];
+    tail.push(w8Box([
+      { text: [{ text: 'Gwarancja urządzenia   ·   ' }, { text: wrMain || 'wg warunków producenta' }], bold: true, fontSize: 8.5, color: W8.text },
+      { margin: [0, 7, 0, 0], columns: [
+        { width: '*', text: wrMore ? wrMore.charAt(0).toUpperCase() + wrMore.slice(1) : '', fontSize: 7.5, color: W8.muted },
+        { width: 'auto', text: 'Montaż 4Climat   ·   24 miesiące', bold: true, fontSize: 7.5, color: W8.text }
+      ] }
+    ], { fill: W8.light, r: 7, pad: [14, 11, 14, 11], margin: [0, 14, 0, 8] }));
+    const isHp = s.g.kind === 'hp';
+    const what = count > 1 ? 'System ' + (k + 1) + ' z montażem' : isHp ? 'Zestaw, osprzęt i montaż' : 'Urządzenie z montażem';
+    tail.push(w8Box({ columns: [
+      { width: '*', text: 'Wariant ' + n + '   /   ' + what, bold: true, fontSize: 9.5, color: '#FFFFFF', margin: [0, 2, 0, 0] },
+      { width: 'auto', text: w8Zl(count > 1 ? w8SystemGross(v, s.rows) : w8VariantGross(v)) + ' brutto', bold: true, fontSize: 12, color: '#FFFFFF' }
+    ] }, { fill: W8.navy, r: 7, pad: [14, 11, 14, 11] }));
+    if (count > 1) tail.push({ text: 'Cały wariant ' + n + ' z montażem:   ' + w8Zl(w8VariantGross(v)) + ' brutto', fontSize: 8, bold: true, color: W8.text, alignment: 'right', margin: [0, 6, 4, 0] });
+    tail.push({ margin: [0, 8, 0, 0], columns: [
+      { width: '*', text: '‹    Zestawienie wariantów', linkToDestination: 'sum-v' + n, fontSize: 7.5, bold: true, color: W8.teal },
+      ...(nextId ? [{ width: 'auto', text: [{ text: 'System ' + (k + 2) + '   ·   str. ', linkToDestination: nextId }, { pageReference: nextId, linkToDestination: nextId }, { text: '    ›', linkToDestination: nextId }], fontSize: 7.5, bold: true, color: W8.teal }] : [])
     ] });
+    nodes.push(w8Keep({ stack: tail }));
     return nodes;
   }
+  const w8Mark = id => ({ text: ' ', id, fontSize: 0.5, lineHeight: 1 });
   function w8Body(vs) {
     const out = [...w8Cover(vs)];
+    const kinds = w8Kinds(vs);
+    out.push({ text: '', pageBreak: 'before' }, w8Mark('w8-sum'),
+      w8Breadcrumb([kinds.join(' · ') || 'Oferta', 'Zestawienie wariantów']),
+      { text: String(state.offerTitle || '').trim() || w8DefaultTitle(vs), fontSize: 20, bold: true, color: W8.text },
+      { text: vs.length > 1 ? 'Każda cena obejmuje urządzenie i montaż. Prosimy wybrać jeden wariant.' : 'Cena obejmuje urządzenia i montaż.', fontSize: 8.5, color: W8.muted, margin: [0, 6, 0, 14] });
     vs.forEach((v, i) => out.push(w8VariantSummary(v, i + 1)));
+    out.push({ text: [{ text: 'Warunki sprzedaży i zamówienie   ·   str. ', linkToDestination: 'w8-final' }, { pageReference: 'w8-final', linkToDestination: 'w8-final' }, { text: '   ›', linkToDestination: 'w8-final' }], fontSize: 7.5, bold: true, color: W8.teal, margin: [4, 0, 0, 0] });
+    let first = true;
     vs.forEach((v, i) => {
       const n = i + 1;
       let { gs, shared } = w8Systems(v);
       if (!gs.length && shared.length) gs = [{ g: { id: null, name: 'Zakres wariantu', kind: '' }, rows: shared }];
       gs.forEach((s, k) => {
         out.push({ text: '', pageBreak: 'before' });
+        if (first) { out.push(w8Mark('w8-cards')); first = false; }
         out.push(...w8SystemPage(v, n, s, k, gs.length, k + 1 < gs.length ? 'card-v' + n + '-s' + (k + 2) : null));
       });
     });
     return out;
   }
-  function w8ContactBlock() {
-    const li = (t) => ({ text: t, fontSize: 8.5, color: W8.text, lineHeight: 1.3, margin: [0, 2, 0, 0] });
-    const head = t => ({ text: t, fontSize: 7, bold: true, color: W8.teal, characterSpacing: 0.5, margin: [0, 0, 0, 3] });
-    const cell = (stack, m) => ({ fillColor: W8.light, margin: m, stack });
-    const fin = state.showFinancing !== false;
-    return { margin: [0, 14, 0, 0], table: { widths: ['*', '*', '*'], body: [[
-      cell([head('JAK ZŁOŻYĆ ZAMÓWIENIE'),
-        li('1. Proszę wskazać wybrany wariant — mailowo na kontakt@4climat.pl lub osobiście w salonie.'),
-        li('2. Potwierdzamy zamówienie i wystawiamy fakturę zaliczkową (50% wartości brutto).'),
-        li('3. Uzgadniamy termin montażu; pozostałe 50% płatne w dniu odbioru prac.'),
-        ...(fin ? [li('Oferta dostępna w finansowaniu ratalnym (Santander Consumer Bank).')] : [])], [12, 10, 8, 10]),
-      cell([head('WIZJA LOKALNA I KONTAKT'),
-        li('Wizję lokalną umówimy telefonicznie: 500 191 918.'),
-        li('Salon: DOMAR, poziom „0”, ul. Braniborska 14, Wrocław.'),
-        li('kontakt@4climat.pl   ·   www.4climat.pl')], [10, 10, 8, 10]),
-      cell([head('OFERTĘ PRZYGOTOWAŁ'),
-        { text: salesName, fontSize: 9.5, bold: true, color: W8.text, margin: [0, 2, 0, 0] },
-        ...(salesRole ? [li(salesRole)] : []),
-        ...(salesPhone ? [li('tel. ' + salesPhone)] : []),
-        ...(salesEmail ? [li(salesEmail)] : [])], [10, 10, 12, 10])
-    ]] }, layout: Object.assign({}, w8NoLines, { paddingLeft: (i) => (i ? 6 : 0) }) };
+  /* Strony końcowe: „Ogólne warunki sprzedaży” oraz „Zamówienie i płatność” */
+  function w8Bullet(t) {
+    return { columns: [{ width: 10, canvas: [{ type: 'rect', x: 0, y: 3.2, w: 3.6, h: 3.6, color: W8.teal }] }, { width: '*', text: t, fontSize: 8, color: W8.text }], margin: [0, 1.5, 0, 1.5] };
   }
-
+  const w8Cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  function w8TermsPage(blocks) {
+    const out = [w8Mark('w8-final'), { text: 'Ogólne warunki sprzedaży', fontSize: 20, bold: true, color: W8.text, margin: [0, 0, 0, 14] }];
+    const secs = [];
+    blocks.forEach(b => {
+      if (b && b._w8sections) secs.push(...b._w8sections);
+      else if (b) out.push(Object.assign(b, { margin: [0, 0, 0, 12] }));
+    });
+    secs.filter(sec => !/^(Płatność|Jak zamówić)$/i.test(sec.title)).forEach(sec => {
+      out.push({ ...w8Kicker(sec.title), margin: [0, 6, 0, 5] });
+      sec.lines.forEach(l => out.push(l.startsWith('- ') ? w8Bullet(w8Cap(l.slice(2))) : { text: l, fontSize: 8, color: W8.text, lineHeight: 1.3, margin: [0, 1, 0, 2] }));
+      out.push({ text: '', margin: [0, 0, 0, 8] });
+    });
+    return { secs, nodes: out };
+  }
+  function w8OrderPage(secs) {
+    const sec = t => (secs.find(x => x.title.toLowerCase() === t) || { lines: [] }).lines;
+    const zam = sec('jak zamówić').join(' ') || 'Zamówienie może zostać złożone drogą mailową na adres kontakt@4climat.pl lub osobiście w salonie. Po złożeniu zamówienia wystawiamy fakturę zaliczkową, po której opłaceniu ustalamy termin montażu.';
+    const pay = sec('płatność').length ? sec('płatność') : String(OWS_TEMPLATES.platnosc || '').split('\n').concat(['Przelew: Erste Bank Polska, 88 1090 2402 0000 0001 5962 4054']);
+    const out = [{ text: 'Zamówienie i płatność', fontSize: 20, bold: true, color: W8.text, margin: [0, 0, 0, 14] },
+      { ...w8Kicker('Jak zamówić'), margin: [0, 0, 0, 5] }, { text: zam, fontSize: 8, color: W8.text, lineHeight: 1.35 },
+      { ...w8Kicker('Wizja lokalna'), margin: [0, 14, 0, 5] },
+      { text: 'Wizję lokalną umówimy telefonicznie pod numerem 500 191 918 lub mailowo pod adresem kontakt@4climat.pl. Zapraszamy również do salonu 4Climat: DOMAR, poziom „0”, ul. Braniborska 14 we Wrocławiu.', fontSize: 8, color: W8.text, lineHeight: 1.35 },
+      w8Box(pay.map(l => l.replace(/^-\s*/, '')).filter(Boolean).map((l, i, a) => ({ text: w8Cap(l), fontSize: 8, bold: /^Przelew/i.test(l), color: W8.text, margin: [0, i ? 9 : 0, 0, 0] })), { fill: W8.light, r: 7, pad: [14, 13, 14, 13], margin: [0, 16, 0, 16] }),
+      { ...w8Kicker('Cennik i załącznik'), margin: [0, 0, 0, 5] },
+      { text: 'Pełny cennik usług jest dostępny na stronie 4climat.pl. Załącznik do oferty stanowią Ogólne Warunki Sprzedaży 4Climat z dnia 9.12.2026 r., dostępne również na stronie 4climat.pl lub do wglądu w siedzibie firmy.', fontSize: 8, color: W8.text, lineHeight: 1.35 },
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: W8_W, y2: 0, lineWidth: 0.6, lineColor: W8.line }], margin: [0, 20, 0, 16] },
+      { ...w8Kicker('Ofertę przygotował'), margin: [0, 0, 0, 7] },
+      { text: salesName, fontSize: 13, bold: true, color: W8.text },
+      ...(salesRole ? [{ text: salesRole, fontSize: 8, color: W8.text, margin: [0, 4, 0, 0] }] : []),
+      { text: [salesPhone, salesEmail].filter(Boolean).join('     ·     '), fontSize: 8, bold: true, color: W8.text, margin: [0, 6, 0, 0] },
+      { text: '4Climat     ·     ul. Braniborska 14, 53-680 Wrocław     ·     kontakt@4climat.pl', fontSize: 7.5, color: W8.muted, margin: [0, 10, 0, 0] }];
+    if (state.showQr !== false) {
+      const gap = 12, cw = (W8_W - gap) / 2;
+      const qr = (img, t, u) => w8Box({ columns: [{ width: 54, image: img, height: 54 }, { width: '*', stack: [{ text: t, fontSize: 8, bold: true, color: W8.text }, { text: u, fontSize: 7.5, color: W8.teal, margin: [0, 5, 0, 0] }], margin: [12, 16, 0, 0] }] }, { fill: W8.light, r: 7, pad: [10, 9, 10, 9], w: cw });
+      out.push({ margin: [0, 16, 0, 0], columnGap: gap, columns: [{ width: cw, stack: [qr(STATIC_QR_B64, 'Nasze realizacje', '4climat.pl/realizacja')] }, { width: cw, stack: [qr(FB_QR_B64, 'Obserwuj nas na Facebooku', 'facebook.com/4climat')] }] });
+    }
+    if (state.showFinancing !== false) out.push({ margin: [0, 20, 0, 0], columns: [{ width: '*', text: 'Oferta dostępna w finansowaniu ratalnym', fontSize: 8.5, bold: true, color: W8.text, margin: [0, 8, 0, 0] }, { width: 110, image: SANTANDER_B64, fit: [110, 30] }] });
+    return out;
+  }
 
   /* ---- Główna budowa contentu ---- */
   const content = [];
@@ -15133,6 +15326,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
 
     w08 = state.variantOrder === 'manual' && customVariants.length > 0;
     if (w08) {
+      w8Logo = await w8CropLogo();
       content.length = 0;                      // nagłówek z danymi klienta powtarza się na każdej stronie (header)
       _pdfMargins = W8_MARGINS;
       w8Body(customVariants).forEach(n => content.push(n));
@@ -15582,28 +15776,13 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
   // Warunki oferty: osobna strona, normalna czcionka (bez skalowania do jednej strony)
   const termsNodes = owsBlocks.filter(Boolean);
   if (w08) {
-    // Ostatnia strona W08: skrócone warunki + zamówienie, wizja, kontakt + podpis i QR — jedna strona
+    // Strony końcowe W08: „Ogólne warunki sprzedaży” (może zająć więcej niż stronę) i „Zamówienie i płatność”
     content.push({ text: '', pageBreak: 'before' });
-    {
-      // style nazwane → jawne rozmiary (dziedziczone jak w pdfmake), potem stała, zwarta skala strony końcowej
-      const inl = (n, inh) => {
-        if (Array.isArray(n)) { n.forEach(x => inl(x, inh)); return n; }
-        if (!n || typeof n !== 'object') return n;
-        if (n.style) [].concat(n.style).forEach(st => { const d = styles[st] || {}; ['fontSize', 'bold', 'color', 'lineHeight'].forEach(k => { if (n[k] == null && d[k] != null) n[k] = d[k]; }); });
-        if (n.fontSize == null) n.fontSize = inh;
-        for (const key in n) if (key !== 'margin' && n[key] && typeof n[key] === 'object') inl(n[key], n.fontSize);
-        return n;
-      };
-      const K = 0.86;
-      // nagłówek „OGÓLNE WARUNKI SPRZEDAŻY” zastępuje tytuł strony; podpis i finansowanie w bloku kontaktu
-      const terms = pdfClone(termsNodes).map(n => (n && n.stack) ? Object.assign(n, { stack: n.stack.filter(x => !(x && x.text === 'OGÓLNE WARUNKI SPRZEDAŻY')) }) : n);
-      const fin = pdfScale(inl({ fontSize: 10, stack: [
-        { id: 'w8-final', ...w8Breadcrumb(['Warunki i zamówienie']) },
-        { text: 'Skrócone warunki sprzedaży i kolejne kroki', fontSize: 18, bold: true, color: W8.text, margin: [0, 0, 0, 8] },
-        ...terms, w8ContactBlock()
-      ] }, 10), K);
-      content.push(finalScaleImgs(fin, K));
-    }
+    const tp = w8TermsPage(termsNodes);
+    tp.nodes.forEach(n => content.push(n));
+    content.push({ text: '', pageBreak: 'before' });
+    w8OrderPage(tp.secs).forEach(n => content.push(n));
+    content.push(w8Mark('w8-end'));
   } else {
   if (termsNodes.length) content.push({ pageBreak: 'before', stack: termsNodes });
   // Podpis, kody QR i raty: osobny, nierozdzielny blok na kolejnej stronie
@@ -15640,6 +15819,7 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     },
     content,
     footer: w08 ? w8Footer : footer,
+    ...(w08 ? { _w8: true } : {}),
     pageBreakBefore: function(currentNode) {
       if (w08) return false;   // układ W08: podziały stron ustawione jawnie, ostatnia strona dopasowana skalą
       if (currentNode.id === 'rulesBlock') {
@@ -15657,7 +15837,51 @@ W ofercie przyjęto stawkę ${vat}% na podstawie informacji o budynku przekazany
     },
     styles,
     defaultStyle: { font: 'Roboto' }
-  };
+  };  if (w08) {
+    // Zaokrąglone tła: przebiegi pomiarowe zbierają położenie znaczników bloków. pdfmake nie podaje pozycji
+    // wewnątrz bloków „unbreakable”, więc ich nie używamy — blok, który rozpadłby się między stronami,
+    // dostaje podział strony przed sobą i pomiar jest powtarzany do ustabilizowania układu.
+    const clone = (o) => Array.isArray(o) ? o.map(clone) : (o && typeof o === 'object' && !(o instanceof Date))
+      ? Object.keys(o).reduce((a, k) => { if (k[0] !== '_' && k !== 'positions' && k !== 'nodeInfo') a[k] = clone(o[k]); return a; }, {}) : o;
+    const realCreate = pdfMake.__realCreate || pdfMake.createPdf.bind(pdfMake);   // podgląd podmienia createPdf
+    const noUnbreak = n => { if (Array.isArray(n)) n.forEach(noUnbreak); else if (n && typeof n === 'object') { if (n.unbreakable) n.unbreakable = false; for (const k in n) if (n[k] && typeof n[k] === 'object') noUnbreak(n[k]); } };
+    noUnbreak(docDefinition.content);
+    const measure = async () => {
+      const pos = {};
+      const probe = Object.assign({}, docDefinition, { content: clone(docDefinition.content), pageBreakBefore: (node) => {
+        if (node.id && node.id.indexOf('w8') === 0 && node.startPosition) pos[node.id] = { p: node.startPosition.pageNumber, x: node.startPosition.left, y: node.startPosition.top };
+        return false;
+      } });
+      delete probe._w8;
+      await new Promise(res => { try { realCreate(probe).getBuffer(() => res()); } catch (e) { console.warn('W08 pomiar:', e); res(); } });
+      return pos;
+    };
+    let pos = {};
+    for (let pass = 0; pass < 8; pass++) {
+      pos = await measure();
+      let changed = false;
+      for (const node of docDefinition.content) {
+        if (!node || !node.w8keep || node.pageBreak) continue;
+        const s0 = pos[node.w8keep + '_s'], e0 = pos[node.w8keep + '_e'];
+        if (s0 && e0 && s0.p !== e0.p) { node.pageBreak = 'before'; changed = true; break; }
+      }
+      if (!changed) break;
+    }
+    const pg = id => pos[id] && pos[id].p;
+    const rng = (a, b) => { const p2 = n => String(n).padStart(2, '0'); return !a ? '' : (b && b > a ? p2(a) + '–' + p2(b) : p2(a)); };
+    const pSum = pg('w8-sum'), pCards = pg('w8-cards'), pFin = pg('w8-final'), pEnd = pg('w8-end');
+    w8Toc.sum.text = rng(pSum, (pCards || pFin) - 1);
+    w8Toc.cards.text = rng(pCards, pFin - 1);
+    w8Toc.final.text = rng(pFin, pEnd);
+    const bg = w8Background(pos, 841.89);
+    docDefinition.background = (page) => {
+      const b = bg(page);
+      b.canvas.unshift({ type: 'rect', x: W8_MARGINS[0], y: W8_CLIENT_BOX.y, w: W8_W, h: W8_CLIENT_BOX.h, r: 7, color: W8.light });
+      return b;
+    };
+    delete docDefinition._w8;
+  }
+
 
   const fileName = `Oferta_4Climat_${offerNo.replace(/\//g,'-')}_${clientName.replace(/\s+/g,'_').replace(/[^A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż0-9_-]/g,'')}.pdf`;
   await crmDownloadPdf(pdfMake.createPdf(docDefinition), fileName);
@@ -17829,6 +18053,9 @@ function wzRenderStepVariants() {
       <summary><b>Dane klienta i inwestycji</b><span>${escapeHtml([c.name || c.company, c.phone, c.email].filter(Boolean).join(' · ') || 'uzupełnij w kroku 1')}</span></summary>
       <div class="wzs-shared__body">
         <p class="wzs-muted">${escapeHtml([c.address, c.nip ? 'NIP ' + c.nip : ''].filter(Boolean).join(' · ') || 'Brak adresu inwestycji')} · <button type="button" class="wzs-link" onclick="wzGoStep('basics')">Zmień dane klienta</button></p>
+        <label class="wzs-field"><span>Adresat na okładce</span>
+          <input type="text" maxlength="90" value="${escapeHtml(b.offerFor || '')}" placeholder="np. dla Pana Karola Bernackiego (puste: dla + nazwa klienta)"
+            onchange="wzSetBasic('offerFor', this.value.trim())"></label>
         <label class="wzs-field"><span>Zakres prac (okładka oferty)</span>
           <textarea rows="2" maxlength="600" placeholder="np. Salon na własny klimatyzator split. W sypialni i gabinecie dwie jednostki podłączone do wspólnego agregatu."
             onchange="wzSetBasic('offerScope', this.value.trim())">${escapeHtml(b.offerScope || '')}</textarea></label>
@@ -25755,6 +25982,7 @@ async function wzGeneratePdf(opts) {
     state.variantOrder = 'manual';   // numeracja wariantów = kolejność w kreatorze
     state.offerTitle = wzState.basics.offerTitle || '';
     state.offerScope = wzState.basics.offerScope || '';
+    state.offerFor = wzState.basics.offerFor || '';
     state.owsKey = crmOwsKey(wzState.finalize?.owsKey);
     state.attachments = (wzState.finalize?.attachments || []).map(a => ({...a}));
     state.linkedClientId = wzState.client.linkedId || null;
@@ -26433,7 +26661,7 @@ function crmClassicToWz(snap) {
   const wz = {
     basics: {
       scope: 'custom', mode: '',
-      offerType: st.offerType || 'variants', vatRate: st.vatRate || 8, offerTitle: st.offerTitle || '', offerScope: st.offerScope || '',
+      offerType: st.offerType || 'variants', vatRate: st.vatRate || 8, offerTitle: st.offerTitle || '', offerScope: st.offerScope || '', offerFor: st.offerFor || '',
       offerDate: f.offerDate || '', validityDays: parseInt(f.validityDays) || 14,
       salesName: f.salesName || '', salesRole: f.salesRole || '', salesPhone: f.salesPhone || '', salesEmail: f.salesEmail || ''
     },
