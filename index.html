@@ -1287,6 +1287,20 @@ nav{overflow-y:auto}
 }
 @media print{.of-warning{display:none!important}}
 @media screen{
+ .cx dialog:has(.of-start,.inv-picker){width:min(540px,94vw)}
+ .cx .of-start h2,.cx .inv-picker h2{margin-top:0}
+ .cx .of-start>.cx-main{width:100%;padding:12px;margin:2px 0 8px}
+ .cx .of-start label{border-top:1px solid var(--line);padding-top:16px}
+ .cx .of-start input[type=search]{margin-top:7px}
+ .cx .of-projects{max-height:42dvh;overflow:auto;overscroll-behavior:contain;margin:8px 0 14px}
+ .cx .of-projects .cx-project{padding:11px 14px;margin:4px 0;border-radius:10px}
+ .cx .of-projects .cx-project b{font-size:14px}
+ .cx .of-projects .cx-project span{display:block;margin:2px 0}
+ .cx .of-projects .cx-project:hover{background:#effbf9;border-color:var(--teal)}
+ .cx .of-start .cx-buttons,.cx .inv-picker .cx-buttons{justify-content:space-between}
+ .cx .of-start button:focus-visible,.cx .inv-picker button:focus-visible{outline:2px solid #007770;outline-offset:-3px}
+}
+@media screen{
  .cx dialog.mail-dialog{width:min(1150px,96vw);max-width:96vw;padding:0;max-height:94dvh;border-radius:17px}
  .cx .mail-dialog form{padding:18px 22px 0}
  .cx .mail-dialog h2,.cx .mail-dialog h3{margin:0}
@@ -3249,14 +3263,14 @@ function bindInvestments(root,db,stages,esc,button,state){
  clear.onclick=()=>{state.group='all';sort.value='date';query.value=stage.value=scope.value='';query.oninput();query.focus()}
  draw()
 }
-function chooseInvestmentClient(dlg,db,esc,button){
- const candidates=db.clients.filter(c=>!c.archived_at).sort((a,b)=>a.name.localeCompare(b.name,'pl'))
- dlg.innerHTML='<div class="inv-picker"><h2>Nowa inwestycja</h2><label>Wybierz klienta<input type="search" placeholder="Nazwa, telefon, adres lub NIP…" autofocus></label><div data-client-options></div><div class="cx-buttons">'+button('Anuluj','cancel')+button('+ Nowy klient','createForProject')+'</div></div>'
+function chooseInvestmentClient(dlg,db,esc,button,forOffer=false){
+ const candidates=db.clients.filter(c=>!c.archived_at&&!c.merged_into).sort((a,b)=>a.name.localeCompare(b.name,'pl'))
+ dlg.innerHTML='<div class="inv-picker"><h2>Nowa inwestycja</h2><label>Wybierz klienta<input type="search" placeholder="Nazwa, telefon, adres lub NIP…" autofocus></label><div data-client-options></div><div class="cx-buttons">'+(forOffer?button('Wstecz','start'):button('Anuluj','cancel'))+button('+ Nowy klient',forOffer?'createForOffer':'createForProject','','cx-main')+'</div></div>'
  const input=dlg.querySelector('input'),options=dlg.querySelector('[data-client-options]')
  input.oninput=()=>{
   const keys=input.value.split(/\s+/).map(investmentNorm)
   const records=candidates.filter(c=>keys.every(k=>[c.name,c.phone,c.address,c.nip,c.email,c.contact_person].some(t=>investmentNorm(t).includes(k))))
-  options.innerHTML=records.map(c=>'<button type="button" data-cmd="chooseForProject" data-key="'+esc(c.id)+'">'+esc(c.name)+'<small>'+[c.address,c.phone,c.email,c.nip].filter(Boolean).map(esc).join(' · ')+'</small></button>').join('')||'<p>Brak pasujących aktywnych klientów.</p>'
+  options.innerHTML=records.map(c=>'<button type="button" data-cmd="'+(forOffer?'chooseForOffer':'chooseForProject')+'" data-key="'+esc(c.id)+'">'+esc(c.name)+'<small>'+[c.address,c.phone,c.email,c.nip].filter(Boolean).map(esc).join(' · ')+'</small></button>').join('')||'<p>Brak pasujących aktywnych klientów.</p>'
  }
  input.oninput();dlg.showModal()
 }
@@ -5253,20 +5267,41 @@ function caseWorkspace(root,db){
   },esc,seed,resume,directory)
   window.scrollTo(0,0)
  }
- function chooseProject(list,seed){
-  if(!list.length){error='Najpierw utwórz inwestycję.';render();error='';return client&&page==='Karta'?form('newCase'):navigate('Klienci')}
-  if(list.length===1)return startQuote(list[0],null,seed)
+ function chooseProject(list,seed,allowNew=false){
+  const active=new Map(db.clients.filter(c=>!c.archived_at&&!c.merged_into).map(c=>[c.id,c]))
+  const items=list.filter(x=>active.has(x.client_id)).map(x=>{
+   const c=active.get(x.client_id)
+   const terms=[c.name,c.phone,c.email,c.nip,c.contact_person,x.title,x.address,...(x.scope||[])]
+   return {x,c,index:terms.map(investmentNorm).join(' ')}
+  })
+  if(!allowNew&&!items.length){
+   if(page==='Karta'&&client&&!client.archived_at)return form('newCase')
+   return navigate('Klienci')
+  }
+  if(!allowNew&&items.length===1)return startQuote(items[0].x,null,seed)
   const dlg=root.querySelector('dialog')
-  dlg.innerHTML='<form><h2>Do której inwestycji przygotować ofertę?</h2><input type="search" placeholder="Klient, inwestycja lub adres…" aria-label="Szukaj inwestycji"><p data-none hidden>Brak pasujących inwestycji.</p>'+list.map((i,k)=>`<button type="button" class="cx-project" data-pick="${k}">${esc(db.clients.find(c=>c.id===i.client_id)?.name)} · ${esc(i.title)}<small>${esc(i.address)}</small></button>`).join('')+button('Anuluj','cancel')+'</form>'
-  const search=dlg.querySelector('input')
+  if(dlg.open)dlg.close()
+  dlg.innerHTML='<section class="of-start"><h2>Nowa oferta</h2>'+
+   (allowNew?button('+ Nowa inwestycja','offerClient','','cx-main'):'')+
+   '<label>Przypisz do istniejącej inwestycji<input type="search" placeholder="Klient, telefon, nazwa lub adres…" autofocus></label>'+
+   '<div class="of-projects"></div><div class="cx-buttons">'+button('Anuluj','cancel')+'</div></section>'
+  const search=dlg.querySelector('input'),panel=dlg.querySelector('.of-projects')
   search.oninput=()=>{
    const words=search.value.split(/\s+/).map(investmentNorm)
-   let found=0
-   dlg.querySelectorAll('[data-pick]').forEach(b=>{b.hidden=!words.every(w=>investmentNorm(b.textContent).includes(w));if(!b.hidden)found++})
-   dlg.querySelector('[data-none]').hidden=!!found
+   panel.innerHTML=items.map(({x,c,index},i)=>words.every(w=>index.includes(w))?
+    '<button type="button" class="cx-project" data-pick="'+i+'"><b>'+esc(c.name)+'</b><span>'+esc(x.title)+'</span><small>'+esc([x.address,x.stage].filter(Boolean).join(' · '))+'</small></button>':'').join('')||
+    empty(items.length?'Brak pasujących inwestycji.':allowNew?'Nie masz jeszcze dostępnych inwestycji. Wybierz „+ Nowa inwestycja”.':'Brak dostępnych inwestycji.')
+   panel.scrollTop=0
   }
-  dlg.querySelector('form').onsubmit=e=>e.preventDefault()
-  dlg.onclick=e=>{const b=e.target.closest('[data-pick]');if(b){dlg.close();startQuote(list[Number(b.dataset.pick)],null,seed)}}
+  panel.onclick=e=>{
+   const pick=e.target.closest('[data-pick]')
+   if(!pick)return
+   const item=items[Number(pick.dataset.pick)]
+   if(!item||item.c.archived_at||item.c.merged_into||item.x.client_id!==item.c.id)return
+   dlg.close()
+   startQuote(item.x,null,seed)
+  }
+  search.oninput()
   dlg.showModal()
  }
  function changeQuote(cmd,id){
@@ -5315,7 +5350,8 @@ function caseWorkspace(root,db){
  }
 
 
- function form(mode,key){
+ function form(mode,key,forOffer=false){
+  const customer=forOffer?key:client
   const dlg=root.querySelector('dialog'),record=mode==='link'?db.legacy?.find(a=>a.source_key===key&&a.client_id===client.id):null
   const input=(title,name,value='',req=true,type='text')=>`<label>${title}<input type="${type}" name="${name}" value="${esc(value)}" maxlength="160" ${req?'required':''}></label>`
   const picker=`<label>Inwestycja<select name="investment_id" required><option value="">Wybierz inwestycję</option>${cases().map(i=>`<option value="${esc(i.id)}" ${selected===i.id||cases().length===1?'selected':''}>${esc(i.title)}${i.title.includes(i.address)?'':' · '+esc(i.address)}</option>`).join('')}</select></label>`
@@ -5333,15 +5369,16 @@ function caseWorkspace(root,db){
   }
   const editing=mode==='editCase'?current():null
   const isClient=mode==='newClient',isCase=mode==='newCase'||!!editing
-  dlg.innerHTML=`<form><h2>${isClient?'Nowy klient':editing?'Edytuj inwestycję':isCase?'Nowa inwestycja':record?'Przypisz wpis':'Nowe działanie'}</h2><p>${isClient?'':esc(client.name)}</p>
+  dlg.innerHTML=`<form><h2>${isClient?'Nowy klient':editing?'Edytuj inwestycję':isCase?'Nowa inwestycja':record?'Przypisz wpis':'Nowe działanie'}</h2><p>${isClient?'':esc(customer.name)}</p>
   ${isClient?`<div class="cx-choice"><label><input type="radio" name="client_type" value="private" checked>Osoba prywatna</label><label><input type="radio" name="client_type" value="company">Firma</label></div>
     ${input('Imię i nazwisko','name')}<div data-company hidden>${input('NIP (opcjonalnie)','nip','',false)}${input('Osoba kontaktowa (opcjonalnie)','contact_person','',false)}</div>
     ${input('Telefon','phone','',false,'tel')}${input('E-mail','email','',false,'email')}${input('Adres klienta','address','',false)}<div data-matches hidden aria-live="polite"></div>`:
-    isCase?input('Nazwa inwestycji','title',editing?.title)+input('Adres inwestycji','address',editing?.address??client.address)+
+    isCase?input('Nazwa inwestycji','title',editing?.title)+input('Adres inwestycji','address',editing?.address??customer.address)+
     '<label>Zakres prac</label><div class="cx-buttons inv-scope">'+scopes.map(s=>'<label><input type="checkbox" name="scope" value="'+s+'" '+(editing?.scope.includes(s)?'checked':'')+'> '+s+'</label>').join('')+'</div>'+
-    (editing?'<p>Etap zmienisz na karcie. Zapisane wersje ofert i adres klienta pozostaną bez zmian.</p>':'<label>Etap<select name="stage">'+opts(stages,stages[0])+'</select></label><div data-loss hidden>'+lossInputs()+'</div>'):
+    (editing?'<p>Etap zmienisz na karcie. Zapisane wersje ofert i adres klienta pozostaną bez zmian.</p>':'<label>Etap<select name="stage">'+opts(stages,forOffer?'Wycena':stages[0])+'</select></label><div data-loss hidden>'+lossInputs()+'</div>'):
     record?picker+'<p>'+esc(record.title)+'</p>':picker+'<label>Co chcesz zrobić?<select name="kind">'+Object.entries(actionLabels).map(([id,t])=>`<option value="${id}" ${key===id?'selected':''}>${t[0]}</option>`).join('')+'</select></label><div data-fields></div>'}
-  <p role="alert"></p><div class="cx-buttons">${button('Anuluj','cancel')}<button class="cx-main" type="submit">Zapisz</button></div></form>`
+  ${forOffer?'<p>'+(isClient?'Zapiszesz kartę klienta i przejdziesz do danych inwestycji.':'Inwestycja zostanie zapisana przed otwarciem kreatora oferty.')+'</p>':''}
+  <p role="alert"></p><div class="cx-buttons">${forOffer?button('Wstecz','offerClient'):''}${button('Anuluj','cancel')}<button class="cx-main" type="submit">${forOffer?(isClient?'Zapisz klienta i przejdź dalej':'Zapisz i utwórz ofertę'):'Zapisz'}</button></div></form>`
   const f=dlg.querySelector('form')
   f.oninput=()=>{f.querySelector('[role=alert]').textContent=''}
   if(isCase&&!editing){
@@ -5365,7 +5402,8 @@ function caseWorkspace(root,db){
     f.elements.nip.disabled=f.elements.contact_person.disabled=!company
    }
    f.querySelectorAll('[name=client_type]').forEach(x=>x.onchange=update);update()
-   refreshWarning=clientWarning(f,db,button)
+   const matchButton=(label,cmd,id,cls)=>db.clients.some(c=>c.id===id&&c.archived_at)?'<span>'+esc(label)+'</span>':button(label,'chooseForOffer',id,cls)
+   refreshWarning=clientWarning(f,db,forOffer?matchButton:button)
   }
   if(f.elements.kind){
    const update=()=>{
@@ -5388,6 +5426,8 @@ function caseWorkspace(root,db){
    if(!record&&!read(isClient?'name':'title'))return fail('Uzupełnij nazwę lub opis.')
    if(isCase&&(!data.getAll('scope').length||!read('address')))return fail('Podaj adres i wybierz zakres prac.')
    busy=true
+   const blockEscape=e=>e.preventDefault()
+   if(forOffer){dlg.addEventListener('cancel',blockEscape);f.inert=true}
    try{
     if(isClient){
      const nip=read('nip').replace(/^PL/i,'').replace(/[\s-]/g,'')
@@ -5400,17 +5440,20 @@ function caseWorkspace(root,db){
      await db.create('clients',row)
      row.created_at||=new Date().toISOString()
      if(db.team){row.owner_id=db.calendarOwner;row.revision=0}
+     if(forOffer){dlg.close();return form('newCase',row,true)}
      client=row;selected='';directory.scroll=window.scrollY
     }else if(editing){
      await db.update('investments',editing,{title:read('title'),address:read('address'),scope:data.getAll('scope')})
     }else if(isCase){
-     const row={id,client_id:client.id,title:read('title'),address:read('address'),scope:data.getAll('scope'),stage:read('stage'),won_at:caseWonAt(read('stage')),created_at:new Date().toISOString()}
+     const row={id,client_id:customer.id,title:read('title'),address:read('address'),scope:data.getAll('scope'),stage:read('stage'),won_at:caseWonAt(read('stage')),created_at:new Date().toISOString()}
      if(row.stage==='Utracona'){
       row.loss_reason=read('reason');row.loss_note=read('lossNote')||null
       if(!row.loss_reason||row.loss_reason==='Inny powód'&&!row.loss_note)return fail('Podaj powód utraty.')
      }
      if(db.demo)row.stage_started_at=row.created_at
-     await db.create('investments',row);selected=id
+     await db.create('investments',row)
+     if(forOffer){dlg.close();return startQuote(row)}
+     selected=id
     }else{
      const investment_id=read('investment_id')
      if(!cases().some(x=>x.id===investment_id))throw Error('Nieprawidłowa inwestycja.')
@@ -5427,7 +5470,10 @@ function caseWorkspace(root,db){
    }catch(err){
     if(editing&&err.message==='investment_conflict')f.querySelector('[type=submit]').disabled=true
     fail(editing?investmentError(err):'Nie udało się zapisać. Sprawdź połączenie i uprawnienia.')
-   }finally{busy=false}
+   }finally{
+    if(forOffer){dlg.removeEventListener('cancel',blockEscape);f.inert=false}
+    busy=false
+   }
   }
   dlg.showModal()
  }
@@ -5463,7 +5509,16 @@ function caseWorkspace(root,db){
   if(cmd==='doneEvent'){const t=db.events.find(t=>t.id===key);return update('events',t,{done:!t.done})}
   if(cmd==='jobResult'&&db.settle&&current()?.id===key)return JobResult.open(db,current(),root,esc)
   if(cmd==='installation')return editInstallation(db,db.investments.find(x=>x.id===key),root.querySelector('dialog'),esc,render)
-  if(cmd==='start')return chooseProject(db.investments)
+  if(cmd==='start')return chooseProject(db.investments,null,true)
+  if(cmd==='offerClient'||cmd==='chooseForOffer'||cmd==='createForOffer'){
+   const dlg=root.querySelector('dialog')
+   dlg.close()
+   if(cmd==='offerClient')return chooseInvestmentClient(dlg,db,esc,button,true)
+   if(cmd==='createForOffer')return form('newClient',null,true)
+   const customer=db.clients.find(c=>c.id===key&&!c.archived_at&&!c.merged_into)
+   if(customer)return form('newCase',customer,true)
+   return chooseInvestmentClient(dlg,db,esc,button,true)
+  }
   if(cmd==='quote')return current()?startQuote(current()):chooseProject(cases())
   if(cmd==='offerPdf'){
    const a=db.actions.find(t=>t.id===key&&t.quote)
