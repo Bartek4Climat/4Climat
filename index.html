@@ -1895,7 +1895,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author){
  dlg.onclose=()=>{dlg.classList.remove('mail-dialog');dlg.replaceChildren()}
  dlg.innerHTML=`<form><h2>Wiadomość z ofertą</h2><label>Adres klienta<input name="recipient" type="email" required value="${esc(q.client.email)}"></label><label>Temat<input name="subject" required value="${esc(q.title+' · 4Climat · '+a.title)}"></label><label hidden style="display:none"><textarea name="note">Dzień dobry,
 
-dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres wyceny i informacje o urządzeniach. Ceny znajdą Państwo w załączonym pliku PDF.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><h3>Treść wiadomości</h3><p>Kliknij tekst, aby go zmienić. Kliknij link, aby poprawić jego adres. Zmiana pól wizytówki odświeża sam podpis.</p><div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć szablon</button></div><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Dodaj pliki do oferty ${esc(a.title)}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label><p>PDF oferty dołącza się automatycznie. Dodaj karty katalogowe, OWS lub inne pliki.</p><p role="status" data-pdf></p><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Nadawca · <b>${esc(sender)} &lt;kontakt@4climat.pl&gt;</b>. W Outlooku sprawdź pole „Od” przed wysłaniem. Pobranie szkicu nie wysyła wiadomości.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" >Pobierz szkic Outlook (.eml)</button><button type="submit" class="cx-main" data-send>Wyślij z CRM</button></div></form>`
+dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres wyceny i informacje o urządzeniach. Ceny znajdą Państwo w załączonym pliku PDF.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><h3>Treść wiadomości</h3><p>Kliknij tekst, aby go zmienić. Kliknij link, aby poprawić jego adres. Zmiana pól wizytówki odświeża sam podpis.</p><div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć szablon</button></div><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Dodaj pliki do oferty ${esc(a.title)}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label><p>PDF oferty dołącza się automatycznie. Dodaj karty katalogowe, OWS lub inne pliki.</p><p role="status" data-pdf></p><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Nadawca · <b>${esc(sender)} &lt;kontakt@4climat.pl&gt;</b>. W Outlooku sprawdź pole „Od” przed wysłaniem. Przycisk „Otwórz w Outlooku” wymaga dodatku 4Climat dla Windows. Otwórz pobrany plik .4climat. Wiadomość wyślesz samodzielnie w Outlooku.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" >Pobierz szkic Outlook (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button><button type="submit" data-send>Wyślij z CRM</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  let content
  const key='4c.signature.'+q.author
@@ -1983,7 +1983,7 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
   if(!files.some(x=>x.file.name.toLowerCase().endsWith('.pdf'))){error.textContent='Dodaj PDF oferty.';return}
   if(!files.some(x=>x.auto)&&!confirm('Brakuje automatycznej oferty. Czy wśród wybranych PDF-ów jest właściwa oferta dla tego klienta?'))return
   const submit=form.querySelector('[type=submit]')
-  const direct=e.submitter===send
+  const desktop=e.submitter===form.querySelector("[data-desktop]"),direct=e.submitter===send
   if(submit.disabled||direct&&send.disabled)return
   send.disabled=true
   submit.disabled=true
@@ -2004,14 +2004,23 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
    if(!dlg.open||!form.isConnected)return
    if(files.length!==snapshot.length||files.some((x,i)=>x!==snapshot[i])){error.textContent='Lista plików zmieniła się. Pobierz szkic ponownie.';return}
    try{localStorage.setItem(key,JSON.stringify({job:fields.job.value,tel:fields.tel.value,advisorEmail:fields.advisorEmail.value}))}catch{}
-   if(direct){
+   if(direct||desktop){
     const to=fields.recipient.value.trim(),subject=fields.subject.value.trim()
-    if(!confirm(['Wysłać jako '+sender+' <kontakt@4climat.pl> do '+to+'?',subject,'',...attachments.map(x=>x.name)].join('\n')))return
+    if(direct&&!confirm(['Wysłać jako '+sender+' <kontakt@4climat.pl> do '+to+'?',subject,'',...attachments.map(x=>x.name)].join('\n')))return
     let html=content.html
     for(const {src,id} of content.images){
      const cid=id+'@4climat.pl'
      html=html.replace('src="'+src+'"','src="cid:'+cid+'"')
      attachments.push({cid,name:id+'.'+src.split(';')[0].split('/')[1],data:src.split(',')[1]})
+    }
+    if(desktop){
+     const anchor=document.createElement('a')
+     anchor.href=URL.createObjectURL(new Blob([JSON.stringify({to,subject,html,files:attachments})],{type:'application/octet-stream'}))
+     anchor.download=a.title.replace(/[^a-z0-9]/gi,'-')+'.4climat'
+     anchor.click()
+     setTimeout(()=>URL.revokeObjectURL(anchor.href),120000)
+     error.textContent='Otwórz pobrany plik .4climat w klasycznym Outlooku. Sprawdź konto i odbiorcę przed wysłaniem.'
+     return
     }
     error.textContent='Przekazywanie do serwera poczty…'
     try{
