@@ -781,7 +781,30 @@ nav{overflow-y:auto}
  .cx .dash-tiles button:is(:hover,[aria-pressed=true]){color:var(--ink);border-color:var(--tone);background:var(--pale)}
  .cx .dash-tiles button[aria-pressed=true]{box-shadow:inset 0 -3px var(--tone)}
  .dash-tiles strong{font-size:26px;line-height:1.15}
- .cx .dash-grid{grid-template-columns:minmax(0,1.8fr) minmax(365px,1fr);align-items:start}
+ .cx .dash-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+ .cx .activity-charts{align-items:stretch}
+ .cx .dash-plan{display:flex;flex-direction:column}
+ .cx .dash-list{min-height:0;flex:1;display:flex;flex-direction:column}
+ .cx .dash-list>*{flex-shrink:0}
+ .cx .dash-list .cx-empty{flex-grow:1;display:grid;place-items:center}
+ .cx .dash-next{padding-top:12px}
+ .cx .dash-next>small{font-weight:600;margin-bottom:5px}
+ .cx .dash-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+ .cx .dash-stats{display:flex;flex-direction:column}
+ .cx .dash-stats .cx-stats{flex:1;grid-auto-rows:1fr}
+ .cx .dash-stats .cx-stats section{align-items:center}
+ .cx .dash-grid+.activity-charts article{display:flex;flex-direction:column}
+ .cx .dash-grid+.activity-charts .month-bars{flex:1}
+ .cx .dash-grid+.activity-charts .stage-count{margin:8px 0}
+ .cx .stage-count div{box-shadow:0 0 0 1px #0077700a}
+ @media (min-width:1221px){
+  .cx .dash-plan{min-height:370px}
+  .cx .dash-list{contain:size;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#b7cbd8 transparent;padding-right:6px}
+ }
+ @media (min-width:851px){
+  body:has(.dash-head)>:is(main,header){padding-inline:var(--gutter)}
+  body>main>.cx:has(.dash-head){max-width:none}
+ }
  .cx .dash-grid :is(article,aside){padding:17px 19px;min-width:0}
  .cx .dash-grid h2{margin:0}
  .dash-tabs{display:flex;flex-wrap:wrap;gap:5px;border-bottom:1px solid var(--line);padding-bottom:12px}
@@ -2101,10 +2124,12 @@ function dailyDashboard(db,agenda,stages,esc,button,filter,limit,now=new Date())
   }
   return '<div class="dash-item"><div class="dash-date '+(group||'')+'">'+when+'</div><div class="dash-info"><small>'+esc(a?a.kind:x.stage)+'</small><b>'+esc(title)+'</b><small>'+sub.filter(Boolean).map(esc).join(' · ')+'</small>'+details+'</div><div class="cx-buttons">'+actions+'</div></div>'
  }
+ const next=lists.future[0]
+ const fallback=filter==='day'&&next?'<div class="dash-next"><small>Najbliższy termin</small>'+row(next)+'</div>':'<div class="dash-shortcuts">'+button('Kalendarz','page','Kalendarz')+button('Wszystkie zadania','page','Zadania')+'</div>'
  const heading='<div class="cx-row dash-head"><div><h1>Pulpit</h1><span>'+now.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</span></div><div class="cx-buttons">'+button('+ Dodaj zadanie','newTask')+button('+ Nowa oferta','start','','cx-main')+'</div></div>'
  const list='<article class="dash-plan"><div class="dash-tabs">'+tabs+'</div><div class="dash-title"><h2 aria-live="polite">'+titles[filter]+' <em>'+items.length+'</em></h2><small>'+descriptions[filter]+'</small></div>'+
-  (items.slice(0,limit).map(row).join('')||'<div class="cx-empty">'+empty[filter]+'</div>')+
-  (items.length>limit?button('Pokaż więcej ('+(items.length-limit)+')','dailyMore','','dash-more'):'')+'</article>'
+  '<div class="dash-list">'+(items.slice(0,limit).map(row).join('')||'<div class="cx-empty">'+empty[filter]+'</div>'+fallback)+
+  (items.length>limit?button('Pokaż więcej ('+(items.length-limit)+')','dailyMore','','dash-more'):'')+'</div></article>'
  const stats='<aside class="dash-stats"><div class="cx-row"><h2>Sprzedaż</h2>'+button('Lejek sprzedaży →','page','Lejek sprzedaży')+'</div>'+caseDashboard(db,now)+'</aside>'
  return heading+'<div class="dash-tiles">'+tiles+'</div><div class="dash-grid">'+list+stats+'</div>'+activityCharts(db,now,esc)
 }
@@ -4402,8 +4427,10 @@ function caseWorkspace(root,db){
   const b=e.target.closest('[data-cmd]');if(!b||busy)return
   const {cmd,key}=b.dataset
   if(cmd==='daily'||cmd==='dailyMore'){
+   const offset=cmd==='dailyMore'?root.querySelector('.dash-list').scrollTop:0
    if(cmd==='daily'){dailyFilter=key;dailyLimit=5}else dailyLimit+=10
    render()
+   root.querySelector('.dash-list').scrollTop=offset
    if(e.detail===0)root.querySelector(cmd==='daily'?'[data-cmd=daily][aria-pressed=true]':'[data-cmd=dailyMore]')?.focus()
    return
   }
