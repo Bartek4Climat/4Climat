@@ -1788,12 +1788,20 @@ function mailFile(to,subject,content,pdf){
  const token=crypto.randomUUID(),outer='mail'+token,inner='parts'+token
  const b64=text=>btoa(unescape(encodeURIComponent(text)))
  const wrap=s=>s.match(/.{1,76}/g).join('\r\n')
+ const docs=typeof pdf==='string'?[{name:'Oferta-4Climat.pdf',data:pdf}]:pdf
+ const attachments=docs.map(({name,data})=>{
+  const ext=name.split('.').pop().toLowerCase()
+  const mime=({pdf:'application/pdf',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',txt:'text/plain',csv:'text/csv',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'})[ext]||'application/octet-stream'
+  const safe=name.replace(/[^A-Za-z0-9._ -]/g,'_')
+  const encoded=encodeURIComponent(name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16))
+  return ['--'+outer,'Content-Type: '+mime+'; name="'+safe+'"',"Content-Disposition: attachment;\r\n filename*=UTF-8''"+encoded,'Content-Transfer-Encoding: base64','',wrap(data)].join('\r\n')
+ })
  let html=content.html
  const parts=content.images.map(({id,src})=>{
   html=html.replace('src="'+src+'"','src="cid:'+id+'@4climat.pl"')
   return ['--'+inner,'Content-Type: '+src.slice(5,src.indexOf(';')),'Content-ID: <'+id+'@4climat.pl>','Content-Disposition: inline','Content-Transfer-Encoding: base64','',wrap(src.split(',')[1])].join('\r\n')
  })
- return ['X-Unsent: 1','To: '+to,'Subject: '+Array.from(subject).reduce((a,c,i)=>{if(i%15===0)a.push('');a[a.length-1]+=c;return a},[]).map(t=>'=?UTF-8?B?'+b64(t)+'?=').join('\r\n '),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+outer+'"','','--'+outer,'Content-Type: multipart/related; boundary="'+inner+'"','','--'+inner,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(b64(html)),...parts,'--'+inner+'--','--'+outer,'Content-Type: application/pdf','Content-Disposition: attachment; filename="Oferta-4Climat.pdf"','Content-Transfer-Encoding: base64','',wrap(pdf),'--'+outer+'--',''].join('\r\n')
+ return ['X-Unsent: 1','To: '+to,'Subject: '+Array.from(subject).reduce((a,c,i)=>{if(i%15===0)a.push('');a[a.length-1]+=c;return a},[]).map(t=>'=?UTF-8?B?'+b64(t)+'?=').join('\r\n '),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+outer+'"','','--'+outer,'Content-Type: multipart/related; boundary="'+inner+'"','','--'+inner,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(b64(html)),...parts,'--'+inner+'--',...attachments,'--'+outer+'--',''].join('\r\n')
 }
 function composeQuote(dlg,a,esc){
  const q=a.quote
@@ -1801,30 +1809,69 @@ function composeQuote(dlg,a,esc){
  dlg.onclose=()=>{dlg.classList.remove('mail-dialog');dlg.replaceChildren()}
  dlg.innerHTML=`<form><h2>Wiadomość z ofertą</h2><label>Adres klienta<input name="recipient" type="email" required value="${esc(q.client.email)}"></label><label>Temat<input name="subject" required value="${esc(q.title+' · 4Climat · '+a.title)}"></label><label>Wstęp i rekomendacja<textarea name="note" rows="5" required>Dzień dobry,
 
-dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres i cenę każdego wariantu.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><div data-mail></div><label>Załącz PDF oferty ${esc(a.title)}<input type="file" accept=".pdf" required></label><p>Sprawdź numer PDF i odbiorcę. Otwórz pobrany szkic w Outlooku i wybierz nadawcę kontakt@4climat.pl. Pobranie szkicu nie wysyła wiadomości.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" class="cx-main">Pobierz szkic Outlook (.eml)</button></div></form>`
+dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres i cenę każdego wariantu.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Oferta ${esc(a.title)} · wymagany PDF<input type="file" accept=".pdf" data-group="Oferta"></label><label>Karty katalogowe · PDF<input type="file" multiple accept=".pdf" data-group="Karta katalogowa"></label><label>Ogólne warunki sprzedaży · PDF<input type="file" multiple accept=".pdf" data-group="OWS"></label><label>Inne pliki · zdjęcia i dokumenty<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Inne"></label><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Otwórz pobrany szkic w Outlooku i wybierz nadawcę kontakt@4climat.pl. Pobranie szkicu nie wysyła wiadomości.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" class="cx-main">Pobierz szkic Outlook (.eml)</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  let content
  const key='4c.signature.'+q.author
  try{const saved=JSON.parse(localStorage.getItem(key));if(saved)for(const k of ['job','tel','advisorEmail'])fields[k].value=saved[k]||''}catch{}
  form.oninput=()=>{content=offerMail(a,fields.note.value,esc,{phone:fields.tel.value.trim(),email:fields.advisorEmail.value.trim(),role:fields.job.value});form.querySelector('[data-mail]').innerHTML=content.html}
  form.oninput()
+ const files=[]
+ const error=form.querySelector('[role=alert]'),list=form.querySelector('[data-files]')
+ const limit=15*1024*1024
+ function renderFiles(){
+  const total=files.reduce((n,x)=>n+x.file.size,0)
+  list.innerHTML=files.map(({group,file},i)=>'<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #dfe9ee"><div style="flex:1;overflow-wrap:anywhere"><b>'+esc(group)+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div><button type="button" data-remove="'+i+'">Usuń</button></div>').join('')+'<p>Załączniki · '+files.length+'　 '+(total/1048576).toFixed(2)+' / 15 MB</p>'
+  list.querySelectorAll('[data-remove]').forEach(btn=>btn.onclick=()=>{files.splice(+btn.dataset.remove,1);error.textContent='';renderFiles()})
+ }
+ renderFiles()
+ form.querySelectorAll('[data-group]').forEach(input=>input.onchange=()=>{
+  const group=input.dataset.group,added=Array.from(input.files)
+  input.value=''
+  error.textContent=''
+  if(!added.length)return
+  const next=group==='Oferta'?files.filter(x=>x.group!=='Oferta'):files.slice()
+  for(const file of added){
+   if(!file.size||!file.name.match(group==='Inne'?/\.(pdf|jpg|jpeg|png|docx|xlsx|pptx|txt|csv|webp|odt|ods)$/i:/\.pdf$/i)||/[\x00-\x1f\u202e]/.test(file.name)){error.textContent='Niedozwolony format lub pusty plik. '+file.name;return}
+   if(next.some(x=>x.file.name.toLowerCase()===file.name.toLowerCase())){error.textContent='Plik o tej nazwie jest już na liście. '+file.name;return}
+   next.push({group,file})
+  }
+  if(next.reduce((n,x)=>n+x.file.size,0)>limit){error.textContent='Łączny rozmiar przekracza 15 MB. Nie dodano wybranych plików.';return}
+  files.splice(0,files.length,...next.sort((a,b)=>Number(b.group==='Oferta')-Number(a.group==='Oferta')))
+  renderFiles()
+ })
  form.onsubmit=async e=>{
   e.preventDefault()
-  const file=form.querySelector('[type=file]').files[0],error=form.querySelector('[role=alert]')
-  if(file.size>15*1024*1024||await file.slice(0,5).text()!=='%PDF-'){error.textContent='Wybierz poprawny PDF do 15 MB.';return}
-  form.oninput()
-  try{localStorage.setItem(key,JSON.stringify({job:fields.job.value,tel:fields.tel.value,advisorEmail:fields.advisorEmail.value}))}catch{}
-  const reader=new FileReader()
-  reader.onload=()=>{
-   try{
-    const msg=mailFile(fields.recipient.value.trim(),fields.subject.value,content,reader.result.split(',')[1])
-    const anchor=document.createElement('a')
-    anchor.href=URL.createObjectURL(new Blob([msg],{type:'message/rfc822'}));anchor.download=a.title.replace(/[^a-z0-9]/gi,'-')+'.eml';anchor.click()
-    setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
-   }catch{error.textContent='Sprawdź adres odbiorcy i załącznik.'}
-  }
-  reader.readAsDataURL(file)
+  if(!files.some(x=>x.group==='Oferta')){error.textContent='Dodaj PDF oferty.';return}
+  const submit=form.querySelector('[type=submit]')
+  if(submit.disabled)return
+  submit.disabled=true
+  error.textContent=''
+  try{
+   form.oninput()
+   const snapshot=files.slice(),attachments=[]
+   for(const {file} of snapshot){
+    if(/\.pdf$/i.test(file.name)&&await file.slice(0,5).text()!=='%PDF-'){error.textContent='Nieprawidłowy PDF · '+file.name;return}
+    const data=await new Promise((resolve,reject)=>{
+     const reader=new FileReader()
+     reader.onload=()=>resolve(reader.result.split(',')[1])
+     reader.onerror=reject
+     reader.readAsDataURL(file)
+    })
+    attachments.push({name:file.name,data})
+   }
+   if(!dlg.open||!form.isConnected)return
+   if(files.length!==snapshot.length||files.some((x,i)=>x!==snapshot[i])){error.textContent='Lista plików zmieniła się. Pobierz szkic ponownie.';return}
+   const msg=mailFile(fields.recipient.value.trim(),fields.subject.value,content,attachments)
+   try{localStorage.setItem(key,JSON.stringify({job:fields.job.value,tel:fields.tel.value,advisorEmail:fields.advisorEmail.value}))}catch{}
+   const anchor=document.createElement('a')
+   anchor.href=URL.createObjectURL(new Blob([msg],{type:'message/rfc822'}));anchor.download=a.title.replace(/[^a-z0-9]/gi,'-')+'.eml';anchor.click()
+   setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
+  }catch{error.textContent='Sprawdź adres odbiorcy i dostępność załączników.'}
+  finally{submit.disabled=false}
  }
+
+
  dlg.showModal()
 }
 
