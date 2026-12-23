@@ -512,6 +512,16 @@ nav{overflow-y:auto}
 .stage-count{margin:14px 0}.stage-count div{height:7px;border-radius:6px;margin-top:6px}.stage-count b{float:right}
 @media(max-width:850px){.activity-charts,.daily{grid-template-columns:1fr}.work-select form label{grid-template-columns:1fr 90px 60px}}
 
+
+.cx .device-picker .hp-advanced{margin:0;padding:8px 12px;border:1px solid #d5e5ee;border-radius:10px;font-size:13px}
+.cx .hp-advanced summary{cursor:pointer;font-weight:650;color:#007770}
+.cx .hp-advanced>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}
+.cx .hp-advanced>div select{margin:0;min-width:0;width:100%}
+.cx dialog .hp-advanced label{display:flex;align-items:center;gap:7px;margin:5px 0}
+.cx .hp-advanced+.cx-row{gap:4px}
+.hp-results label:has(input:disabled){cursor:default;background:#f4f7f9;color:#47637a}
+.hp-results input:disabled~b{max-width:160px;color:#8f4e09;font-size:12px}
+@media(max-width:680px){.cx .hp-advanced>div{grid-template-columns:repeat(2,minmax(0,1fr))}.cx .device-picker:has(.hp-advanced[open]) .dp-list{min-height:180px}}
 /* Układ wspólny dla zespołu i demonstracji. Bez zmian w wydruku oferty. */
 .mobile-nav{display:none}
 @media screen{
@@ -1372,7 +1382,7 @@ nav{overflow-y:auto}
  }
  function add(s,p,value=p.cena_kat){
   if(!(value>0))throw Error('Podaj cenę netto')
-  const line={component:p.id,group:p.grupa,named:true,name:p.nazwa,brand:p.marka,code:p.kod,qty:1,unit:'szt.',price:value,discount:0,extra:0,device:false,url:Quote.productUrl(p.link),photo:p.imageKey}
+  const line={component:p.id,group:p.grupa,named:true,name:p.nazwa,brand:p.marka,code:p.kod,catalogPrice:p.cena_kat>0?Number(p.cena_kat):null,qty:1,unit:'szt.',price:value,discount:0,extra:0,device:false,url:Quote.productUrl(p.link),photo:p.imageKey}
   s.items.push(line)
  }
  function choose(db,s,esc,done){
@@ -1390,11 +1400,12 @@ nav{overflow-y:auto}
    input.disabled=custom.hidden=![...selected].some(p=>!p.cena_kat)
    input.required=!input.disabled
   }
+  const unavailable=p=>Pumps.included(s,p.marka,p.kod)?'Jednostka w zestawie':s.items.some(t=>t.component===p.id)?'Już dodano · zmień ilość w wycenie':''
   function show(){
    const words=query.value.trim().toLowerCase().split(/\s+/)
    const hits=data.filter(p=>(!group.value||group.value===p.grupa)&&(!brand.value||brand.value===p.marka)&&words.every(w=>search(p).includes(w)))
    const items=hits.slice(page*size,(page+1)*size)
-   list.innerHTML=items.map(p=>'<label><input type="checkbox" '+(selected.has(p)?'checked':'')+'>'+img(p)+'<span>'+esc(p.nazwa)+'<small>'+esc(p.kod)+' · '+groups[p.grupa]+'</small></span><b>'+price(p)+'</b></label>').join('')||'<p>Brak wyników. Zmień filtr.</p>'
+   list.innerHTML=items.map(p=>'<label><input type="checkbox" '+(unavailable(p)?'disabled':selected.has(p)?'checked':'')+'>'+img(p)+'<span>'+esc(p.nazwa)+'<small>'+esc(p.kod)+' · '+groups[p.grupa]+'</small></span><b>'+(unavailable(p)||price(p))+'</b></label>').join('')||'<p>Brak wyników. Zmień filtr.</p>'
    list.querySelectorAll('input').forEach((el,i)=>el.onchange=()=>{el.checked?selected.add(items[i]):selected.delete(items[i]);update()})
    get('[data-prev]').disabled=!page
    get('[data-next]').disabled=(page+1)*size>=hits.length
@@ -1407,7 +1418,7 @@ nav{overflow-y:auto}
   get('.hp-filters').oninput=()=>{page=0;show()}
   get('[data-close]').onclick=()=>dlg.close()
   dlg.onclose=()=>dlg.remove()
-  get('form').onsubmit=e=>{e.preventDefault();for(const p of selected)add(s,p,p.cena_kat||input.valueAsNumber);dlg.close();done()}
+  get('form').onsubmit=e=>{e.preventDefault();for(const p of selected)if(!unavailable(p))add(s,p,p.cena_kat||input.valueAsNumber);dlg.close();done()}
   show()
   dlg.showModal()
  }
@@ -1418,9 +1429,52 @@ const Pumps=(()=>{
  const mount='Montaż pompy ciepła z armaturą'
  const rows=db=>db.pumps||(typeof pumpDemo==='undefined'?[]:pumpDemo)
  const kw=v=>v?String(v).replace('.',',')+' kW':''
+ function equipment(p){
+  const s=p.specs
+  const tank=s.zasobnik_zew&&!/osobno/i.test(s.zasobnik_zew)?s.zasobnik_zew:''
+  const volume=s.zbiornik_l||Number(tank.match(/(\d+)\s*l\b/i)?.[1])||0
+  const mode=/do c\.w\.u\./i.test(p.nazwa)?'Tylko CWU':s.ech2o?'ECH₂O':s.zbiornik_l?'Ze zbiornikiem wbudowanym':tank?'Z zasobnikiem zewnętrznym':s.bez_zasobnika||/bez zbiornika|hydromoduł/i.test(p.nazwa)?'Bez zasobnika':'Pozostałe'
+  const type=mode==='Tylko CWU'?'Tylko CWU':s.ech2o?'ECH₂O':s.zrodlo_ciepla?'Gruntowa':/monoblok/i.test(p.nazwa)?'Monoblok':/hydromoduł|naścien/i.test(p.nazwa)?'Hydromoduł':s.zbiornik_l?'All-in-One':'Pozostałe'
+  return {mode,type,volume:volume?volume+' l':'',phase:s.faza?s.faza+' faz.':'',gas:(s.czynnik||'').replace('-',''),temperature:s.t_zasilania?s.t_zasilania+' °C':''}
+ }
+ function partType(item){
+  if(item.group==='zasobnik_cwu'&&!/^(?:wiszący )?(?:zasobnik|zbiornik)\b/i.test(item.name))return 'osprzet'
+  return item.group
+ }
+ function included(s,brand,code){
+  const key=t=>String(t||'').toUpperCase().trim()
+  return code&&s.items.some(t=>t.pump&&key(t.pump.marka)===key(brand)&&[t.pump.specs.out,t.pump.specs.in].some(v=>key(v)===key(code)))
+ }
+ function warning(s){
+  const p=s.items.find(t=>t.pump)?.pump
+  const extra=s.items.filter(i=>i.component)
+  const tanks=extra.filter(i=>partType(i)==='zasobnik_cwu')
+  const buffers=extra.filter(i=>partType(i)==='bufor_co'||(partType(i)==='zasobnik_cwu'&&/bufor CO/i.test(i.name)))
+  const count=items=>items.reduce((n,i)=>n+Number(i.qty),0)
+  const notices=[]
+  if(count(tanks)+(p&&equipment(p).volume?1:0)>1)notices.push('więcej niż jeden zasobnik CWU')
+  if(count(buffers)+(p?.specs.bufor_zew?1:0)>1)notices.push('więcej niż jeden bufor CO')
+  return notices.length?'Sprawdź zakres dostawy · '+notices.join(' i ')+'.':''
+ }
+ function problem(s){
+  const devices=s.items.filter(t=>t.device)
+  if(devices.length>1)return 'Dodaj każdą pompę jako osobny system lub wariant.'
+  const ids=new Set()
+  for(const i of s.items.filter(t=>t.device||t.component)){
+   if(!Number.isInteger(+i.qty)||+i.qty<1)return 'Podaj pełną liczbę sztuk urządzeń i komponentów.'
+   if(i.device&&s.rate!==7&&+i.qty!==1)return 'Każdą montowaną pompę dodaj jako osobny system.'
+   const pct=Math.round(+i.discount*100)+Math.round(+i.extra*100)
+   if(!(i.price>0)||Math.round(Math.round(+i.price*100)*(10000-pct)/10000)<1)return 'Podaj dodatnią cenę urządzenia lub komponentu po rabatach.'
+   if(!i.component)continue
+   if(included(s,i.brand,i.code))return 'Jednostka '+i.code+' jest już w zestawie. Usuń powtórzoną pozycję lub przenieś ją do osobnego systemu.'
+   if(ids.has(i.component))return 'Powtórzony komponent '+i.code+'. Zmień liczbę sztuk w jednej pozycji.'
+   ids.add(i.component)
+  }
+  return ''
+ }
  function name(p,short=false){
   const s=p.specs
-  const tank=s.zasobnik_zew?'Zewnętrzny zasobnik CWU '+s.zasobnik_zew:
+  const tank=s.zasobnik_zew?(/osobno/i.test(s.zasobnik_zew)?'Zasobnik CWU dobierany osobno':'Zewnętrzny zasobnik CWU '+s.zasobnik_zew):
    s.zbiornik_l?(s.ech2o?'ECH₂O ':short?'CWU ':'Z wbudowanym zasobnikiem CWU ')+s.zbiornik_l+' l':
    s.bez_zasobnika||/bez zbiornika/i.test(p.nazwa)?'Bez zasobnika CWU':''
   return [(short?'':'Pompa ciepła ')+p.marka+' '+p.seria,kw(p.moc_kw),s.typ,tank,s.bufor_zew&&'Bufor CO '+s.bufor_zew.replace(/^bufor CO\s+/i,''),
@@ -1434,7 +1488,7 @@ const Pumps=(()=>{
    (s.opis?'<p>'+esc(print&&s.opis.length>360?s.opis.slice(0,357).replace(/\s+\S*$/,'')+'…':s.opis)+'</p>':'')
  }
  function img(p){return '<img loading="lazy" alt="" src="'+quoteAssets[p.imageKey]+'">'}
- function printCard(p,esc,lines=[],catalog=[]){
+ function printCard(p,esc,lines=[],catalog=[],current=false){
   const s=p.specs
   const text=v=>esc(String(v??''))
   const grid=(header,rows,cls='')=>{
@@ -1454,12 +1508,12 @@ const Pumps=(()=>{
    ['Źródło ciepła',s.zrodlo_ciepla]
   ].filter(r=>r[1])
   const params='<div class="hp-params">'+data.map(([k,v])=>'<div>'+k+'<strong>'+text(v)+'</strong></div>').join('')+'</div>'
-  const tank=s.zasobnik_zew?'Zewnętrzny zasobnik CWU':s.zbiornik_l?(s.ech2o?'Zbiornik ECH₂O':'Zasobnik CWU')+' · '+s.zbiornik_l+' l':s.bez_zasobnika?'Bez wbudowanego zasobnika CWU':''
+  const tank=s.zasobnik_zew?(current&&/osobno/i.test(s.zasobnik_zew)?'Zasobnik CWU dobierany osobno':'Zewnętrzny zasobnik CWU'):s.zbiornik_l?(s.ech2o?'Zbiornik ECH₂O':'Zasobnik CWU')+' · '+s.zbiornik_l+' l':s.bez_zasobnika?'Bez wbudowanego zasobnika CWU':''
   const labels={zasobnik_cwu:'Zasobnik CWU',bufor_co:'Bufor CO',pompa_jedn_wew:'Jednostka wewnętrzna',pompa_jedn_zew:'Jednostka zewnętrzna'}
   const extra=[]
   for(const item of lines.filter(t=>t.component)){
    const group=item.group||catalog.find(v=>v.id===item.component)?.grupa||(/^(zasobnik|zbiornik) (CWU|c\.w\.u)/i.test(item.name)?'zasobnik_cwu':/^bufor/i.test(item.name)?'bufor_co':'')
-   if(!labels[group])continue
+   if(!labels[group]||current&&partType({...item,group})==='osprzet')continue
    const value=item.name.replace(/^(bufor (CO|wody grzewczej)|zasobnik CWU|zbiornik CWU|jednostka (wewnętrzna|zewnętrzna))\s+/i,'')
    extra.push([labels[group],(item.qty>1?item.qty+' × ':'')+value])
   }
@@ -1473,12 +1527,15 @@ const Pumps=(()=>{
   const end=full.slice(0,390).lastIndexOf('. ')
   const desc=full.length<=390?full:end>110?full.slice(0,end+1):full.slice(0,385).replace(/\s+\S*$/,'')+'…'
   const heading=intro.shift()||p.kod
-  if(external&&!s.zbiornik_l)intro.unshift('Zewnętrzny zasobnik CWU')
+  if(external&&!s.zbiornik_l){
+   if(current&&tank&&intro.includes(tank))intro.splice(intro.indexOf(tank),1)
+   intro.unshift('Zewnętrzny zasobnik CWU')
+  }
   return {heading,compact:extra.length>0,title:p.marka+' '+p.seria,hero:intro.map(v=>'<p>'+text(v)+'</p>').join('')+
     (s.foto_przyblizone?'<small>Zdjęcie poglądowe serii</small>':''),
    body:efficiency+params+units+(desc&&extra.length<4?'<h3>Opis zestawu</h3><div class="qc-desc">'+text(desc)+'</div>':'')}
  }
- return {mount,rows,name,facts,img,printCard}
+ return {mount,rows,name,facts,img,printCard,equipment,partType,included,problem,warning}
 })()
 
 const Multi=(()=>{
@@ -3734,13 +3791,16 @@ const Quote = (()=>{
   if(s.rate!==6&&s.rate!==7&&s.rate!==multiRate(n))return 'Dobierz montaż do liczby jednostek lub wybierz wycenę indywidualną.'
   return ''
  }
+ function systemIssue(s){
+  return s.type==='Pompa ciepła'?Pumps.problem(s):acProblem(s)
+ }
  function breakdown(v,vat){
   const sums=total(v,vat)
   let equipment=0,mounting=0,work=0
   for(const s of v.systems){
    const lines=rows(s)
    for(const row of lines){
-    if(row.device)equipment+=row.amount
+    if(row.device||row.component)equipment+=row.amount
     else if(row.sourceIndex==null&&row.unit==='kpl.')mounting+=row.amount
     else work+=row.amount
    }
@@ -3751,9 +3811,11 @@ const Quote = (()=>{
  function profit(v,vat,rates,materials,labor,target){
   const items=[],missing=[],sums=breakdown(v,vat)
   for(const s of v.systems){
-   if(!['Split','Multisplit'].includes(s.type)||acProblem(s)||!s.items.some(t=>t.device))return null
-   for(const row of s.items.filter(t=>t.device)){
-    const p=row.card||row.multi,brand=String(p?.marka||'').trim().toUpperCase()
+   const hp=s.type==='Pompa ciepła'
+   if(!hp&&!['Split','Multisplit'].includes(s.type)||systemIssue(s)||!s.items.some(t=>t.device||t.component))return null
+   for(const row of s.items.filter(t=>t.device||t.component)){
+    const p=row.card||row.multi||row.pump||(row.component?{marka:row.brand,cena_kat:row.catalogPrice}:null)
+    const brand=String(p?.marka||'').trim().toUpperCase()
     const discount=rates.get(brand)
     if(!p||!(p.cena_kat>0)||!validNumber(p.cena_kat)||!validNumber(discount)||discount>=100){
      missing.push(row.name);continue
@@ -3781,7 +3843,7 @@ const Quote = (()=>{
    if(!v.name.trim()||!v.systems.length)return 'Wariant '+(idx+1)+' wymaga nazwy i systemu.'
    for(const s of v.systems){
     const pre=v.name+' / '+s.type+' · '
-    const issue=acProblem(s)
+    const issue=systemIssue(s)
     if(issue)return pre+issue
     if(!s.items.length)return pre+'Dodaj urządzenie lub pozycję ręczną.'
     const [,base,limit,cost]=rates[s.rate]
@@ -3801,7 +3863,7 @@ const Quote = (()=>{
    if(!Number.isSafeInteger(total(v,q.vat).gross)||total(v,q.vat).gross<=0)return v.name+' · Sprawdź cenę końcową.'
   }
  }
- return {breakdown,profit,multiRate,acProblem,mount,mountName,productName,lineName,productUrl,types,rates,extras,sample,money,system,variant,rows,total,price,validate}
+ return {breakdown,profit,multiRate,acProblem,systemIssue,mount,mountName,productName,lineName,productUrl,types,rates,extras,sample,money,system,variant,rows,total,price,validate}
 })()
 if(typeof module!=='undefined')module.exports=Quote
 
@@ -3889,7 +3951,10 @@ function quotePages(q,no,esc,components=[]){
  const sheets=[],cards=[],destinations=[]
  const band=(l,r)=>`<div class="qp-band"><b>${esc(l)}</b><strong>${esc(r)}</strong></div>`
  const all=q.variants.flatMap(v=>v.systems)
- const types=[...new Set(all.map(s=>s.type==='Multisplit'?'Multi Split':s.type))]
+ const current=q.hpTerms===2
+ const isPump=s=>s.type==='Pompa ciepła'&&(!current||s.items.some(t=>t.device))
+ const categoryName=s=>s.type==='Multisplit'?'Multi Split':s.type==='Pompa ciepła'&&!isPump(s)?'Komponenty i prace':s.type
+ const types=[...new Set(all.map(categoryName))]
  const category=types.length>1?'Oferta łączona':types[0]
  const tag='<h3>Oferta handlowa　 /　 '+esc(category)+'</h3>'
  const heading=tag+'<h2>Zestawienie wariantów</h2>'
@@ -3901,18 +3966,35 @@ function quotePages(q,no,esc,components=[]){
   summary+=band(v.name,M(total.gross)+' brutto')
   let position=1
   v.systems.forEach((s,i)=>{
-   const room=(s.label||'').trim(),label=(s.type==='Multisplit'?'Multi Split':s.type)+(room?' · '+room:''),sum=total.systems[i]
+   const room=(s.label||'').trim(),label=categoryName(s)+(room?' · '+room:''),sum=total.systems[i]
    const lines=Q.rows(s)
-   if(lines.some(t=>t.component&&(t.group==='zasobnik_cwu'||/^(zasobnik|zbiornik) CWU/i.test(t.name)))){
+   if(lines.some(t=>t.component&&(current?Pumps.partType(t)==='zasobnik_cwu':t.group==='zasobnik_cwu'||/^(zasobnik|zbiornik) CWU/i.test(t.name)))){
     for(const t of lines)if(t.pump)t.name=t.name.replace(/ · Bez zasobnika CWU/i,' · Bez wbudowanego zasobnika CWU')
    }
-   const id=cards.length+1,back=sheets.length+2
-   summary+=`<div class="qp-list"><a href="#card-${id}">${esc(label)} <span>Karta produktu · str. <i data-sheet="${id}"></i> →</span></a>${lines.map((r,j)=>`<div class="qp-row"><span>${position+j}.　${esc(offerName(r))}</span><b>${r.qty} ${esc(r.unit)}${q.details?" × "+M(Math.round(r.amount/r.qty))+" netto":""}</b></div>`).join('')}</div>`
+   const id=cards.length+1
+   const lineBlock=(batch,start)=>batch.map((r,j)=>'<div class="qp-row"><span>'+(start+j)+'.　'+esc(offerName(r))+'</span><b>'+r.qty+' '+esc(r.unit)+(q.details?' × '+M(Math.round(r.amount/r.qty))+' netto':'')+'</b></div>').join('')
+   if(current&&weight>21){
+    if(i>0){sheets.push(summary);summary=heading+band(v.name+' · ciąg dalszy',M(total.gross)+' brutto')}
+    let used=0
+    for(let n=0;n<lines.length;n++){
+     const cost=Math.max(1,Math.ceil(offerName(lines[n]).length/(q.details?42:60)))
+     if(used&&used+cost>15){
+      sheets.push(summary+'</div>');summary=heading+band(v.name+' · ciąg dalszy',M(total.gross)+' brutto')
+      used=0
+     }
+     if(!used)summary+='<div class="qp-list"><a href="#card-'+id+'">'+esc(label)+' <span>Karta produktu · str. <i data-sheet="'+id+'"></i> →</span></a>'
+     summary+=lineBlock([lines[n]],position+n)
+     used+=cost
+    }
+    summary+='</div>'
+   }
+   const back=sheets.length+2
+   if(!current||weight<=21)summary+=`<div class="qp-list"><a href="#card-${id}">${esc(label)} <span>Karta produktu · str. <i data-sheet="${id}"></i> →</span></a>${lineBlock(lines,position)}</div>`
    const product=s.items.find(r=>r.device)||s.items[0],image=product.photo
    const spec=product.card?splitSpec(product.card,esc,true):quoteSpec(image),title=product.named?product.name:spec?.title||Quote.lineName(product)
    const link=r=>Q.productUrl(r.url)?`<a href="${esc(Q.productUrl(r.url))}" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>`:''
    const single=v.systems.length===1
-   const pump=product.pump&&Pumps.printCard(product.pump,esc,lines,components)
+   const pump=product.pump&&Pumps.printCard(product.pump,esc,lines,components,current)
    const detail=pump?[]:lines.filter(r=>q.details||!spec||r!==lines[0]&&!(r.name.startsWith('Montaż klimatyzatora split ')&&s.rate<=2))
    const range=lines.length===1?'Pozycja '+position:'Pozycje '+position+'–'+(position+lines.length-1)
    position+=lines.length
@@ -3949,9 +4031,9 @@ function quotePages(q,no,esc,components=[]){
    }
    destinations.push({name:room||s.type,next:moreParts.length?{label:'Zakres dostawy i prac'}:v.systems[i+1]})
 
-   const warranty=s.type==='Pompa ciepła'?pumpWarranty(product.pump?.marka||product.brand||product.marka):spec?.warranty
-   const service=s.type==='Pompa ciepła'?'Wymagany jeden przegląd serwisowy w roku':spec?.service
-   cards.push(`<div class="qc${pump?' hp-print'+(detail.length||pump?.compact?' hp-tight':''):''}"><h3>System ${i+1} z ${v.systems.length}　 /　 ${esc(s.type)}</h3><h2>${esc(room||pump?.title||(product.card?offerName(product):title))}</h2>
+   const warranty=isPump(s)?pumpWarranty(product.pump?.marka||product.brand||product.marka):spec?.warranty
+   const service=isPump(s)?'Wymagany jeden przegląd serwisowy w roku':spec?.service
+   cards.push(`<div class="qc${pump?' hp-print'+(detail.length||pump?.compact?' hp-tight':''):''}"><h3>System ${i+1} z ${v.systems.length}　 /　 ${esc(current?categoryName(s):s.type)}</h3><h2>${esc(room||pump?.title||(product.card?offerName(product):title))}</h2>
    <div class="qc-note">${range}　 ·　 ${pump&&s.rate===6?Pumps.mount:installation}</div>
    <div class="qp-hero">
    ${image&&quoteAssets[image]&&Object.hasOwn(quoteAssets,image)?'<img referrerpolicy="no-referrer" class="qp-device" alt="" src="'+quoteAssets[image]+'">':''}
@@ -3959,8 +4041,8 @@ function quotePages(q,no,esc,components=[]){
    ${pump?pump.hero:spec?'<p>'+spec.model+'</p><p>Moc chłodnicza　·　'+(spec.power||'5,0')+' kW</p>':''}${!product.named&&product.card?.color?'<p>Kolor　·　'+esc(product.card.color)+'</p>':''}${link(product)}</div></div>
    ${pump?pump.body:spec?spec.html:quoteFeatures(image,esc)}
    ${detail.length?'<h3>'+(spec&&!q.details?'Pozostałe pozycje':'Zakres dostawy i prac')+'</h3>':''}${detail.map(r=>`<div class="qp-row"><span>${esc(offerName(r))} ${r!==lines[0]?link(r):''}</span><b>${r.qty} ${esc(r.unit)}${q.details?' × '+M(Math.round(r.amount/r.qty))+' netto':''}</b></div>`).join('')}</div>
-   <div class="qp-end">${guaranteeBox(s,warranty,service)}
-   ${band((room||s.type)+'　 /　 '+M(sum.gross)+' brutto',v.name+'　 /　 '+M(total.gross)+' brutto')}<div class="qc-nav"><a href="#page-${back}">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>`)
+   <div class="qp-end">${current&&s.type==='Pompa ciepła'&&!isPump(s)?'<div class="qc-guarantee">Warunki gwarancji zgodnie z dokumentacją dostarczonych elementów.</div>':guaranteeBox(s,warranty,service)}
+   ${band((room||(current?categoryName(s):s.type))+'　 /　 '+M(sum.gross)+' brutto',v.name+'　 /　 '+M(total.gross)+' brutto')}<div class="qc-nav"><a href="#page-${back}">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>`)
    moreParts.forEach((batch,j)=>{
     destinations.push({name:'Zakres dostawy i prac',next:j+1<moreParts.length?{label:'Kolejne pozycje'}:v.systems[i+1]})
     cards.push('<div class="qc hp-print"><h3>'+esc(v.name)+'　 /　 '+esc(label)+'</h3><h2>Zakres dostawy i prac</h2>'+
@@ -3994,14 +4076,14 @@ function quotePages(q,no,esc,components=[]){
  '<div class="q-author"><strong><small>Opiekun oferty</small>'+esc(q.author)+'</strong><span>'+(bartek?'+48 500 191 918　 ·　 b.przybylski@4climat.pl':'kontakt@4climat.pl')+'</span></div></div>'
  const installed=s=>s.rate!==7
  const ac=s=>installed(s)&&['Split','Multisplit'].includes(s.type)
- const hp=s=>installed(s)&&s.type==='Pompa ciepła'
+ const hp=s=>installed(s)&&isPump(s)
  const fitting=all.some(installed)
  function block(test,name,body){
   const vs=q.variants.filter(v=>v.systems.some(test))
   if(!vs.length)return ''
   return '<h3>'+esc(name)+(vs.length===q.variants.length?'':'　·　'+vs.map(v=>esc(v.name)).join(', '))+'</h3>'+body
  }
- const extraTypes=[...new Set(all.filter(s=>installed(s)&&!ac(s)&&!hp(s)).map(s=>s.type))]
+ const extraTypes=[...new Set(all.filter(s=>installed(s)&&!ac(s)&&!hp(s)).map(s=>current?categoryName(s):s.type))]
  const warranty=[...new Set(all.flatMap(s=>s.items.map(r=>{
   if(!r.device)return ''
   if(s.type==='Pompa ciepła'&&!r.component){const brand=r.pump?.marka||r.brand||r.marka;const term=pumpWarranty(brand);return term?'Pompa ciepła '+brand+' — '+term+'.':''}
@@ -4014,10 +4096,10 @@ function quotePages(q,no,esc,components=[]){
  const terms=`<div class="qe ${all.some(ac)&&all.some(hp)?'mixed':''}"><h3>Oferta handlowa　 /　 ${esc(category)}</h3><h2>Ogólne warunki sprzedaży</h2>
  <h3>Zakres ceny</h3>Cena obejmuje urządzenia, materiały i prace wymienione w wybranym wariancie. Warunki montażu dotyczą wyłącznie systemów z montażem.
  ${block(ac,'Montaż podstawowy klimatyzacji','<ul><li>Do 3 m instalacji chłodniczej na jednostkę wewnętrzną, w korytku lub w bruździe.</li><li>Bruzdowanie do 3 m, również w żelbecie.</li><li>Jeden otwór w ścianie do 25 cm grubości i montaż jednostek do wysokości 3 m.</li><li>Grawitacyjne odprowadzenie skroplin do 6 m do przygotowanego odpływu lub na balkon.</li><li>Podstawy antywibracyjne lub wspornik przy montażu agregatu na elewacji.</li><li>Podłączenie do istniejącej instalacji elektrycznej do 3 m.</li><li>Wykonanie próżni, próba szczelności, uruchomienie i przeszkolenie z obsługi.</li></ul>')}
- ${block(hp,'Montaż pompy ciepła','<ul><li>Ustawienie jednostki zewnętrznej na przygotowanym fundamencie lub konsoli do 3 m wysokości.</li><li>Montaż jednostki wewnętrznej w pomieszczeniu technicznym.</li><li>Połączenie jednostek do 5 m, podłączenie do istniejącej instalacji CO i CWU, grupa bezpieczeństwa i naczynie przeponowe, jeżeli nie są wbudowane.</li><li>Podłączenie do istniejącej rozdzielnicy do 5 m.</li><li>Konfiguracja sterownika, próba szczelności, uruchomienie i szkolenie.</li></ul><b>Poza zakresem montażu</b> — modernizacja CO i CWU, bufor i zasobnik CWU niewymienione w wariancie, nowy obwód zasilający, prace budowlane i wykończeniowe i wymiana grzejników.')}
- ${extraTypes.map(t=>block(s=>installed(s)&&s.type===t,t,'Zakres prac zgodnie z pozycjami na karcie tego systemu.')).join('')}
+ ${block(hp,'Montaż pompy ciepła','<ul><li>Ustawienie jednostki zewnętrznej na przygotowanym fundamencie lub konsoli do 3 m wysokości.</li><li>Montaż jednostki wewnętrznej w pomieszczeniu technicznym.</li><li>Połączenie jednostek do '+(current?'6':'5')+' m, podłączenie do istniejącej instalacji CO i CWU, grupa bezpieczeństwa i naczynie przeponowe, jeżeli nie są wbudowane.</li><li>Podłączenie do istniejącej rozdzielnicy do 5 m.</li><li>Konfiguracja sterownika, próba szczelności, uruchomienie i szkolenie.</li></ul><b>Poza zakresem montażu</b> — modernizacja CO i CWU, bufor i zasobnik CWU niewymienione w wariancie, nowy obwód zasilający, prace budowlane i wykończeniowe i wymiana grzejników.')}
+ ${extraTypes.map(t=>block(s=>installed(s)&&(current?categoryName(s):s.type)===t,t,'Zakres prac zgodnie z pozycjami na karcie tego systemu.')).join('')}
  ${fitting?'<h3>Prace dodatkowe</h3>Prace i materiały ponad uzgodniony zakres wyceniamy przed wykonaniem. Rozpoczynamy je po akceptacji wyceny.<h3>Po stronie klienta</h3>Dostęp do miejsc montażu, sprawna instalacja elektryczna, wymagane zgody na montaż i zagospodarowanie opakowań oraz odpadów po montażu.':''}
- <h3>Gwarancja</h3>${fitting?'Montaż 4Climat — 24 miesiące.<br>':''}${warranty.map(w=>esc(w)+'<br>').join('')}${all.some(s=>s.type==='Pompa ciepła')?'Każda pompa ciepła wymaga jednego przeglądu serwisowego w roku.<br>':''}Warunki gwarancji urządzeń i częstotliwość płatnych przeglądów określa książeczka gwarancyjna producenta.
+ <h3>Gwarancja</h3>${fitting?'Montaż 4Climat — 24 miesiące.<br>':''}${warranty.map(w=>esc(w)+'<br>').join('')}${all.some(isPump)?'Każda pompa ciepła wymaga jednego przeglądu serwisowego w roku.<br>':''}Warunki gwarancji urządzeń i częstotliwość płatnych przeglądów określa książeczka gwarancyjna producenta.
  <h3>Stawka VAT</h3>W kalkulacji przyjęto stawkę VAT ${q.vat}%.</div>`
  const order=`<div class="qe order"><h3>Oferta ważna do ${until}</h3><h2>Jak zamówić${fitting?' montaż':''}?</h2>
  <div class="q-step"><b>Wybierz wariant</b>Podaj numer oferty i wybrany wariant w wiadomości na kontakt@4climat.pl lub odwiedź salon w galerii DOMAR.</div>
@@ -4163,7 +4245,7 @@ function mailIdentity(advisor,email){
   phone:'+48 500 191 918',role:'Doradca techniczno-handlowy'}
 }
 function mailModel(v){
- const types=[...new Set(v.systems.map(s=>s.type==='Multisplit'?'Multi Split':s.type))]
+ const types=[...new Set(v.systems.map(s=>s.type==='Multisplit'?'Multi Split':s.type==='Pompa ciepła'&&!s.items.some(t=>t.device)?'Komponenty i prace':s.type))]
  const devices=v.systems.flatMap(s=>s.items.filter(t=>t.device))
  const units=devices.filter(t=>!t.multi?.out)
  const labels=(units.length?units:devices).map(t=>{
@@ -4171,9 +4253,18 @@ function mailModel(v){
   const brand=p.marka||t.brand||''
   const model=p.seria||p.model||p.kod
   const power=p.moc_kw&&p.kind!=='Rekuperator'?String(p.moc_kw).replace('.',',')+' kW':''
+  if(t.pump){
+   const f=Pumps.equipment(p)
+   const sys=v.systems.find(s=>s.items.includes(t))
+   const tank=sys.items.find(i=>i.component&&Pumps.partType(i)==='zasobnik_cwu')
+   const external=tank?.name.match(/(\d+)\s*l\b/i)?.[1]
+   const volume=external?'CWU '+external+' l':f.volume?(p.specs.ech2o?'ECH₂O ':'CWU ')+f.volume:''
+   const code=p.kod||p.specs.in
+   return [[brand,model,power].filter(Boolean).join(' '),volume,code,f.phase].filter(Boolean).join(' · ')
+  }
   return model?[brand,model,power].filter(Boolean).join(' '):String(t.name||'').replace(/^Klimatyzator (Split )?/i,'')
  }).filter(Boolean)
- const detail=[...new Set(labels)].slice(0,2).join(' / ')
+ const detail=[...new Set(labels)].slice(0,2).join(' / ')||v.systems.flatMap(s=>s.items.filter(t=>t.component).map(t=>t.name)).slice(0,2).join(' / ')
  const total=units.reduce((s,t)=>s+Number(t.qty||1),0)
  const info=[types.join(' + '),total>1&&types.length===1&&['Split','Multi Split'].includes(types[0])?'Liczba jednostek wewnętrznych · '+total:'',detail].filter(Boolean).join(' · ')
  return info.length>105?info.slice(0,102).trim()+'…':info
@@ -4465,6 +4556,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   client:offerSnapshot(c,x),variants:[Q.variant(1,x.scope)],discounts:{}})
  let q=record?structuredClone(record.quote):newQuote(),index=0,preview=!!record,locked=!!record,busy=false
  if(resume)q=structuredClone(resume.payload)
+ if(!locked&&q.variants.some(v=>v.systems.some(s=>s.type==='Pompa ciepła')))q.hpTerms=2
  if(!record&&!resume){q.variants.forEach(v=>v.caption??='')}
  let token=resume?.token,baseline=JSON.stringify(q),timer,pending,failed=false
  const status=msg=>{const el=root.querySelector('.q-tools [role=status]');if(el)el.textContent=msg}
@@ -4524,12 +4616,14 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
  }
  function systemView(s,i){
   const [,,limit,cost]=Q.rates[s.rate]
+  const hp=s.type==='Pompa ciepła',hasPump=hp&&s.items.some(t=>t.device)
   const hasSplit=s.type==='Split'&&s.items.some(t=>t.device)&&s.rate!==7
   const indoor=s.items.filter(t=>t.multi&&!t.multi.out).length
   const available=s.type!=='Multisplit'&&catalogue.some(row=>row[0]===s.type)
   const profiles=Q.rates.map(([n,p],j)=>[j,j===6&&s.type==='Pompa ciepła'?Q.mount:(j<=2?Q.mountName(j,n,Q.rates[j][2]):n)+(p?' · '+p+' zł':'')]).filter(([j])=>j>=6||(s.type==='Split'&&j<3)||(s.type==='Multisplit'&&j>=3&&j<6&&(!indoor||j===Q.multiRate(indoor)||j===s.rate)))
   return `<article data-system="${i}"><div class="cx-row"><h2>${i+1}. ${esc(s.type)}</h2><div class="cx-buttons">${btn('Kopiuj system','copySys',i)}${btn('Usuń','delSys',i)}</div></div>
-  ${s.type==='Multisplit'&&!s.label?'':field(s,'label','Pomieszczenie','text','placeholder="np. Salon"')}
+  ${s.type==='Multisplit'&&!s.label?'':field(s,'label',hp?'Opis systemu (opcjonalnie)':'Pomieszczenie','text',hp?'placeholder="np. Budynek główny"':'placeholder="np. Salon"')}
+  ${hp&&s.rate===6?'<small>Połączenie jednostek do 6 m · podłączenie do rozdzielnicy do 5 m. Komponenty wybierasz ręcznie.</small>':''}
 
   <h3>Urządzenia i prace</h3>
   ${s.type==='Multisplit'?btn(s.multiBrand?'Zmień zestaw Multi Split':'Dobierz zestaw Multi Split','multi',i,'cx-main')+'<p>'+esc(s.multiBrand?'Producent · '+s.multiBrand:'Wybierz agregat i jednostki do poszczególnych pomieszczeń.')+'</p>':''}
@@ -4548,9 +4642,9 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   ${it.device||it.component?field(it,'discount','Rabat (%)','number','required')+field(it,'extra','Dodatkowy (pp)','number','required'):''}</div>
   <small data-sub></small></div>`).join('')}
 
-  <div class="cx-buttons quote-actions">${hasSplit?btn("+ Kolejne pomieszczenie","nextSplit",i,"cx-main"):available?btn("+ Dodaj urządzenie","pickDevice",i,"cx-main"):""}
+  <div class="cx-buttons quote-actions">${hasPump?btn('+ Kolejna pompa','add',Q.types.indexOf('Pompa ciepła')):hasSplit?btn("+ Kolejne pomieszczenie","nextSplit",i,"cx-main"):available?btn("+ Dodaj urządzenie","pickDevice",i,"cx-main"):""}
   ${btn("+ Prace dodatkowe","services",i)}
-  ${s.type==='Pompa ciepła'?btn('+ Komponenty i akcesoria','parts',i):''}${btn('+ Pozycja ręczna','manual',i)}${s.multiBrand||hasSplit?'':btn('+ Własne urządzenie','device',i)}</div>
+  ${s.type==='Pompa ciepła'?btn('+ Komponenty i akcesoria','parts',i):''}${btn('+ Pozycja ręczna','manual',i)}${s.multiBrand||hasSplit||hasPump?'':btn('+ Własne urządzenie','device',i)}</div>
   <h3>Montaż</h3><div class="q-fields"><label>Zakres i cena netto<select data-rate title="${esc(s.rate===6&&s.type==='Pompa ciepła'?Q.mount:'Zakres montażu')}">${options(profiles,s.rate)}</select>${s.type==='Pompa ciepła'&&s.rate===6?'<small>'+esc(Q.mount)+'</small>':''}</label>
   ${s.rate===6?field(s,'install','Montaż netto (zł)','number','required'):''}</div>
   ${limit&&s.length>limit?'<div class="q-fields">'+field(s,'length','Trasa z wcześniejszej wyceny (m)','number','required')+(!cost?field(s,'extraRate','Dopłata netto za 1 m','number'):'')+'</div>':''}
@@ -4576,7 +4670,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
 
 
    el.querySelectorAll('[data-sub]').forEach((n,j)=>n.textContent='Wartość netto · '+M(rows[j].amount))
-   const issue=Q.acProblem(s),alert=el.querySelector('[data-ac-error]')
+   const issue=Q.systemIssue(s)||(s.type==='Pompa ciepła'&&Pumps.warning(s))||'',alert=el.querySelector('[data-ac-error]')
    alert.hidden=!issue;alert.textContent=issue
    el.querySelector('[data-route]').textContent=limit?limit+' m w cenie · '+(s.length>limit?'dodatkowo '+Math.round((s.length-limit)*100)/100+' m × '+(cost||s.extraRate||'…')+' zł netto':'dodatkowe metry dodaj z cennika'):''
    el.querySelector('[data-total]').textContent=M(t.systems[i].gross)+' brutto'
@@ -4596,6 +4690,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    el.append(hint)})
  }
  function syncTerms(){
+  if(q.variants.some(v=>v.systems.some(s=>s.type==='Pompa ciepła')))q.hpTerms=2
   for(const v of q.variants)for(const sys of v.systems){
    if(sys.items.some(t=>t.multi))Object.assign(sys,multiTerms(sys,db.splits))
   }
@@ -4649,11 +4744,18 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    }
    warn(msg)
   }
+  if(!msg){
+   const warnings=q.variants.flatMap(v=>v.systems.map((s,i)=>{
+    const notice=s.type==='Pompa ciepła'&&Pumps.warning(s)
+    return notice?v.name+' · system '+(i+1)+' · '+notice:''
+   }).filter(Boolean))
+   if(warnings.length&&!confirm(warnings.join('\n')+'\nCzy dodatkowe elementy są celowe?'))return false
+  }
   return !msg
  }
  function attach(s,p){
   if(p.hp){
-   Object.assign(s.items.at(-1),{named:true,pump:structuredClone(p),name:Pumps.name(p,true),discount:0})
+   Object.assign(s.items.at(-1),{named:true,pump:structuredClone(p),name:Pumps.name(p,true)+' · '+p.kod,discount:0})
    return
   }
   const {img,...card}=p
@@ -4706,15 +4808,27 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   const dlg=document.createElement('dialog'),swap=j!=null
   dlg.className='device-picker'
   root.querySelector('.quote').append(dlg)
+  const hp=s.type==='Pompa ciepła'
   const entries=catalogue.map((row,id)=>({row,id})).filter(x=>x.row[0]===s.type)
+  const filters=hp?[['type','Typ modułu'],['mode','Konfiguracja CWU'],['volume','Pojemność'],['phase','Zasilanie'],['gas','Czynnik'],['temperature','Temperatura zasilania']]:[]
+  if(hp)for(const e of entries)e.facts=e.row[7]?Pumps.equipment(e.row[7]):{}
+  const hpFields=filters.map(([k,label])=>{
+   const values=[...new Set(entries.map(e=>e.facts[k]).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pl',{numeric:true}))
+   return '<select aria-label="'+label+'" data-hp="'+k+'"><option value="">'+label+'</option>'+options(values.map(n=>[n,n]))+'</select>'
+  }).join('')
   const brands=[...new Set(entries.map(x=>x.row[1]).filter(Boolean))].sort()
   const powers=[...new Set(entries.map(x=>Number(x.row[7]?.moc_kw)).filter(Boolean))].sort((a,b)=>a-b)
   const kw=n=>String(n).replace('.',',')+' kW'
   dlg.innerHTML=`<div class="cx-row"><div><small>${esc(s.type)} · ${esc(s.label||selected().name)}</small><h2>${swap?'Zmień model':'Wybierz urządzenie'}</h2></div><button type="button" data-exit>Zamknij</button></div>
-  <div class="dp-bar"><input autofocus type="search" aria-label="Szukaj urządzenia" placeholder="Seria, model lub kod…"><select aria-label="Producent"><option value="">Wszystkie marki</option>${options(brands.map(b=>[b,b]))}</select><select aria-label="Moc chłodnicza" ${powers.length?'':'hidden'}><option value="">Każda moc</option>${options(powers.map(n=>[n,kw(n)]))}</select></div>
+  <div class="dp-bar"><input autofocus type="search" aria-label="Szukaj urządzenia" placeholder="Seria, model lub kod…"><select aria-label="Producent"><option value="">Wszystkie marki</option>${options(brands.map(b=>[b,b]))}</select><select aria-label="${hp?'Moc zestawu':'Moc chłodnicza'}" ${powers.length?'':'hidden'}><option value="">Każda moc</option>${options(powers.map(n=>[n,kw(n)]))}</select></div>
+  ${hp?'<details class="hp-advanced"><summary>Filtry pomp i dokładny kod</summary><div>'+hpFields+'</div><label><input type="checkbox" data-hp-exact> Dokładny kod zestawu lub jednostki</label></details>':''}
   <div class="cx-row"><span role="status"></span><button type="button" data-clear>Wyczyść filtry</button></div>
   <div class="dp-list"></div><div class="cx-row dp-foot"><button data-prev>← Wstecz</button><span></span><button data-next>Dalej →</button></div>`
   const get=sel=>dlg.querySelector(sel),search=get('input'),[brand,power]=dlg.querySelectorAll('select')
+  const hpInputs=filters.map(([k])=>[k,get('[data-hp="'+k+'"]')])
+  const exact=hp?get('[data-hp-exact]'):null
+  for(const [,el] of hpInputs)el.onchange=()=>show()
+  if(exact)exact.onchange=()=>show()
   const series=document.createElement('select')
   series.setAttribute('aria-label','Seria producenta')
   power.before(series)
@@ -4744,9 +4858,13 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   function show(n=0){
    page=n
    const words=search.value.toLowerCase().trim().replaceAll(',','.').split(/\s+/)
-   const matches=entries.filter(({row:[,b,name,,,,,p]})=>{
+   const code=t=>String(t||'').replace(/\s/g,'').toUpperCase()
+   const precise=exact?.checked&&search.value.trim()
+   const matches=entries.filter(({row:[,b,name,,,,,p],facts})=>{
+    if(hpInputs.some(([k,el])=>el.value&&facts[k]!==el.value))return false
+    if(precise&&![p?.kod,p?.specs.out,p?.specs.in].some(v=>code(v)===code(search.value)))return false
     const text=[b,name,p?.specs.in,p?.specs.out,p?.kod,p?.specs.catalog_number,p?.seria,p?.color,p?.moc_kw].join(' ').toLowerCase().replaceAll(',','.')
-    return (!series.value||series.value===p?.seria)&&(!brand.value||brand.value===b)&&(!power.value||Number(p?.moc_kw)===Number(power.value))&&words.every(w=>text.includes(w))
+    return (!series.value||series.value===p?.seria)&&(!brand.value||brand.value===b)&&(!power.value||Number(p?.moc_kw)===Number(power.value))&&(precise||words.every(w=>text.includes(w)))
    })
    get('[role=status]').textContent='Wyniki · '+matches.length+' / '+entries.length
    list.innerHTML=matches.slice(n*size,(n+1)*size).map(({id,row:[,b,name,price,,photo,,p]})=>{
@@ -4761,7 +4879,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   }
   dlg.onclose=()=>dlg.remove()
   get('[data-exit]').onclick=()=>dlg.close()
-  get('[data-clear]').onclick=()=>{search.value=brand.value=power.value='';refreshSeries();show()}
+  get('[data-clear]').onclick=()=>{search.value=brand.value=power.value='';for(const [,el] of hpInputs)el.value='';if(exact)exact.checked=false;refreshSeries();show()}
   get('[data-prev]').onclick=()=>show(page-1)
   get('[data-next]').onclick=()=>show(page+1)
   brand.onchange=()=>{refreshSeries();show()}
@@ -4776,7 +4894,8 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    if(!ids.length)return
    const base=selected(),pos=base.systems.indexOf(s),template=structuredClone(base)
    const devices=s.items.flatMap((it,k)=>it.device?[k]:[])
-   const replace=swap?j:ids.length>1&&['Split','Pompa ciepła'].includes(s.type)&&devices.length===1?devices[0]:null
+   const replace=swap?j:(hp||ids.length>1)&&['Split','Pompa ciepła'].includes(s.type)&&devices.length===1?devices[0]:null
+   if(hp&&s.items.some(t=>t.component)&&!confirm('Wybrane ręcznie komponenty pozostaną w wycenie. Sprawdź ich zgodność z każdym nowym modelem. Kontynuować?'))return
    if(!swap&&replace!=null&&!confirm('Zastąpić dotychczasowe urządzenie wybranymi modelami? Pierwszy trafi do bieżącego wariantu.'))return
    if(s.type==='Split'&&s.rate<=2&&s.length>Q.rates[s.rate][2]&&ids.some(id=>catalogue[id][4]===6)&&!confirm('Model wymaga wyceny indywidualnej. Uwzględnij w niej dopłatę za trasę. Kontynuować?'))return
    const names=new Set(q.variants.map(v=>v.name))
@@ -4839,17 +4958,19 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    const t=totals[i],error=issues[i]
    const diff=t.gross-min
    const systems=v.systems.map(s=>{
-    const names=s.items.filter(p=>p.device).map(p=>p.multi?[(p.multi.room||'').trim(),p.multi.kod].filter(Boolean).join(' · '):Q.lineName(p))
+    const names=s.items.filter(p=>p.device||p.component).map(p=>p.multi?[(p.multi.room||'').trim(),p.multi.kod].filter(Boolean).join(' · '):Q.lineName(p))
     return '<div><b>'+esc(s.label||s.type)+'</b> · '+esc(names.join(' / ')||'Brak urządzeń')+'</div>'
    }).join('')
-   const jobs=v.systems.flatMap(s=>Q.rows(s).filter(p=>!p.device).map(p=>'<div>'+esc(s.label||s.type)+' · '+esc(p.name)+' · '+p.qty+' '+esc(p.unit)+' · '+M(p.amount)+'</div>'))
-   let detail='<div class="q-numbers">'+label('Urządzenia netto',t.equipment)+label('Montaż netto',t.mounting)+label('Inne prace netto',t.work)+label('Razem netto',t.net)+'</div>'+
+   const jobs=v.systems.flatMap(s=>Q.rows(s).filter(p=>!p.device&&!p.component).map(p=>'<div>'+esc(s.label||s.type)+' · '+esc(p.name)+' · '+p.qty+' '+esc(p.unit)+' · '+M(p.amount)+'</div>'))
+   let detail='<div class="q-numbers">'+label('Urządzenia i komponenty netto',t.equipment)+label('Montaż netto',t.mounting)+label('Inne prace netto',t.work)+label('Razem netto',t.net)+'</div>'+
     (jobs.length?'<details><summary>Montaż i prace ('+jobs.length+')</summary>'+jobs.join('')+'</details>':'')
    if(privateView){
     const costs=Q.profit(v,q.vat,rates)
-    const entry=estimates.get(v)||{materials:0}
+    const noInstall=v.systems.every(s=>s.rate===7)
+    const previous=estimates.get(v)
+    const entry=previous?.noInstall===noInstall?previous:{materials:previous?.materials??0,labor:noInstall?0:'',noInstall}
     estimates.set(v,entry)
-    detail=error?'':!costs?'<p>Obliczenia wymagają wyłącznie zestawów Split lub Multi Split z urządzeniami.</p>':
+    detail=error?'':!costs?'<p>Rentowność wymaga urządzeń Split, Multi Split lub pomp ciepła i ich komponentów z katalogu.</p>':
      costs.missing?'<p>Brak ceny katalogowej lub rabatu dla pozycji · '+esc(costs.missing.join(', '))+'</p>':
      '<div class="q-numbers">'+label('Sprzedaż netto',costs.net)+label('Zakup urządzeń netto',costs.purchase)+'</div>'+
      '<details><summary>Koszty zakupu i rabaty</summary>'+costs.items.map(p=>'<div>'+esc(p.name)+' × '+p.qty+' · rabat '+p.discount+'% · '+M(p.cost)+'</div>').join('')+'</details>'+
@@ -4859,7 +4980,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
     (error?'<p class="price-alert">'+esc(error)+'</p>':'<div class="cx-row q-sum"><strong>'+M(t.gross)+' brutto</strong><span>'+(diff===0?'Najniższa cena':'+'+M(diff)+' względem najtańszego')+'</span></div>')+detail+'</article>'
   }
   dlg.innerHTML='<div class="cx-row"><h2>'+(privateView?'Rentowność wariantów':'Porównanie wariantów')+'</h2><button type="button" data-dismiss>Zamknij</button></div>'+
-   (privateView?'<p>Tylko wewnętrznie. Rabaty zakupowe liczymy od ceny katalogowej urządzeń w ofercie. Wpisz koszt podwykonawcy razem z materiałami. W pozostałych kosztach uwzględnij wyłącznie dodatkowe wydatki 4Climat. Dane kosztowe znikną po opuszczeniu kreatora.</p>':'<p>Kwoty brutto zawierają VAT '+q.vat+'%. Porównanie pomija niekompletne warianty przy ustalaniu najniższej ceny.</p>')+
+   (privateView?'<p>Tylko wewnętrznie. Rabaty zakupowe liczymy od cen katalogowych urządzeń i komponentów. Pozycje ręczne spoza katalogu uwzględnij w innych kosztach. Wpisz koszt podwykonawcy razem z materiałami. W pozostałych kosztach uwzględnij wyłącznie dodatkowe wydatki 4Climat. Dane kosztowe znikną po opuszczeniu kreatora.</p>':'<p>Kwoty brutto zawierają VAT '+q.vat+'%. Porównanie pomija niekompletne warianty przy ustalaniu najniższej ceny.</p>')+
    '<div class="q-compare-grid">'+q.variants.map(row).join('')+'</div>'
   function compute(el){
    const v=q.variants[Number(el.dataset.row)],cost=estimates.get(v),out=el.querySelector('.q-margin-result')
