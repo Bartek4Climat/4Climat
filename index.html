@@ -1320,7 +1320,6 @@ nav{overflow-y:auto}
  .cx .mail-dialog .mail-settings>label:first-child{margin-top:0}
  .cx .mail-dialog label[hidden]{display:none}
  .cx .mail-dialog fieldset p{margin:6px 0;line-height:1.45}
- .cx .mail-dialog .mail-check{display:flex;align-items:center;gap:6px}
  .cx .mail-dialog input[type=file]{font-size:12px;padding:8px}
  .cx .mail-dialog .mail-person{background:#edf6f6;border-radius:10px;padding:12px 14px}
  .cx .mail-dialog summary{cursor:pointer;font-weight:650;color:#006e68;font-size:13px}
@@ -4804,7 +4803,7 @@ function mailModel(v){
  return info.length>105?info.slice(0,102).trim()+'…':info
 }
 function mailSelection(a){
- return a.quote.variants.map((v,i)=>({v,i,price:Quote.total(v,a.quote.vat).gross}))
+ return a.quote.variants.map((v,i)=>({v,i}))
 }
 function mailDescription(t){
  const short=(t.card||t.multi||t.pump)?.mailText?.trim()
@@ -4886,11 +4885,24 @@ function offerMail(a,note,esc,contact={},options={}){
  const heading=title=>block('<b>'+title+'</b>','padding:24px 12px 9px;font-size:20px;line-height:26px;border-bottom:2px solid #009b98')
  const link=(url,title)=>'<a style="color:#006e69;text-decoration:underline" href="'+esc(url)+'">'+esc(title)+'</a>'
  const val=t=>esc(t).replaceAll('\n','<br>')
- function picture(src,width,alt){
+ function picture(src,width,alt,left=false){
   if(!src||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(src))return ''
   if(!seen.has(src)){seen.add(src);images.push({id:'picture'+images.length,src})}
-  return '<img style="display:block;border:0;max-width:100%;height:auto;margin:0 auto" width="'+width+'" alt="'+esc(alt)+'" src="'+src+'">'
+  return '<img style="display:block;border:0;max-width:100%;height:auto;margin:'+(left?'0':'0 auto')+'" width="'+width+'" alt="'+esc(alt)+'" src="'+src+'">'
  }
+ // Korzystamy z numeru i dat zapisanej wersji, tak jak na okładce PDF.
+ const issued=new Date(q.date+'T00:00:00Z')
+ const validDay=Number.isFinite(+issued)&&issued.toISOString().slice(0,10)===q.date
+ const metadata=[
+  a.title&&'Nr oferty <b>'+esc(a.title)+'</b>',
+  validDay&&'Wystawiono '+esc(issued.toLocaleDateString('pl-PL',{timeZone:'UTC'})),
+  validDay&&expiry&&'Ważna do '+esc(expiry.date)
+ ].filter(Boolean).join('<br>')
+ const masthead=block(table(row(
+  cell(picture(quoteAssets['logo.jpg'],152,'4Climat',true)||'<b>4Climat</b>','padding:0 6px 0 0;text-align:left','width="36%" align="left"'),
+  cell(metadata,'padding:6px 12px 6px 0;text-align:right;font-size:12px;line-height:18px;color:#626b75;word-wrap:break-word','width="64%" align="right"')
+ )),'padding:0','bgcolor="#ffffff" data-section="masthead"')+
+  block('<b>'+esc(q.title?.trim()||'Oferta')+'</b>','padding:2px 12px 12px;font-size:23px;line-height:28px;color:#103450;border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
  const url=t=>[t.url,t.card?.link,t.pump?.link,t.multi?.link].map(Quote.productUrl).find(Boolean)
  const qty=t=>+t.qty===1&&['szt.','kpl.'].includes(t.unit)?'':esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+' × '
  function product(t){
@@ -4938,13 +4950,12 @@ function offerMail(a,note,esc,contact={},options={}){
   return block('<b>'+esc(title)+'</b>','font-size:14px;padding-bottom:2px;color:#006e69')+
    cards.map(product).join('')+(items.length?scopeBox(items.join('<br>'),shared?'Dodatkowo w tym wariancie':'Co zawiera wycena?'):'')
  }
- const variants=selection.map(({v,i,price})=>{
+ const variants=selection.map(({v,i})=>{
   const recommended=options.pick===i,accepted=a.accepted_variant===i
   const tag=accepted?'Wybór klienta':recommended?'Moja rekomendacja':''
   const name=v.name||'Wariant '+(i+1)
   const reason=recommended&&options.reason?'<br>'+val(options.reason):''
-  return block((tag?'<b style="font-size:13px;color:#c5fff2">'+tag+'</b><br>':'')+'<b>'+esc(name)+'</b>'+
-   (options.prices===false?'':'　<b>'+Quote.money(price)+' brutto</b>')+reason,
+  return block((tag?'<b style="font-size:13px;color:#c5fff2">'+tag+'</b><br>':'')+'<b>'+esc(name)+'</b>'+reason,
    'padding:10px 12px;border-top:12px solid #fff;color:#fff;font-size:16px','bgcolor="'+(tag?'#006e69':'#103450')+'"')+
    v.systems.map(system).join('')
  }).join('')
@@ -4959,11 +4970,11 @@ function offerMail(a,note,esc,contact={},options={}){
    'border-left:3px solid #009b98;font-size:13px;line-height:20px;padding:4px 0 4px 12px'))),'padding-bottom:20px','data-section="signature"')
  const allInstall=selection.every(({v})=>v.systems.some(s=>s.rate!==7))
  const next=a.accepted_variant!=null?'Proszę sprawdzić dane i potwierdzić w odpowiedzi zakres wybranego wariantu.':count===1?'Jeśli propozycja Państwu odpowiada, proszę potwierdzić wybór w odpowiedzi na tę wiadomość.':'Proszę odpowiedzieć na tę wiadomość i wskazać numer wybranego wariantu. Jeśli wahają się Państwo między kilkoma propozycjami, chętnie pomogę je porównać.'
- const coverage='Szczegóły oferty '+esc(a.title)+' znajdą Państwo w załączonym pliku PDF.'
+ const coverage=(count===1?'Cenę proponowanego rozwiązania':'Ceny poszczególnych wariantów')+' znajdą Państwo w załączonej ofercie PDF.'
  const html='<div lang="pl" align="left"><!--[if mso]><table role="presentation" width="640" align="left" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:640px;margin:0;text-align:left">'+table(
-  block(val(note),'padding-top:12px','data-edit="intro"')+
+  masthead+block(val(note),'padding-top:16px','data-edit="intro"')+
   heading(count===1?'1. Proponowane rozwiązanie':'1. Proponowane warianty')+
-  block(coverage,'font-size:14px;padding-bottom:0','data-edit="coverage"')+
+  block(coverage,'font-size:14px;padding-bottom:0')+
   block(table(variants),'padding:0','data-section="variants"')+
   (shared?scopeBox(shared,count>1?'Co zawiera wycena w każdym wariancie?':'Co zawiera wycena w każdym systemie?'):'')+
   heading('2. Dlaczego 4Climat?')+
@@ -4976,7 +4987,7 @@ function offerMail(a,note,esc,contact={},options={}){
   block('Potwierdzimy zakres zamówienia'+(allInstall?' i w razie potrzeby umówimy wizję lokalną':'')+'. Umowę mogą Państwo podpisać zdalnie lub w salonie.'+
    (allInstall?' Po wpłacie <b>50% zaliczki</b> ustalimy termin montażu. Pozostałe <b>50%</b> płacą Państwo w dniu montażu.':''),'','data-edit="order"')+
   (a.accepted_variant!=null?'':block('Jeśli szukają Państwo tańszego rozwiązania, proszę podać orientacyjny budżet. Sprawdzę, co możemy zaproponować w tej kwocie.','','data-edit="budget"'))+
-  block((expiry?'Oferta jest ważna do <b>'+esc(expiry.date)+'</b>.<br>':'')+link('https://4climat.pl/realizacja/','Zobacz nasze realizacje'),'font-size:14px')+
+  block(link('https://4climat.pl/realizacja/','Zobacz nasze realizacje'),'font-size:14px')+
   block('Z poważaniem,','','data-edit="closing"')+card
  )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
  return {html,images,sender:signature.name,missing,pending,needs}
@@ -5008,8 +5019,8 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  const photos=new Map(),overrides=new Map()
  try{person.role=localStorage.getItem(key)?.trim()||person.role}catch{}
  const count=q.variants.length
- const greeting='Dzień dobry,\n\nprzesyłam ofertę '+(q.client.address?'dla inwestycji pod adresem '+q.client.address:'na realizację projektu „'+q.title+'”')+'.'
- const labels=q.variants.map((v,i)=>'<option value="'+i+'">'+esc((v.name||'Wariant '+(i+1))+' · '+mailModel(v)+' · '+Quote.money(Quote.total(v,q.vat).gross))+'</option>').join('')
+ const greeting='Dzień dobry,\n\nprzesyłam ofertę'+(q.client.address?' dla inwestycji pod adresem '+q.client.address:' przygotowaną dla Państwa')+'.'
+ const labels=q.variants.map((v,i)=>'<option value="'+i+'">'+esc((v.name||'Wariant '+(i+1))+' · '+mailModel(v))+'</option>').join('')
  dlg.classList.add('mail-dialog')
  dlg.onclose=()=>{dlg.onclose=null;dlg.classList.remove('mail-dialog');if(!dlg.open)dlg.replaceChildren()}
  dlg.innerHTML=`<form><div class="cx-row"><h2>Wiadomość z ofertą</h2><button type="button" data-cmd="cancel">Zamknij</button></div>
@@ -5022,19 +5033,19 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <details data-complete hidden><summary>Uzupełnij zdjęcia lub linki</summary><p>Zmiany dotyczą tylko tej wiadomości. Katalog i PDF pozostaną bez zmian.</p><div data-needs></div></details>
  <label>${a.accepted_variant!=null?'Wybór klienta':'Polecany wariant'}<select name="pick" ${a.accepted_variant!=null?'disabled':''}><option value="">Bez rekomendacji</option>${labels}</select></label>
  <label data-reason hidden>Uzasadnienie wyboru<textarea name="reason" rows="3" maxlength="240" placeholder="Co klient zyska, wybierając ten wariant?"></textarea></label>
- <label class="mail-check"><input type="checkbox" name="prices" checked> Pokaż ceny brutto w mailu</label></fieldset>
+ <p>Ceny pozostają w ofercie PDF. W wiadomości klient zobaczy informację, gdzie je znaleźć.</p></fieldset>
  <details class="mail-person"><summary>Wizytówka · ${esc(sender)}</summary><label>Stanowisko<input name="job" maxlength="95" required value="${esc(person.role)}"></label>
  <small>Po pobraniu szkicu zapamiętamy stanowisko tej osoby w tej przeglądarce.</small>
  <label>Adres autora oferty<input name="authorEmail" type="email" required maxlength="120" value="${esc(person.email)}" ${person.fallback?'':'readonly'}></label>
  <p>${esc(person.phone)} · salon</p></details>
  <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><label>Dodaj PDF, OWS lub kartę produktu<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
- </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp, aby napisać kilka słów od siebie. Możesz też edytować akapity o firmie i zamówieniu. Modele i ceny pobieramy z oferty.</p>
+ </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp, aby napisać kilka słów od siebie. Możesz też edytować akapity o firmie i zamówieniu. Nagłówek i modele pobieramy z oferty.</p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć treść</button></div>
  <div data-mail></div></div></div>
  <div class="mail-bottom"><p>Wysyłasz samodzielnie z konta kontakt@4climat.pl. W Windows otwórz plik .4climat dodatkiem do klasycznego Outlooka. Bez dodatku użyj szkicu .eml.</p>
  <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button></div></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
- const pick=fields.namedItem('pick'),reason=fields.namedItem('reason'),job=fields.namedItem('job'),prices=fields.namedItem('prices')
+ const pick=fields.namedItem('pick'),reason=fields.namedItem('reason'),job=fields.namedItem('job')
  if(a.accepted_variant!=null)pick.value=String(a.accepted_variant)
  let content
  const expiry=offerExpiry(q)
@@ -5052,7 +5063,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  if(warnings.length)form.querySelector('.mail-grid').insertAdjacentHTML('beforebegin','<div class="of-warning">'+esc(warnings.join(' '))+'</div>')
  const editor=form.querySelector('[data-mail]')
- const generate=()=>offerMail(a,greeting,esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,pick:pick.value===''?null:Number(pick.value),prices:prices.checked,reason:reason.value.trim()})
+ const generate=()=>offerMail(a,greeting,esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,pick:pick.value===''?null:Number(pick.value),reason:reason.value.trim()})
  const media=form.querySelector('[data-media]')
  function describeMedia(view){
   const messages=[]
@@ -5066,7 +5077,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const view=generate()
   editor.innerHTML=view.html
   describeMedia(view)
-  editor.querySelectorAll('[data-edit]').forEach(td=>{td.contentEditable='true';td.setAttribute('role','textbox');td.setAttribute('aria-label',({intro:'Wstęp',coverage:'Zakres oferty',visit:'Wizyta w salonie',quality:'Materiały',service:'Serwis',next:'Kolejny krok',order:'Zamówienie',budget:'Budżet',closing:'Zakończenie'})[td.dataset.edit])})
+  editor.querySelectorAll('[data-edit]').forEach(td=>{td.contentEditable='true';td.setAttribute('role','textbox');td.setAttribute('aria-label',({intro:'Wstęp',visit:'Wizyta w salonie',quality:'Materiały',service:'Serwis',next:'Kolejny krok',order:'Zamówienie',budget:'Budżet',closing:'Zakończenie'})[td.dataset.edit])})
   editor.scrollTop=0
   editor.parentElement.scrollTop=0
   return view.pending
@@ -5088,7 +5099,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  authorEmail.oninvalid=()=>form.querySelector('.mail-person').open=true
  pick.onchange=()=>{toggleReason();update('variants')}
- prices.onchange=reason.oninput=()=>update('variants')
+ reason.oninput=()=>update('variants')
  job.oninput=()=>{job.setCustomValidity(job.value.trim()?'':'Podaj stanowisko.');update('signature')}
  job.oninvalid=()=>form.querySelector('.mail-person').open=true
  editor.ondrop=e=>e.preventDefault()
