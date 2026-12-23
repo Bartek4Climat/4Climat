@@ -30,7 +30,7 @@
 .cx dialog label{display:block;margin:10px 0 5px;font-weight:600;font-size:13px}
 .cx dialog input:not([type=checkbox]),.cx dialog select{display:block;width:100%;margin:4px 0}
 .cx dialog input[type=checkbox]{width:auto;accent-color:var(--teal)}.cx dialog p,.cx-empty{color:#536e84;font-size:13px}
-@media(max-width:850px){.cx .cx-grid{grid-template-columns:1fr}.cx article{grid-row:1}.cx article,.cx aside,.cx .cx-head{padding:14px}.cx .cx-head h1{font-size:23px}.cx .cx-tabs button{padding:10px 7px}.cx .cx-buttons{gap:6px}.cx button{padding:9px}.cx select{width:100%}.cx .cx-project{padding:12px}}
+@media(max-width:850px){.cx .cx-grid{grid-template-columns:1fr}.cx .cx-grid>article{grid-row:1}.cx article,.cx aside,.cx .cx-head{padding:14px}.cx .cx-head h1{font-size:23px}.cx .cx-tabs button{padding:10px 7px}.cx .cx-buttons{gap:6px}.cx button{padding:9px}.cx select{width:100%}.cx .cx-project{padding:12px}}
 .cx .cx-choice{display:flex;gap:8px;margin:12px 0}
 .cx .cx-choice label{flex:1;display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:12px 7px;cursor:pointer;margin:0}
 .cx .cx-choice input[type=radio]{width:auto;margin:0;accent-color:var(--teal)}
@@ -463,6 +463,312 @@ nav{overflow-y:auto}
 .stage-count{margin:14px 0}.stage-count div{height:7px;border-radius:6px;margin-top:6px}.stage-count b{float:right}
 @media(max-width:850px){.activity-charts,.daily{grid-template-columns:1fr}.work-select form label{grid-template-columns:1fr 90px 60px}}
 
+/* Układ wspólny dla zespołu i demonstracji. Bez zmian w wydruku oferty. */
+.mobile-nav{display:none}
+@media screen{
+ body{--gutter:clamp(20px,2.4vw,44px);--rail:220px;--gap:16px;--edge:#dce6ee;--accent:#00766e;background:#f3f6fa;color:#113451}
+ body>nav{width:var(--rail);padding:16px 13px 22px;gap:4px;scrollbar-width:thin;scrollbar-color:#47647d transparent}
+ body>nav img{width:132px;margin:12px auto 23px}
+ body>nav small{padding:13px 13px 8px;letter-spacing:1.55px;font-size:10px;font-weight:650}
+ body>nav button,.mobile-nav{display:flex;align-items:center;gap:12px;min-height:44px;padding:10px 13px;border-radius:9px;color:#dce9f4;font-weight:500;line-height:1.35}
+ body>nav svg,.mobile-nav svg{flex:none;color:#9bbbd0}
+ body>nav button[aria-current]{background:#145060;color:#b1fff1;font-weight:650;box-shadow:inset 3px 0 #53dcc4}
+ body>nav button[aria-current] svg{color:#86efda}
+ body>.mobile-nav{display:none}
+ body>header,body>main{margin-left:var(--rail);padding-inline:max(var(--gutter),calc((100% - var(--rail) - 1450px)/2))}
+ body>header{min-height:62px;border-bottom:1px solid var(--edge);gap:10px;justify-content:flex-end;flex-wrap:wrap;font-size:13px}
+ #notice{flex:1;margin-right:auto;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+ body>header button{font-weight:600;min-height:38px;padding:8px 13px;border:1px solid var(--edge);background:#fff;text-align:center;color:#23455f}
+ body>header button:hover{background:#e8f6f5}
+ body>main{padding-block:26px 52px}
+ body:has(dialog[open]){overflow:hidden}
+ :is(button,input,select,textarea,summary,a):focus-visible{outline:3px solid #148c99;outline-offset:2px}
+ .cx{--teal:var(--accent);--line:var(--edge);font-variant-numeric:tabular-nums}
+ .cx :is(button,input:not([type=checkbox],[type=radio]),select){min-height:40px;line-height:1.35}
+ .cx button{padding:9px 13px}
+ .cx button:disabled:not(.dp-option button){cursor:default;opacity:.65}
+ .cx :is(button,input,select,textarea,fieldset,.cx-buttons,.cx-row>*,.cx-grid>*,.q-layout>*,.sc-layout>*,.ip-grid>*){min-width:0}
+ .cx :is(button,select){max-width:100%}
+ .cx :is(button,input,select,textarea){accent-color:var(--accent)}
+ .cx :is(.cx-buttons,.cx-row,.cx-line,.ops-bar){gap:9px}
+ .cx>h1:first-child,.cx>.cx-row:first-child h1{margin:0;line-height:40px;font-size:27px}
+ .cx>h1:first-child,.cx>.cx-row:first-child:has(h1){margin-bottom:18px}
+ .cx [data-client-search],.cx [data-invest-search]{margin:0;background:#fff;min-height:46px}
+ .cx :is([data-found],[data-results]){font-size:13px;color:#516c83;margin:12px 0}
+ .cx :is(.cx-line,.cx-project){border-radius:12px}
+ .cx .cx-line{padding:13px 15px;gap:9px}
+ .cx .cx-line>div:first-child,.cx .cx-line>b:first-child{flex:1 1 190px;min-width:0}
+ .cx .cx-line>.cx-buttons{flex:0 1 auto;min-width:0;justify-content:flex-end}
+ .cx .cx-line:has([data-cmd=openQuote])>.cx-buttons{flex:1 1 100%;justify-content:flex-start}
+ .cx .cx-line>strong,.cx .cx-project strong{color:var(--teal);font-size:15px}
+ .cx .cx-line>button{flex:none}
+ .cx :is(small,.cx-sub,.cx-line span){color:#536e84}
+ .cx .cx-sub{margin:6px 0 12px}
+ .cx .cx-project i{margin:2px 4px 2px 0}
+ .cx .cx-filter select,.cx .cx-stage select{max-width:min(100%,395px)}
+ .cx .cx-head{padding:22px}
+ .cx .cx-head .cx-main:hover{background:#aaf9ec;color:#104050}
+ .cx .cx-tabs{padding-inline:10px;gap:0}
+ .cx .cx-tabs button{padding:13px 11px}
+ .cx .cx-grid{gap:var(--gap);margin-top:var(--gap)}
+ .cx .cx-grid aside .cx-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .cx .cx-grid aside .cx-buttons button{padding:8px 4px}
+ .cx :is(.cx-grid>article,.cx-grid>aside,.daily>article,.activity-charts>article){padding:18px}
+ .cx :is(article,dialog,form)>:is(h2,h3):first-child{margin-top:0}
+ .cx .cx-stats,.daily,.activity-charts{gap:var(--gap);margin:0 0 var(--gap)}
+ .cx .cx-stats section{display:grid;grid-template-rows:auto 1fr auto;gap:7px;min-width:0;padding:16px 18px;border-radius:14px}
+ .cx .cx-stats section>div{gap:6px;margin:0}
+ .cx .cx-stats strong{line-height:1.35;letter-spacing:-.7px}
+ .cx .cx-stats svg{flex:none;width:36px;height:36px;padding:7px;border-radius:10px;background:#e6f6f3}
+ .cx .cx-stats section:first-child svg{background:#ffffff1a}
+ .cx .cx-stats section:nth-child(3) svg{color:#72539c;background:#f1edfc}
+ .cx .cx-stats section:nth-child(4) svg{color:#3968a4;background:#eaf1ff}
+ .daily,.activity-charts{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ .cx .daily article>h2,.cx .activity-charts article>h2,.cx>article>h2{border-bottom:1px solid var(--line);margin:0 0 14px;padding-bottom:13px}
+ .cx .daily article>h3,.cx>article>h3{font-size:14px;margin:14px 0 5px}
+ .cx .daily article:nth-child(2)>h2{color:#a63628}
+ .cx .daily .cx-line{background:#f7f9fc;margin:6px 0;border:1px solid #e6edf3}
+ .cx .daily .cx-line:last-child{margin-bottom:0}
+ .cx .daily .cx-line button{padding:8px 10px}
+ .month-bars{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end;gap:5px;height:auto;min-height:145px;margin-top:12px}
+ .month-bars>div>div{align-items:flex-end;justify-content:center;gap:3px}
+ .month-bars .bar-values{display:flex;flex-wrap:wrap;margin:0 0 3px;line-height:1.2;font-size:12px}
+ .month-bars .bar-values b{min-width:17px}
+ .month-bars .bar-values b:first-child{color:#123854}
+ .month-bars span{width:clamp(12px,1.3vw,22px)}
+ .cx .ops-bar{margin-bottom:14px}
+ .cx .ops-bar input{min-width:min(225px,100%);flex:1 1 225px}
+ .cx .ops-bar [data-month]{min-width:124px;text-align:center;text-transform:capitalize}
+ .cx .ops-bar :is([data-prev],[data-next]){font-size:22px;width:40px;height:40px;line-height:1;padding:0}
+ .sales-strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .cx .sales-strip button{gap:8px;padding:12px 14px;min-width:0;text-align:left}
+ .pipe{gap:14px;align-items:flex-start;scrollbar-color:#99afbf #e8eff4}
+ .pipe section{flex-basis:min(268px,95%);min-width:0;padding:12px}
+ .pipe section>h3{margin:2px 0 6px}
+ .pipe article{margin-top:10px;padding:13px;border-radius:11px}
+ .pipe article>p{margin:7px 0}
+ .pipe .cx-buttons{gap:6px;margin-top:12px}
+ .pipe article :is(button,select){width:100%;margin:0}
+ .cx .pipe .cx-buttons button{min-height:36px;padding:7px 9px}
+ .cx .crew-grid{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}
+ .crew-grid article{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+ .crew-grid article h2{margin:0}
+ .crew-grid article [data-edit]{margin-top:auto;align-self:start}
+ .cx .cal{gap:6px;margin:10px 0 16px}
+ .cx .cal button{min-width:0;min-height:92px;padding:7px;border-radius:9px}
+ .cal span{display:block;width:100%;padding:3px 5px}
+ .cal .muted:not(.picked){background:#eef3f8;color:#5c758a;opacity:.75}
+ .cx .cal .picked{border-color:#103450}
+ .cx .cal button:has(span){padding-bottom:5px}
+ .cx dialog{max-width:96vw;max-height:92dvh;overflow:auto;overscroll-behavior:contain}
+ .cx dialog label:has(input[type=radio]) input[type=radio]{width:17px;height:17px;margin:0;flex:none}
+ .cx dialog input[type=checkbox]{width:17px;height:17px;vertical-align:middle}
+ .cx dialog form>.cx-buttons:last-child{justify-content:flex-end;margin-top:14px}
+ .cx .ip-dialog .cx-buttons,.cx .se-bottom{position:static}
+ .cx .ip-dialog .ip-unit{grid-template-columns:minmax(0,1fr) 165px}
+ .cx dialog.device-picker:not([open]){display:none}
+ .cx dialog.work-select[open]{width:min(690px,96vw);height:auto;max-height:90dvh;display:flex;flex-direction:column;gap:6px}
+ .cx .work-select :is(h2,p){margin:0}
+ .cx .work-select form{display:flex;min-height:0;flex-direction:column}
+ .cx .work-select .work-rows{overflow:auto;overscroll-behavior:contain;padding-right:6px}
+ .cx .work-select form label{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,145px) 82px;align-items:center;margin:0;gap:12px}
+ .cx .work-select form .cx-buttons{position:static;margin:0;padding:12px 0 0}
+ .cx .work-select form label span{text-align:right}
+ .cx .multi-dialog .ms-wrap{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+ .ms-results .mu-result [data-unit]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 9px;min-width:0;margin:0}
+ .mu-result [data-unit] img{grid-row:1/3;float:none;margin:0}
+ .mu-result [data-unit] :is(b,small){grid-column:2;margin:0}
+ .ms-results .mu-result [data-show]{flex:none;margin:0}
+ .cx .q-layout .q-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(137px,100%),1fr));align-items:end;gap:10px}
+ .cx .q-layout .q-fields label{min-width:0;margin:4px 0}
+ .cx .q-layout input[type=checkbox]{vertical-align:middle}
+ .cx .q-tools{justify-content:flex-start;gap:12px}
+ .cx .q-tools [role=status]{flex:1 1 175px;line-height:1.45}
+ .cx .q-tools .cx-buttons{margin-left:auto}
+ .cx .q-tabs{align-items:stretch}
+ .cx .q-tabs button{min-width:0}
+ .cx .q-tabs button span{max-width:100%;white-space:normal}
+ .cx .q-layout aside{top:18px;max-height:calc(100dvh - 36px);overflow:auto}
+ .cx .catalog-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .cx .catalog-types button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:6px}
+ .catalog-types strong{border-radius:6px;background:#edf3f7;padding:3px 7px;font-size:12px;margin:0;opacity:1}
+ .catalog-types .cx-main strong{background:#ffffff26}
+ .sc-layout{grid-template-columns:minmax(302px,30%) minmax(0,1fr);gap:18px}
+ .sc-layout :is(input[type=search],[data-part-group]){width:100%}
+ .cx .sc-tabs,.cx .real-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .cx .sc-tabs button{white-space:normal;padding:7px 3px;min-height:36px}
+ .cx .real-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx .real-filters select{min-width:0;width:100%;padding-inline:8px}
+ .cx .sc-list button{font-size:14px;gap:10px;min-width:0}
+ .sc-price{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:10px}
+ .cx .sc-card{padding:19px}
+ .cx .sc-top{margin:0 0 12px}
+}
+@media screen and (max-width:1180px){
+ body{--rail:198px;--gutter:20px;--gap:12px}
+ body>nav{padding-inline:9px}
+ body>nav button{padding-inline:10px;gap:10px}
+ .cx .cx-stats section{padding:14px}
+ .cx .cx-stats section>b{min-height:39px}
+ .cx .cx-stats strong{font-size:26px}
+ .cx .cx-stats section>small{min-height:36px}
+ .cx .daily .cx-line>div:first-child{flex-basis:100%}
+ .cx .daily .cx-line>.cx-buttons{justify-content:flex-start}
+ .cx .ops-bar:has([data-clear]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+ .cx .ops-bar:has([data-clear]) input{grid-column:1/-1;width:100%}
+ .cx .cx-grid{grid-template-columns:minmax(222px,29%) minmax(0,1fr)}
+ .cx .cx-grid aside{padding:13px}
+ .cx .cx-grid aside .cx-buttons{grid-template-columns:1fr}
+ .cx .cx-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px}
+ .cx .cx-tabs button{padding:9px 5px}
+ .sc-layout{grid-template-columns:265px minmax(0,1fr)}
+ .sc-show{flex-wrap:wrap}
+ .sc-show img{width:100%;height:145px}
+ .cx .sc-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media screen and (max-width:1050px){
+ .cx .cx-stats section>b,.cx .cx-stats section>small{min-height:0}
+ .daily,.activity-charts{grid-template-columns:minmax(0,1fr)}
+ .cx .daily .cx-line>div:first-child{flex-basis:200px}
+ .cx .sc-layout{display:block}
+ .cx .sc-list{display:flex;gap:7px;overflow-x:auto;scroll-snap-type:x proximity;margin-bottom:12px}
+ .cx .sc-list button{flex:0 0 min(270px,95%);scroll-snap-align:start}
+ .cx .sc-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .cx .real-filters{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .cx .sc-card .sc-show img{width:35%}
+ .cx .sc-card .sc-show>div{flex:1 1 270px}
+ .cx .q-layout aside{max-height:none;overflow:visible}
+}
+@media screen and (max-width:850px){
+ body{--rail:0px;--gutter:16px}
+ body>.mobile-nav{display:flex;justify-content:flex-start;width:100%;border:0;border-radius:0;background:#0d2945;min-height:54px;font:600 14px "Segoe UI",sans-serif;padding-inline:var(--gutter);cursor:pointer}
+ body:has(#access):not(.online)>.mobile-nav{display:none}
+ .mobile-nav b{margin-left:auto;color:#99f2e3}
+ body>nav{display:none}
+ body>nav.expanded{width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:4px 10px 12px}
+ body>nav button{font-size:13px;padding:9px;min-width:0}
+ body>header{min-height:50px;padding-block:8px;font-size:12px}
+ body>main{padding-block:16px 36px}
+ .cx .cx-grid{grid-template-columns:minmax(0,1fr)}
+ .cx .cx-grid aside .cx-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cx .cx-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cx .q-layout .q-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx .q-layout article,.cx .q-layout aside{padding:15px}
+ .cx .q-layout .q-fields label:only-child{grid-column:1/-1}
+ .cx .q-tools .cx-buttons{margin:0}
+ .cx .q-tools .cx-buttons button{flex:1 1 auto}
+ .cx .multi-dialog .ms-wrap{grid-template-columns:minmax(0,1fr)}
+ .cx .cal button{min-height:68px}
+ .cx .cal button span{width:100%;height:6px;min-height:6px;color:transparent;padding:0;line-height:0}
+}
+@media screen and (max-width:650px){
+ body{--gutter:12px;--gap:10px}
+ body>nav.expanded{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body>nav button{gap:7px;padding:8px 6px}
+ body>header{gap:7px}
+ body>header button{padding:7px 9px}
+ body>header #notice{flex-basis:125px}
+ .cx>h1:first-child,.cx>.cx-row:first-child h1{font-size:23px}
+ .cx>h1:first-child,.cx>.cx-row:first-child:has(h1){margin-bottom:13px}
+ .cx :is(button,input:not([type=checkbox],[type=radio]),select){min-height:42px}
+ .cx button{padding:9px 10px}
+ .cx .cx-head{padding:16px}
+ .cx .cx-head .cx-buttons{width:100%;gap:6px}
+ .cx .cx-head .cx-buttons button{flex:1 1 auto;padding:9px 6px}
+ .cx .cx-tabs{gap:2px}
+ .cx .cx-tabs button{padding:8px 2px;font-size:12px}
+ .cx .cx-grid>article,.cx .cx-grid>aside,.cx .daily>article,.cx .activity-charts>article,.cx>article,.cx .sc-card{padding:13px}
+ .cx .cx-grid aside .cx-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx .cx-filter select,.cx .cx-stage select{max-width:100%}
+ .cx .cx-stats section{padding:12px;gap:4px}
+ .cx .cx-stats section>b{min-height:39px}
+ .cx .cx-stats section>small{min-height:36px}
+ .cx .cx-stats svg{width:28px;height:28px;padding:5px}
+ .cx .cx-stats strong{font-size:23px}
+ .cx .cx-line{padding:12px;gap:7px}
+ .cx .cx-line>div:first-child,.cx .daily .cx-line>div:first-child{flex-basis:100%}
+ .cx .cx-line>.cx-buttons{justify-content:flex-start}
+ .cx .cx-line>b:first-child{flex:1 1 110px}
+ .cx .cx-line>.cx-buttons button,.cx .offer-panel .cx-buttons button{flex:1 1 128px}
+ .cx .offer-panel,.cx .ip{padding:12px}
+ .cx .cx-project{padding:11px}
+ .cx .ip-dialog .ip-unit{grid-template-columns:minmax(0,1fr)}
+ .cx .ops-bar:has([data-clear]),.cx .sales-strip,.cx .catalog-types,.cx .real-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .cx .ops-bar:has([data-clear]) select{width:100%;padding-inline:6px}
+ .cx .ops-bar:has([data-create]) :is(button,select){flex:1}
+ .cx .sales-strip button{padding:10px;font-size:13px}
+ .cx .cal{gap:3px}
+ .cx .cal button{min-height:57px;padding:4px;border-radius:6px;font-size:12px}
+ .cx .cal>b{font-size:12px}
+ .cx .catalog-types button{font-size:12px;padding:7px}
+ .cx .sc-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cx .sc-card .sc-show img{width:100%}
+ .cx .sc-price{padding:12px}
+ .cx .sc-card .mu-facts,.cx .mu-detail .mu-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx .q-layout .q-fields{gap:8px}
+ .cx .q-layout .q-fields label:has(select[data-rate]),.cx .q-layout .q-fields label:has([data-field=date]){grid-column:1/-1}
+ .cx .q-layout input:not([type=checkbox]),.cx .q-layout select{padding-inline:7px}
+ .cx .q-layout .q-item{padding:10px}
+ .cx .q-tools{gap:8px}
+ .cx .q-tools [role=status]{flex-basis:100%}
+ .cx .q-tabs button[aria-pressed]{flex:1 1 100%}
+ .cx dialog,.cx dialog.device-picker{padding:14px}
+ .cx dialog.split-edit{padding:0 15px}
+ .cx .work-select form label{grid-template-columns:minmax(0,1fr) 91px 64px;gap:6px;font-size:12px}
+ .cx .work-select form input{padding:5px}
+ .cx .mu-result [data-unit]{padding:6px;gap:4px}
+ .mu-result [data-unit] img{width:45px;height:45px}
+ .cx .multi-dialog .ms-choice{padding:12px}
+ .cx .device-picker .dp-bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .cx dialog.device-picker{gap:7px}
+ .cx .dp-option button{grid-template-columns:52px minmax(0,1fr);padding:7px}
+ .cx .dp-option button img{width:100%;height:46px}
+}
+@media screen and (max-height:620px){
+ .cx .q-layout aside{position:static;overflow:visible;max-height:none}
+ .cx dialog.device-picker .dp-list{min-height:155px}
+ .cx dialog.work-select .work-rows{min-height:125px}
+}
+@media print{body>.mobile-nav{display:none!important}}
+@media screen{
+ .ops-view:has(.pipe){container-type:inline-size}
+ .pipe-summary,.pipe-controls{display:flex;align-items:center;gap:7px}
+ .pipe-summary{justify-content:space-between;margin:10px 0}
+ .pipe-controls{flex:none}
+ .cx .pipe-controls button{width:39px;padding:0;line-height:1;font-size:23px}
+ .pipe{--columns:1;align-items:stretch}
+ .pipe section{flex-basis:calc((100% + 14px)/var(--columns) - 14px)}
+ .pipe article{display:flex;flex-direction:column;min-height:320px}
+ .pipe article .cx-buttons{margin-top:auto;padding-top:10px}
+ .pipe article>select{margin:0}
+ @container (min-width:470px){.pipe{--columns:2}}
+ @container (min-width:708px){.pipe{--columns:3}}
+ @container (min-width:950px){.pipe{--columns:4}}
+ @container (min-width:1210px){.pipe{--columns:5}}
+ .cx .work-rows:focus-visible{outline:2px solid #158d91;outline-offset:2px;border-radius:4px}
+ .cx .mail-dialog fieldset{margin:12px 0;border:1px solid #c8dce6;border-radius:12px;padding:12px}
+ .cx .mail-dialog legend{font-weight:600;max-width:100%}
+ .cx .mail-dialog [data-format] i{padding:0;color:inherit;background:transparent;font:inherit;font-style:italic}
+ .cx .mail-dialog [data-mail]{max-width:100%;overscroll-behavior:contain}
+ .cx .mail-dialog [data-files] button{margin:3px}
+ .cx .mail-dialog form>.cx-buttons button{flex:1 1 auto}
+ .cx .ops-view>article:has(details){margin-bottom:15px}
+ .cx .ops-view details :is(input,button,select){margin:6px;max-width:calc(100% - 12px)}
+ .cx .ops-view summary{cursor:pointer}
+}
+@media screen and (max-width:650px){
+ .cx .ops-bar:has([data-month]){display:grid;grid-template-columns:42px minmax(0,1fr) 42px auto;gap:6px}
+ .cx .ops-bar [data-month]{min-width:0;font-size:13px}
+ .cx .ops-bar:has([data-month]) select{grid-column:1/-1;width:100%}
+ .cx .pipe-summary{font-size:12px}
+ .cx .device-picker .dp-bar select:last-child:nth-child(4):not([hidden]){grid-column:1/-1}
+ .cx .q-layout .q-fields label:has([data-field=author]){grid-column:1/-1}
+ .cx dialog.split-edit{padding:15px}
+ .split-edit .se-image{display:grid;grid-template-columns:1fr}
+ .split-edit .se-image img{justify-self:center;height:105px}
+ .cx .split-edit input[type=file]{padding:7px}
+ .cx .mail-dialog fieldset{padding:10px}
+}
 
  body:not(.online) :is(nav,header,main),body.online #access{display:none!important}
  #access{display:grid;place-items:center;min-height:100dvh;background:linear-gradient(125deg,#092039,#123d57 65%,#006d74);padding:20px}
@@ -772,7 +1078,7 @@ function splitCatalogue(root,db,esc,pick){
  const type=p=>p.component?"parts":p.hp?"hp":!isMulti(p)?'split':p.out?'out':'in'
  const title=p=>p.component?p.nazwa:p.hp?Pumps.name(p):Quote.productName(isMulti(p)?Multi.info(p):p)
  let current=all[0]
- root.innerHTML=`<div class="cx"><div class="cx-row"><h1>Katalog produktów</h1><button class="cx-main" data-multi>Multi Split · dobierz zestaw</button></div><div class="sc-top"><b>Urządzenia</b>　·　${all.length} produktów　 /　${db.team?'CRM-V2 · wspólny katalog':(db.refreshed?'CRM-V2 · odświeżono':'Kopia CRM-V2')+' <button data-refresh>Odśwież z V2</button>'}</div><div class="catalog-types" aria-label="Typ urządzenia">${[['all','Wszystkie produkty',all.length],['split','Split',products.length],['out','Multi Split · agregaty',multi.filter(p=>p.out).length],['in','Multi Split · jednostki wewnętrzne',multi.filter(p=>!p.out).length],['hp','Pompy ciepła',pumps.length],['parts','Komponenty pomp',parts.length]].map(([key,label,n])=>'<button data-type="'+key+'">'+label+' <strong>'+n+'</strong></button>').join('')}</div><div class="sc-layout"><div><input type="search" placeholder="Szukaj serii lub kodu…" aria-label="Szukaj modelu"><select data-part-group aria-label="Grupa komponentów" hidden>${Parts.options}</select><div class="sc-tabs"><button>Wszystkie</button><button>Gree</button><button>Daikin</button></div><div class="real-filters"><select data-split-filter aria-label="Seria"></select><select data-power aria-label="Moc"></select><select data-color aria-label="Kolor"></select><button data-reset-filters>Wyczyść filtry</button></div><p data-count></p><div class="sc-list"></div></div><div class="sc-card"></div></div><dialog></dialog></div>`
+ root.innerHTML=`<div class="cx"><div class="cx-row"><h1>Katalog produktów</h1><button class="cx-main" data-multi>Multi Split · dobierz zestaw</button></div><div class="sc-top"><b>Urządzenia</b>　·　${all.length} produktów　 /　${db.team?'CRM-V2 · wspólny katalog':'Katalog demonstracyjny'}</div><div class="catalog-types" aria-label="Typ urządzenia">${[['all','Wszystkie produkty',all.length],['split','Split',products.length],['out','Multi Split · agregaty',multi.filter(p=>p.out).length],['in','Multi Split · jednostki wewnętrzne',multi.filter(p=>!p.out).length],['hp','Pompy ciepła',pumps.length],['parts','Komponenty pomp',parts.length]].map(([key,label,n])=>'<button data-type="'+key+'">'+label+' <strong>'+n+'</strong></button>').join('')}</div><div class="sc-layout"><div><input type="search" placeholder="Szukaj serii lub kodu…" aria-label="Szukaj modelu"><select data-part-group aria-label="Grupa komponentów" hidden>${Parts.options}</select><div class="sc-tabs"><button>Wszystkie</button><button>Gree</button><button>Daikin</button></div><div class="real-filters"><select data-split-filter aria-label="Seria"></select><select data-power aria-label="Moc"></select><select data-color aria-label="Kolor"></select><button data-reset-filters>Wyczyść filtry</button></div><p data-count></p><div class="sc-list"></div></div><div class="sc-card"></div></div><dialog></dialog></div>`
  const find=s=>root.querySelector(s),list=find('.sc-list'),card=find('.sc-card')
  find('[data-multi]').onclick=()=>Multi.show(root,db,esc,pick)
  let brand='Wszystkie', category='all'
@@ -786,7 +1092,7 @@ function splitCatalogue(root,db,esc,pick){
  }
  const fields={heat:'Grzanie (kW)',color:'Kolor',warranty:'Gwarancja urządzenia',service:'Wymagane przeglądy'}
  const missing=p=>Object.keys(fields).filter(k=>!p[k]).map(k=>fields[k]).concat(Object.entries({dim_in:'Wymiary wew.',dim_out:'Wymiary zew.',noise_in:'Hałas wew.',noise_out:'Hałas zew.',class_cool:'Klasa chłodzenia',class_heat:'Klasa grzania',seer:'SEER',scop:'SCOP'}).filter(([k])=>!p.specs[k]).map(([,label])=>label),p.opis?[]:['Opis'],p.img?[]:['Zdjęcie'],p.link?[]:['Link'])
- function draw(){
+ function draw(keepSelection=false){
   const query=find('input').value.toLowerCase().trim()
 
   root.querySelectorAll('[data-type]').forEach(b=>{b.classList.toggle('cx-main',b.dataset.type===category);b.setAttribute('aria-pressed',String(b.dataset.type===category))})
@@ -807,13 +1113,52 @@ function splitCatalogue(root,db,esc,pick){
   find('[data-count]').textContent='Wyniki · '+matches.length+' / '+pool.length
   find('.sc-tabs').innerHTML=['Wszystkie',...new Set(pool.map(p=>p.marka).sort())].map(x=>'<button>'+esc(x)+'</button>').join('')
   root.querySelectorAll('.sc-tabs button').forEach(b=>b.classList.toggle('cx-main',b.textContent===brand))
-  if(!matches.includes(current))current=matches[0]
-  list.innerHTML=matches.map(p=>p.component?
+  // Keep the search global, but create only the rows actually being browsed.
+  if(keepSelection!==true||!matches.includes(current))current=matches[0]
+  list.replaceChildren()
+  list.scrollTop=list.scrollLeft=0
+  let shown=0
+  const more=document.createElement('button')
+  more.dataset.more='';more.type='button'
+  function appendRows(){
+   const first=shown
+   const batch=matches.slice(first,first+24)
+   shown+=batch.length
+   more.remove()
+   list.insertAdjacentHTML('beforeend',batch.map(p=>p.component?
    '<button class="'+(current===p?'chosen':'')+'">'+Parts.img(p)+'<span><b>'+esc(p.nazwa)+'</b><small>'+esc(p.kod)+'</small><small>'+Parts.price(p)+'</small></span></button>':p.hp?
    '<button class="'+(current===p?'chosen':'')+'">'+Pumps.img(p)+'<span><b>'+esc(title(p))+'</b><small>'+esc(p.kod)+'</small><small>'+Quote.money(Math.round(p.cena_kat*100))+' netto</small></span></button>':isMulti(p)?
    '<button class="'+(current===p?'chosen':'')+'">'+Multi.photo(p,esc).replace('<img ','<img loading="lazy" ')+'<span><b>'+esc(title(p))+'</b><small>Multi Split · '+(p.out?'Agregat':'Jednostka wewnętrzna')+'</small><small>'+esc(p.kod)+'</small></span></button>':
-   `<button class="${current===p?'chosen':''}">${p.img?'<img referrerpolicy="no-referrer" loading="lazy" src="'+p.img+'" alt="">':'<small>Bez zdjęcia</small>'}<span><b>${esc(Quote.productName(p))}</b><small>Klasa ${esc(p.specs.class_cool||'—')}</small><small>${esc(p.specs.catalog_number)}</small><small class="${missing(p).length?'warn':''}">${missing(p).length?'Do uzupełnienia · '+missing(p).length:'Uzupełniono pola'}</small></span></button>`).join('')
-  list.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{current=matches[i];draw()})
+   `<button class="${current===p?'chosen':''}">${p.img?'<img referrerpolicy="no-referrer" loading="lazy" src="'+p.img+'" alt="">':'<small>Bez zdjęcia</small>'}<span><b>${esc(Quote.productName(p))}</b><small>Klasa ${esc(p.specs.class_cool||'—')}</small><small>${esc(p.specs.catalog_number)}</small><small class="${missing(p).length?'warn':''}">${missing(p).length?'Do uzupełnienia · '+missing(p).length:'Uzupełniono pola'}</small></span></button>`).join(''))
+   for(let i=first;i<shown;i++){
+    const b=list.children[i]
+    b.onclick=()=>{
+     list.querySelector('.chosen')?.classList.remove('chosen')
+     b.classList.add('chosen')
+     current=matches[i]
+     showProduct()
+    }
+   }
+   if(shown<matches.length){
+    more.textContent='Pokaż kolejne ('+Math.min(24,matches.length-shown)+')'
+    list.append(more)
+   }
+  }
+  more.onclick=()=>{const i=shown;appendRows();list.children[i]?.focus()}
+  list.onscroll=()=>{
+   if(!more.isConnected)return
+   const a=list.getBoundingClientRect(),b=more.getBoundingClientRect()
+   if(b.top<a.bottom+150&&b.left<a.right+150)appendRows()
+  }
+  appendRows()
+  if(keepSelection===true&&current){
+   const index=matches.indexOf(current)
+   while(shown<=index)appendRows()
+   list.children[index].scrollIntoView({block:'nearest',inline:'nearest'})
+  }
+  showProduct()
+ }
+ function showProduct(){
   if(!current){card.innerHTML='Brak wyników. Zmień filtr lub wyszukiwane hasło.';return}
   if(current.component){
    card.innerHTML=Parts.card(current,esc)
@@ -844,11 +1189,11 @@ function splitCatalogue(root,db,esc,pick){
   find('[data-use]').onclick=()=>pick(p)
   if(db.team&&!db.saveSplit)find('[data-edit]').remove()
   else find('[data-edit]').onclick=()=>editSplit(root,p,products,esc,()=>{
-   brand='Wszystkie';find('input').value='';find('[data-split-filter]').value='';draw()
+   brand='Wszystkie';find('input').value='';root.querySelectorAll('.real-filters select').forEach(el=>el.value='');draw(true)
    find('.sc-top').textContent=db.team?'Zapisano w CRM-V2':'Klimatyzacja Split　·　Zapisano lokalnie'
   },db)
  }
- if(!db.team)find('[data-refresh]').onclick=()=>splitLogin(root,db,()=>splitCatalogue(root,db,esc,pick))
+ // The offline demo uses only the packaged catalogue.
  find('[data-part-group]').onchange=()=>{brand='Wszystkie';list.scrollTop=0;draw()}
  root.querySelectorAll('.real-filters select').forEach(el=>el.onchange=()=>{list.scrollTop=0;draw()})
  find('[data-reset-filters]').onclick=()=>{brand='Wszystkie';find('input').value='';root.querySelectorAll('.real-filters select').forEach(el=>el.value='');find('[data-part-group]').value='';list.scrollTop=0;draw()}
@@ -1202,6 +1547,31 @@ function operationsPage(page,ctx){
      const col=filtered.filter(r=>r.x.stage===s)
      return '<section><h3>'+esc(s)+' <b>'+col.length+'</b></h3><small>'+value(col)+'</small>'+col.map(card).join('')+'</section>'
     }).join('')+'</div>')
+   const pipe=view.querySelector('.pipe')
+   if(pipe){
+    const toolbar=document.createElement('div')
+    toolbar.className='pipe-controls'
+    toolbar.innerHTML='<button data-shift="-1" aria-label="Poprzednie etapy">‹</button><button data-shift="1" aria-label="Następne etapy">›</button>'
+    const summary=view.querySelector('p')
+    summary.classList.add('pipe-summary')
+    const text=document.createElement('span')
+    text.append(...summary.childNodes)
+    summary.append(text,toolbar)
+    const [prev,next]=toolbar.children
+    function sync(){
+     prev.disabled=pipe.scrollLeft<2
+     next.disabled=pipe.scrollWidth-pipe.clientWidth-pipe.scrollLeft<2
+     toolbar.hidden=prev.disabled&&next.disabled
+    }
+    toolbar.onclick=e=>{
+     const shift=Number(e.target.dataset.shift)
+     if(shift)pipe.scrollBy({left:shift*(pipe.firstElementChild.getBoundingClientRect().width+14),behavior:'smooth'})
+    }
+    pipe.onscroll=sync
+    sync()
+    // The observer is local to this strip and does not retain previous screens.
+    new ResizeObserver(sync).observe(pipe)
+   }
    view.querySelectorAll('[data-filter-contact]').forEach(b=>b.onclick=()=>{contact.value=contact.value===b.dataset.filterContact?'':b.dataset.filterContact;draw()})
    view.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>schedule(b.dataset.call,'Kontakt',dateKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1))))
 
@@ -1361,7 +1731,7 @@ function activityCharts(db,now,esc){
  const max=Math.max(1,...data.flatMap(r=>r.slice(1)))
  const stages=new Map()
  for(const x of db.investments)stages.set(x.stage||'Bez etapu',(stages.get(x.stage||'Bez etapu')||0)+1)
- return '<div class="activity-charts"><article><h2>Sprzedaż · 6 miesięcy</h2><p>Oferty　 /　 <b>Wygrane inwestycje</b></p><div class="month-bars">'+data.map(([label,a,b])=>'<div><div>'+[a,b].map(n=>'<span style="height:'+Math.max(2,n/max*84)+'px"><i>'+n+'</i></span>').join('')+'</div>'+label+'</div>').join('')+'</div></article><article><h2>Inwestycje według etapu</h2>'+([...stages].sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<div class="stage-count">'+esc(label)+'<b>'+n+'</b><div style="width:'+100*n/db.investments.length+'%"></div></div>').join('')||'Brak inwestycji')+'</article></div>'
+ return '<div class="activity-charts"><article><h2>Sprzedaż · 6 miesięcy</h2><p>Oferty　 /　 <b>Wygrane inwestycje</b></p><div class="month-bars">'+data.map(([label,a,b])=>'<div><div>'+[a,b].map(n=>'<span style="height:'+Math.max(2,n/max*84)+'px"></span>').join('')+'</div><div class="bar-values"><b>'+a+'</b><b>'+b+'</b></div>'+label+'</div>').join('')+'</div></article><article><h2>Inwestycje według etapu</h2>'+([...stages].sort((a,b)=>b[1]-a[1]).map(([label,n])=>'<div class="stage-count">'+esc(label)+'<b>'+n+'</b><div style="width:'+100*n/db.investments.length+'%"></div></div>').join('')||'Brak inwestycji')+'</article></div>'
 }
 function caseDashboard(db,now=new Date()){
  const month=d=>d&&new Date(d).getFullYear()===now.getFullYear()&&new Date(d).getMonth()===now.getMonth()
@@ -2463,7 +2833,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   if(op==='services'){
    const s=v.systems[i],dlg=document.createElement('dialog')
    dlg.className='device-picker work-select'
-   dlg.innerHTML='<h2>Prace dodatkowe</h2><p>Podaj ilości dla wybranych prac. Ceny netto.</p><form>'+Q.extras.map(([name,price,u],k)=>'<label>'+esc(name)+ (price==null?'<input aria-label="Cena netto · '+esc(name)+'" data-price="'+k+'" type="number" min="0.01" step="0.01" placeholder="Do uzgodnienia">':'<span>'+price+' zł / '+esc(u)+'</span>')+'<input type="number" step="0.01" min="0" placeholder="0" data-work="'+k+'"></label>').join('')+'<div class="cx-buttons"><button type="button">Anuluj</button><button type="submit" class="cx-main">Dodaj do systemu</button></div></form>'
+   dlg.innerHTML='<h2>Prace dodatkowe</h2><p>Podaj ilości dla wybranych prac. Ceny netto.</p><form><div class="work-rows">'+Q.extras.map(([name,price,u],k)=>'<label>'+esc(name)+ (price==null?'<input aria-label="Cena netto · '+esc(name)+'" data-price="'+k+'" type="number" min="0.01" step="0.01" placeholder="Do uzgodnienia">':'<span>'+price+' zł / '+esc(u)+'</span>')+'<input type="number" step="0.01" min="0" placeholder="0" data-work="'+k+'" aria-label="Ilość · '+esc(name)+'"></label>').join('')+'</div><div class="cx-buttons"><button type="button">Anuluj</button><button type="submit" class="cx-main">Dodaj do systemu</button></div></form>'
    root.querySelector('.quote').append(dlg)
    dlg.querySelector('button').onclick=()=>dlg.close()
    dlg.onclose=()=>dlg.remove()
@@ -2567,6 +2937,50 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
  draw()
 }
 
+const crmNavigation=(()=>{
+ const nav=document.querySelector('body>nav')
+ const icons={
+  'Pulpit':'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
+  'Klienci':'M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4a3.5 3.5 0 0 1 0 7 M18 14a5 5 0 0 1 3.5 5v1',
+  'Inwestycje':'M3 21h18 M5 21V4h10v17 M15 9h5v12 M8 8h1 M11 8h1 M8 12h1 M11 12h1 M9 21v-5h2v5',
+  'Lejek sprzedaży':'M2 4h20l-8 9v6l-4 2v-8z',
+  'Kalendarz':'M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z M7 3v4 M17 3v4 M3 10h18 M8 14h1 M12 14h1 M16 14h1 M8 17h1 M12 17h1',
+  'Podwykonawcy':'M3 7h18v13H3z M8 7V4h8v3 M3 12q9 4 18 0 M12 13v3',
+  'Zadania':'M9 5H5v16h14V5h-4 M9 3h6v4H9z M8 14l3 3 5-6',
+  'Oferty':'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4',
+  'Katalog produktów':'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10 M8 5l9 5'
+ }
+ const icon=path=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'
+ nav.id='crm-menu';nav.setAttribute('aria-label','Moduły CRM')
+ const links=[...nav.querySelectorAll('button')]
+ for(const b of links)b.insertAdjacentHTML('afterbegin',icon(icons[b.textContent]))
+ const mobile=document.createElement('button')
+ mobile.className='mobile-nav';mobile.type='button'
+ mobile.setAttribute('aria-controls',nav.id)
+ mobile.innerHTML=icon('M3 6h18M3 12h18M3 18h18')+'<span>Menu</span><b></b>'
+ nav.before(mobile)
+ const toggle=open=>{
+  mobile.setAttribute('aria-expanded',String(open))
+  nav.classList.toggle('expanded',open)
+ }
+ toggle(false)
+ mobile.onclick=()=>toggle(!nav.classList.contains('expanded'))
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&nav.classList.contains('expanded')){toggle(false);mobile.focus()}
+ })
+ document.addEventListener('click',e=>{if(!nav.contains(e.target)&&!mobile.contains(e.target))toggle(false)})
+ function select(name){
+  const current=name==='Karta'?'Klienci':name
+  for(const b of links){
+   if(b.textContent===current)b.setAttribute('aria-current','page')
+   else b.removeAttribute('aria-current')
+  }
+  mobile.querySelector('b').textContent=name==='Karta'?'Karta klienta':current
+  toggle(false)
+ }
+ return {select}
+})()
+
 /* Jedna karta dla aplikacji i podglądu offline. */
 function caseWorkspace(root,db){
  const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -2614,20 +3028,21 @@ function caseWorkspace(root,db){
   }
  }
  function render(){
+  if(typeof crmNavigation!=='undefined')crmNavigation.select(page)
   if(['Lejek sprzedaży','Kalendarz','Podwykonawcy'].includes(page))return operationsPage(page,{root,db,esc,button,stages,line,latest,update,render,schedule})
   if(page==='Katalog produktów'&&db.splits?.length)return splitCatalogue(root,db,esc,p=>chooseProject(db.investments,p))
   const x=current(),items=actions().sort((a,b)=>b.created_at.localeCompare(a.created_at)),todo=pending([...items,...installationAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id))])
   const list=db.investments
   let content=''
-  if(page==='Oferty')content='<h1>Oferty</h1>'+button('+ Nowa oferta','start','','cx-main')+db.actions.filter(a=>a.kind==='Oferta').sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')
-  else if(page==='Klienci')content='<h1>Klienci</h1>'+button('+ Nowy klient','newClient','','cx-main')+'<input type="search" data-client-search placeholder="Szukaj po nazwie, telefonie, e-mailu, NIP lub adresie…"><p data-found></p>'+db.clients.map(c=>`<div data-customer class="cx-line"><b>${esc(c.name)}<small>${c.client_type==="company"?"Firma":"Osoba prywatna"}${c.nip?" · NIP "+esc(c.nip):""}${c.id.startsWith("unassigned:")?" · Do przydzielenia":""}</small></b>${button('Karta klienta','client',c.id)}</div>`).join('')
+  if(page==='Oferty')content='<div class="cx-row"><h1>Oferty</h1>'+button('+ Nowa oferta','start','','cx-main')+'</div>'+db.actions.filter(a=>a.kind==='Oferta').sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')
+  else if(page==='Klienci')content='<div class="cx-row"><h1>Klienci</h1>'+button('+ Nowy klient','newClient','','cx-main')+'</div><input type="search" data-client-search placeholder="Szukaj po nazwie, telefonie, e-mailu, NIP lub adresie…"><p data-found></p>'+db.clients.map(c=>`<div data-customer class="cx-line"><b>${esc(c.name)}<small>${c.client_type==="company"?"Firma":"Osoba prywatna"}${c.nip?" · NIP "+esc(c.nip):""}${c.id.startsWith("unassigned:")?" · Do przydzielenia":""}</small></b>${button('Karta klienta','client',c.id)}</div>`).join('')
   else if(page==='Inwestycje')content='<h1>Inwestycje</h1><input type="search" data-invest-search placeholder="Klient, adres, inwestycja, zakres lub numer oferty…"><p data-results></p>'+list.map(x=>'<div data-invest-row><h3>'+esc(db.clients.find(c=>c.id===x.client_id)?.name)+'</h3>'+project(x)+'</div>').join('')
   else if(page==='Pulpit'||page==='Zadania'){
     const all=pending([...db.actions,...installationAgenda(db),...(db.events||[])])
     const today=new Date();today.setHours(0,0,0,0)
     const tomorrow=new Date(today);tomorrow.setDate(today.getDate()+1)
     function agenda(title,items){return '<article><h2>'+title+' · '+items.length+'</h2>'+(items.map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')||empty('Brak zaplanowanych działań.'))+'</article>'}
-    if(page==='Pulpit')content='<h1>Pulpit</h1>'+caseDashboard(db)+'<div class="daily">'+agenda('Dzisiaj',all.filter(a=>new Date(a.due_at)>=today&&new Date(a.due_at)<tomorrow))+agenda('Zaległe',all.filter(a=>new Date(a.due_at)<today))+'</div>'+activityCharts(db,today,esc)+agenda('Najbliższe działania od jutra',all.filter(a=>new Date(a.due_at)>=tomorrow))
+    if(page==='Pulpit')content='<div class="cx-row"><h1>Pulpit</h1>'+button('+ Dodaj zadanie','newTask','','cx-main')+'</div>'+caseDashboard(db)+'<div class="daily">'+agenda('Dzisiaj',all.filter(a=>new Date(a.due_at)>=today&&new Date(a.due_at)<tomorrow))+agenda('Zaległe',all.filter(a=>new Date(a.due_at)<today))+'</div>'+activityCharts(db,today,esc)+agenda('Najbliższe działania od jutra',all.filter(a=>new Date(a.due_at)>=tomorrow))
     else content='<div class="cx-row"><h1>Zadania</h1>'+button('+ Dodaj zadanie','newTask','','cx-main')+'</div>'+'<h2>Najbliższe działania ('+all.length+')</h2>'+ (all.map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')||empty('Brak zaplanowanych działań.'))
   }else if(client){
     const unlinked=(db.legacy||[]).filter(a=>a.client_id===client.id&&!db.actions.some(e=>e.client_id===client.id&&e.source_key===a.source_key))
@@ -2700,6 +3115,7 @@ function caseWorkspace(root,db){
   const c=db.clients.find(c=>c.id===x.client_id)
   if(!c||record&&record.client_id!==c.id)return
   client=c;selected=x.id
+  if(typeof crmNavigation!=='undefined')crmNavigation.select('Oferty')
   root.innerHTML='<div class="case-editor"></div>'
   quoteEditor(root.firstChild,db,c,x,record,()=>{
    page='Karta';tab='Oferty';render();window.scrollTo(0,0)
@@ -2835,14 +3251,14 @@ function caseWorkspace(root,db){
   dlg.showModal()
  }
  function open(id,caseId=''){
-  client=db.clients.find(c=>c.id===id);selected=caseId;tab='Przegląd';page=client?'Karta':'Klienci';render()
+  client=db.clients.find(c=>c.id===id);selected=caseId;tab='Przegląd';page=client?'Karta':'Klienci';render();window.scrollTo(0,0)
  }
  async function update(table,row,patch){
   busy=true
   try{await db.update(table,row,patch);error=''}catch{error='Zmiana nie została zapisana. Sprawdź połączenie i uprawnienia.'}
   finally{busy=false;render()}
  }
- function navigate(p){page=p;tab='Przegląd';selected='';render()}
+ function navigate(p){page=p;tab='Przegląd';selected='';render();window.scrollTo(0,0)}
  root.onclick=e=>{
   const b=e.target.closest('[data-cmd]');if(!b||busy)return
   const {cmd,key}=b.dataset
