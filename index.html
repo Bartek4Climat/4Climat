@@ -718,6 +718,7 @@ const Multi=(()=>{
 if(typeof module!=='undefined')module.exports=Multi
 
 
+const splitImageHosts=['haier-ac.pl','my.daikin.eu','mitsubishi-les.pl','www.toshiba-hvac.pl','samsung-climatesolutions.com','les.mitsubishielectric.co.uk','www.aeres.hr','www.daikin.pl','www.klimatop.pl','klimatlux.pl']
 function loadSplits(rows,images,rates,team=false){
  const discounts=new Map(rates.map(x=>[x.marka,Math.round(Number(x.sell_discount)*10000)/100]))
  for(const {key,data} of images)if(/^(ac|img)-[a-z0-9-]+$/.test(key)&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(data))quoteAssets[key]=data
@@ -737,7 +738,7 @@ function loadSplits(rows,images,rates,team=false){
   if(p.image_url && !quoteAssets[p.photo_key]){
    try{
     const url=new URL(p.image_url)
-    const hosts=['haier-ac.pl','my.daikin.eu','mitsubishi-les.pl','www.toshiba-hvac.pl','samsung-climatesolutions.com','les.mitsubishielectric.co.uk','www.aeres.hr','www.daikin.pl','www.klimatop.pl','klimatlux.pl']
+    const hosts=splitImageHosts
     if(url.protocol==='https:'&&hosts.includes(url.host)&&!url.username&&!url.password)quoteAssets[p.photo_key]=url.href
    }catch{}
   }
@@ -1729,7 +1730,39 @@ function quoteSpec(photo){
  html:'<div class="qc-grid">'+row('Parametry zestawu','Chłodzenie','Grzanie')+row('Moc nominalna','5,0 kW',m?'5,5 kW':'5,8 kW')+row('Klasa energetyczna',m?'A++':'A+++','A++')+row('Efektywność sezonowa',m?'SEER　7,5':'SEER　8,5',m?'SCOP　4,7':'SCOP　4,8')+'</div><div class="qc-grid">'+row('Jednostka','Szer. × wys. × gł.','Głośność')+row('Wewnętrzna',m?'798 × 299 × 245 mm':'1040 × 295 × 244 mm',m?'28–40 dB(A)':'30–44 dB(A)')+row('Zewnętrzna',m?'800 × 714 × 285 mm':'875 × 695 × 320 mm',m?'52 dB(A)':'47 dB(A)')+'</div><h3>Funkcje i wyposażenie</h3>'+(m?'Tryb nocny, sterowanie przez MELCloud i funkcja samoczyszczenia.':'Generator nanoe X, żaluzje Aerowings 2.0 i obsługa przez Panasonic Comfort Cloud.')}
 }
 
-async function automaticOfferPdf(record,esc,components,alive){
+async function prepareOfferImages(doc){
+ const sources=new Map()
+ async function embed(url){
+  if(/^data:image\/(?:jpeg|png|webp);base64,/i.test(url))return url
+  const parsed=new URL(url)
+  if(parsed.protocol!=='https:'||!splitImageHosts.includes(parsed.host)||parsed.username||parsed.password)throw Error()
+  const res=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(4500)})
+  if(!res.ok)throw Error()
+  const blob=await res.blob()
+  if(blob.size>5000000||!/^image\/(?:jpeg|png|webp)$/i.test(blob.type))throw Error()
+  return new Promise((ok,fail)=>{
+   const r=new FileReader()
+   r.onload=()=>ok(r.result)
+   r.onerror=fail
+   r.readAsDataURL(blob)
+  })
+ }
+ let missing=0
+ await Promise.all(Array.from(doc.images,async img=>{
+  const url=img.dataset.pdfSource
+  delete img.dataset.pdfSource
+  try{
+   if(!sources.has(url))sources.set(url,embed(url))
+   img.src=await sources.get(url)
+   await img.decode()
+  }catch{
+   img.remove()
+   missing++
+  }
+ }))
+ return missing
+}
+async function automaticOfferPdf(record,esc,components,alive,warn=()=>{}){
  const frame=document.createElement('iframe')
  frame.style.cssText='position:fixed;left:-5000px;top:0;width:794px;height:1123px;visibility:hidden;border:none'
  document.body.append(frame)
@@ -1739,10 +1772,20 @@ async function automaticOfferPdf(record,esc,components,alive){
   const style=doc.createElement('style')
   style.textContent=css
   doc.head.append(style)
-  doc.body.innerHTML=quotePages(structuredClone(record.quote),record.title,esc,components)
+  const template=doc.createElement('template')
+  template.innerHTML=quotePages(structuredClone(record.quote),record.title,esc,components)
+  const images=Array.from(template.content.querySelectorAll('img'),img=>{
+   const src=img.getAttribute('src')
+   img.removeAttribute('src')
+   return [img,src]
+  })
+  doc.body.append(template.content)
+  for(const [img,src] of images)img.dataset.pdfSource=src||''
   const pages=Array.from(doc.querySelectorAll('.qp>section'))
   if(!pages.length)throw Error()
-  await Promise.all(Array.from(doc.images,img=>{if(!img.src.startsWith('data:image/'))throw Error();return img.decode()}))
+  const missing=await prepareOfferImages(doc)
+  if(missing)warn(missing)
+  if(!alive())throw Error()
   await doc.fonts.ready
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
   const parts=[],offsets=[0],encoder=new TextEncoder()
@@ -1895,7 +1938,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author){
  dlg.onclose=()=>{dlg.classList.remove('mail-dialog');dlg.replaceChildren()}
  dlg.innerHTML=`<form><h2>Wiadomość z ofertą</h2><label>Adres klienta<input name="recipient" type="email" required value="${esc(q.client.email)}"></label><label>Temat<input name="subject" required value="${esc(q.title+' · 4Climat · '+a.title)}"></label><label hidden style="display:none"><textarea name="note">Dzień dobry,
 
-dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres wyceny i informacje o urządzeniach. Ceny znajdą Państwo w załączonym pliku PDF.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><h3>Treść wiadomości</h3><p>Kliknij tekst, aby go zmienić. Kliknij link, aby poprawić jego adres. Zmiana pól wizytówki odświeża sam podpis.</p><div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć szablon</button></div><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Dodaj pliki do oferty ${esc(a.title)}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label><p>PDF oferty dołącza się automatycznie. Dodaj karty katalogowe, OWS lub inne pliki.</p><p role="status" data-pdf></p><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Nadawca · <b>${esc(sender)} &lt;kontakt@4climat.pl&gt;</b>. W Outlooku sprawdź pole „Od” przed wysłaniem. Przycisk „Otwórz w Outlooku” wymaga dodatku 4Climat dla Windows. Otwórz pobrany plik .4climat. Wiadomość wyślesz samodzielnie w Outlooku.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" >Pobierz szkic Outlook (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button><button type="submit" data-send>Wyślij z CRM</button></div></form>`
+dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres wyceny i informacje o urządzeniach. Ceny znajdą Państwo w załączonym pliku PDF.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><h3>Treść wiadomości</h3><p>Kliknij tekst, aby go zmienić. Kliknij link, aby poprawić jego adres. Zmiana pól wizytówki odświeża sam podpis.</p><div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć szablon</button></div><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Dodaj pliki do oferty ${esc(a.title)}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label><p>PDF oferty dołącza się automatycznie. Dodaj karty katalogowe, OWS lub inne pliki. Jeśli brakuje oferty, wskaż jej PDF na liście.</p><p role="status" data-pdf></p><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Nadawca · <b>${esc(sender)} &lt;kontakt@4climat.pl&gt;</b>. W Outlooku sprawdź pole „Od” przed wysłaniem. Przycisk „Otwórz w Outlooku” wymaga dodatku 4Climat dla Windows. Otwórz pobrany plik .4climat. Wiadomość wyślesz samodzielnie w Outlooku.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" >Pobierz szkic Outlook (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button><button type="submit" data-send>Wyślij z CRM</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  let content
  const key='4c.signature.'+q.author
@@ -1950,14 +1993,21 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
  const limit=15*1024*1024
  function renderFiles(){
   const total=files.reduce((n,x)=>n+x.file.size,0)
-  list.innerHTML=files.map(({group,file,auto},i)=>'<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #dfe9ee"><div style="flex:1;overflow-wrap:anywhere"><b>'+esc(group)+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+(auto?'<button type="button" data-openpdf>Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>').join('')+'<p>Załączniki · '+files.length+'　 '+(total/1048576).toFixed(2)+' / 15 MB</p>'
-  const preview=list.querySelector('[data-openpdf]')
-  if(preview)preview.onclick=()=>{
-   const url=URL.createObjectURL(files.find(x=>x.auto).file)
+  list.innerHTML=files.map(({group,file,auto,manual},i)=>'<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #dfe9ee"><div style="flex:1;overflow-wrap:anywhere"><b>'+(manual?'Oferta PDF · ręcznie':esc(group))+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+(group==='PDF'&&!generating&&!files.some(x=>x.auto)&&!manual?'<button type="button" data-primary="'+i+'">Ustaw jako ofertę</button>':'')+(auto||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>').join('')+'<p>Załączniki · '+files.length+'　 '+(total/1048576).toFixed(2)+' / 15 MB</p>'
+  list.querySelectorAll('[data-primary]').forEach(btn=>btn.onclick=()=>{
+   const selected=files[+btn.dataset.primary]
+   if(!confirm('Użyć „'+selected.file.name+'” jako oferty '+a.title+'? Sprawdź numer, wersję i klienta w podglądzie.'))return
+   files.forEach(x=>x.manual=x===selected)
+   error.textContent=''
+   pdfStatus.textContent='Wybrano PDF oferty ręcznie.'
+   renderFiles()
+  })
+  list.querySelectorAll('[data-openpdf]').forEach(btn=>btn.onclick=()=>{
+   const url=URL.createObjectURL(files[+btn.dataset.openpdf].file)
    window.open(url,'_blank','noopener,noreferrer')
    setTimeout(()=>URL.revokeObjectURL(url),120000)
-  }
-  list.querySelectorAll('[data-remove]').forEach(btn=>btn.onclick=()=>{if(files.splice(+btn.dataset.remove,1)[0].auto)pdfStatus.textContent='Usunięto ofertę. Dodaj właściwy PDF ręcznie.';error.textContent='';renderFiles()})
+  })
+  list.querySelectorAll('[data-remove]').forEach(btn=>btn.onclick=()=>{const removed=files.splice(+btn.dataset.remove,1)[0];if(removed.auto||removed.manual)pdfStatus.textContent='Usunięto ofertę. Dodaj właściwy PDF ręcznie.';error.textContent='';renderFiles()})
  }
  renderFiles()
  form.querySelectorAll('[data-group]').forEach(input=>input.onchange=()=>{
@@ -1980,8 +2030,7 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
  form.onsubmit=async e=>{
   e.preventDefault()
   if(generating)return
-  if(!files.some(x=>x.file.name.toLowerCase().endsWith('.pdf'))){error.textContent='Dodaj PDF oferty.';return}
-  if(!files.some(x=>x.auto)&&!confirm('Brakuje automatycznej oferty. Czy wśród wybranych PDF-ów jest właściwa oferta dla tego klienta?'))return
+  if(!files.some(x=>x.auto||x.manual)){error.textContent='Brak oferty. Dodaj właściwy PDF i kliknij „Ustaw jako ofertę”.';return}
   const submit=form.querySelector('[type=submit]')
   const desktop=e.submitter===form.querySelector("[data-desktop]"),direct=e.submitter===send
   if(submit.disabled||direct&&send.disabled)return
@@ -2054,13 +2103,14 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
  pdfStatus.textContent='Przygotowuję PDF oferty…'
  const buttons=form.querySelectorAll('[type=submit]')
  buttons.forEach(b=>b.disabled=true)
- automaticOfferPdf(a,esc,components,alive).then(file=>{
+ let missing=0
+ automaticOfferPdf(a,esc,components,alive,n=>missing=n).then(file=>{
   if(!alive())return
   if(file.size+files.reduce((n,x)=>n+x.file.size,0)>limit||files.some(x=>x.file.name===file.name))throw Error()
   files.unshift({group:'Oferta PDF',file,auto:true})
   renderFiles()
-  pdfStatus.textContent='Oferta dołączona. Przed wysłaniem sprawdź podgląd.'
- }).catch(()=>{if(alive())pdfStatus.textContent='Nie dołączono automatycznie oferty. Sprawdź limit 15 MB i dodaj PDF ręcznie.'}).finally(()=>{generating=false;buttons.forEach(b=>b.disabled=false)})
+  pdfStatus.textContent=missing?'Oferta dołączona. Liczba pominiętych grafik — '+missing+'. Sprawdź podgląd PDF.':'Oferta dołączona. Przed wysłaniem sprawdź podgląd.'
+ }).catch(()=>{if(alive())pdfStatus.textContent='Nie dołączono automatycznie oferty. Sprawdź limit 15 MB i dodaj PDF ręcznie.'}).finally(()=>{generating=false;if(alive())renderFiles();buttons.forEach(b=>b.disabled=false)})
 }
 
 async function quoteEditor(root,db,c,x,record,back,esc,seed){
