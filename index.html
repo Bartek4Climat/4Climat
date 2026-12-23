@@ -1809,7 +1809,7 @@ function composeQuote(dlg,a,esc){
  dlg.onclose=()=>{dlg.classList.remove('mail-dialog');dlg.replaceChildren()}
  dlg.innerHTML=`<form><h2>Wiadomość z ofertą</h2><label>Adres klienta<input name="recipient" type="email" required value="${esc(q.client.email)}"></label><label>Temat<input name="subject" required value="${esc(q.title+' · 4Climat · '+a.title)}"></label><label>Wstęp i rekomendacja<textarea name="note" rows="5" required>Dzień dobry,
 
-dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres i cenę każdego wariantu.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Oferta ${esc(a.title)} · wymagany PDF<input type="file" accept=".pdf" data-group="Oferta"></label><label>Karty katalogowe · PDF<input type="file" multiple accept=".pdf" data-group="Karta katalogowa"></label><label>Ogólne warunki sprzedaży · PDF<input type="file" multiple accept=".pdf" data-group="OWS"></label><label>Inne pliki · zdjęcia i dokumenty<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Inne"></label><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Otwórz pobrany szkic w Outlooku i wybierz nadawcę kontakt@4climat.pl. Pobranie szkicu nie wysyła wiadomości.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" class="cx-main">Pobierz szkic Outlook (.eml)</button></div></form>`
+dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address||q.title)}. Poniżej znajdą Państwo zakres i cenę każdego wariantu.</textarea></label><fieldset><legend>Wizytówka · ${esc(q.author)}</legend><label>Stanowisko<input name="job" value="Doradca techniczno-handlowy" required></label><label>Telefon<input name="tel" type="tel" value="${q.author.trim()==='Bartosz Przybylski'?'+48 500 191 918':''}"></label><label>E-mail doradcy<input type="email" name="advisorEmail" required value="${q.author.trim()==='Bartosz Przybylski'?'b.przybylski@4climat.pl':'kontakt@4climat.pl'}"></label></fieldset><div data-mail></div><fieldset style="border:1px solid #c8dce6;border-radius:12px;padding:16px"><legend><b>Załączniki do wiadomości</b></legend><label>Dodaj pliki do oferty ${esc(a.title)}<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label><p>Zaznacz razem ofertę, karty katalogowe i OWS. Możesz też dodawać pliki z kolejnych folderów.</p><div data-files aria-live="polite"></div></fieldset><p>Sprawdź numer PDF i odbiorcę. Otwórz pobrany szkic w Outlooku i wybierz nadawcę kontakt@4climat.pl. Pobranie szkicu nie wysyła wiadomości.</p><p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Zamknij</button><button type="submit" class="cx-main">Pobierz szkic Outlook (.eml)</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  let content
  const key='4c.signature.'+q.author
@@ -1826,23 +1826,23 @@ dziękuję za rozmowę. Przesyłam wycenę dla inwestycji ${esc(q.client.address
  }
  renderFiles()
  form.querySelectorAll('[data-group]').forEach(input=>input.onchange=()=>{
-  const group=input.dataset.group,added=Array.from(input.files)
+  const added=Array.from(input.files)
   input.value=''
   error.textContent=''
   if(!added.length)return
-  const next=group==='Oferta'?files.filter(x=>x.group!=='Oferta'):files.slice()
+  const next=files.slice()
   for(const file of added){
-   if(!file.size||!file.name.match(group==='Inne'?/\.(pdf|jpg|jpeg|png|docx|xlsx|pptx|txt|csv|webp|odt|ods)$/i:/\.pdf$/i)||/[\x00-\x1f\u202e]/.test(file.name)){error.textContent='Niedozwolony format lub pusty plik. '+file.name;return}
+   if(!file.size||!file.name.match(/\.(pdf|jpg|jpeg|png|docx|xlsx|pptx|txt|csv|webp|odt|ods)$/i)||/[\x00-\x1f\u202e]/.test(file.name)){error.textContent='Niedozwolony format lub pusty plik. '+file.name;return}
    if(next.some(x=>x.file.name.toLowerCase()===file.name.toLowerCase())){error.textContent='Plik o tej nazwie jest już na liście. '+file.name;return}
-   next.push({group,file})
+   next.push({group:file.name.split('.').pop().toUpperCase(),file})
   }
   if(next.reduce((n,x)=>n+x.file.size,0)>limit){error.textContent='Łączny rozmiar przekracza 15 MB. Nie dodano wybranych plików.';return}
-  files.splice(0,files.length,...next.sort((a,b)=>Number(b.group==='Oferta')-Number(a.group==='Oferta')))
+  files.splice(0,files.length,...next)
   renderFiles()
  })
  form.onsubmit=async e=>{
   e.preventDefault()
-  if(!files.some(x=>x.group==='Oferta')){error.textContent='Dodaj PDF oferty.';return}
+  if(!files.some(x=>x.group==='PDF')){error.textContent='Dodaj PDF oferty.';return}
   const submit=form.querySelector('[type=submit]')
   if(submit.disabled)return
   submit.disabled=true
