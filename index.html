@@ -450,7 +450,9 @@ nav{overflow-y:auto}
 @media print{.qp section{min-height:294mm}}
 
 .qp .ms-device{display:flex;align-items:center;gap:26px;margin:6px 0;padding:5px 0;border-bottom:1px solid #dfeaed;font-size:12px;line-height:1.55}
-.ms-device img{width:32%;height:100px;object-fit:contain}
+.ms-device img{width:32%;height:100px;object-fit:contain;background:#fff}
+.qp .ms-device>div{min-width:0;overflow-wrap:anywhere}
+.qp .ms-device .ms-detail{margin:5px 0 0;font-size:12px;line-height:1.35;color:#214158;text-align:left}
 .ms-device strong{color:#007777;display:block;text-transform:uppercase;letter-spacing:.6px}
 .ms-device b{display:block;font-size:17px}
 .ms-device a{display:inline-block;margin-top:4px}
@@ -1912,7 +1914,7 @@ const Catalog=(()=>{
   if(type==='split'){
    out.moc_kw=String(out.moc_kw||'')
    s.catalog_number=b.kod||s.catalog_number||out.kod
-   out.kod=s.catalog_number
+   out.kod=b.kod||p?.kod||s.catalog_number
    out.model=Quote.productName(out)
    out.img=quoteAssets[out.imageKey||out.photo_key]||p?.img||''
    if(b.cena_kat)out.cena_netto=null
@@ -4451,7 +4453,7 @@ function multiSheet(batch,esc,cost,offset){
   const url=Quote.productUrl(t.url||p.link)
   const label=[Multi.info(p).kind,p.marka,p.seria].filter(Boolean).join(' ')
   const unit=(v,u)=>v?String(v).replace(/(mm|dB\(A\)|kW)$/i,'').trim().replace('.',',')+' '+u:'—'
-  return {name,hero:'<div class="ms-device">'+Multi.photo(p,esc)+'<div><strong>'+esc(name)+cost(t)+'</strong><b>'+esc(label)+'</b><div>'+esc([p.kod,p.color||p.finish,p.gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean).join(' · '))+'</div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>':'')+'</div></div>',
+  return {name,hero:'<div class="ms-device">'+Multi.photo(p,esc)+'<div><strong>'+esc(name)+cost(t)+'</strong><b>'+esc(label)+'</b><div>'+esc([p.kod,p.color||p.finish,p.gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean).join(' · '))+'</div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>':'')+(p.mailText&&p.desc?'<p class="ms-detail">'+esc(p.desc)+'</p>':'')+'</div></div>',
    power:[unit(p.moc_kw,'kW'),unit(p.heat,'kW')],size:[unit(p.dim,'mm'),unit(p.soundPower||p.noise,'dB(A)')+(p.soundPower?' (moc)':p.noise?' (ciśnienie)':'')]}
  })
  const grid=(a,b,c,key)=>'<div class="qc-grid"><div><span>'+a+'</span><span>'+b+'</span><span>'+c+'</span></div>'+units.map(u=>'<div>'+[u.name,...u[key]].map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>').join('')+'</div>'
@@ -4519,8 +4521,9 @@ function quotePages(q,no,esc,components=[]){
     const units=s.items.filter(t=>t.multi)
     const extras=lines.filter(t=>!t.multi)
     const pages=[]
-    for(let n=0;n<units.length;n+=3)pages.push(units.slice(n,n+3))
-    if(pages.at(-1).length===3&&extras.length>2)pages.push([])
+    const perPage=units.some(t=>t.multi.mailText&&t.multi.desc)?2:3
+    for(let n=0;n<units.length;n+=perPage)pages.push(units.slice(n,n+perPage))
+    if(pages.at(-1).length===perPage&&extras.length>2)pages.push([])
     const extraPages=[]
     for(let j=0;j<extras.length;j+=10)extraPages.push(extras.slice(j,j+10))
     if(extraPages.length&&extraPages[0].length>5&&pages.at(-1).length)pages.push([])
@@ -4532,7 +4535,7 @@ function quotePages(q,no,esc,components=[]){
      const cost=t=>q.details?' · '+M(Math.round(t.amount/t.qty))+' netto':''
      cards.push('<div class="qc mu-page"><h3>System '+(i+1)+' z '+v.systems.length+'　 /　 Multi Split'+(pages.length>1?'　/　'+(j+1)+' z '+pages.length:'')+'</h3><h2>'+esc(room||'Multi Split '+product.brand)+'</h2>'+
       '<div class="qc-note">'+range+'　·　'+installation+'</div>'+
-      multiSheet(batch,esc,t=>cost(lines.filter(r=>r.multi)[units.indexOf(t)]),j*3)+
+      multiSheet(batch,esc,t=>cost(lines.filter(r=>r.multi)[units.indexOf(t)]),j*perPage)+
       (more.length?'<h3>Montaż i pozostałe pozycje</h3>':'')+more.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+t.qty+' '+esc(t.unit)+cost(t)+'</b></div>').join('')+
       '</div><div class="qp-end">'+guaranteeBox(s,esc(multiWarranty),esc(multiService))+band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')+'<div class="qc-nav"><a href="#page-'+back+'">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>')
     })
@@ -4888,7 +4891,7 @@ function offerMail(a,note,esc,contact={},options={}){
  function picture(src,width,alt,left=false){
   if(!src||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(src))return ''
   if(!seen.has(src)){seen.add(src);images.push({id:'picture'+images.length,src})}
-  return '<img style="display:block;border:0;max-width:100%;height:auto;margin:'+(left?'0':'0 auto')+'" width="'+width+'" alt="'+esc(alt)+'" src="'+src+'">'
+  return '<img style="display:block;border:0;background-color:#fff;max-width:100%;height:auto;margin:'+(left?'0':'0 auto')+'" width="'+width+'" alt="'+esc(alt)+'" src="'+src+'">'
  }
  // Korzystamy z numeru i dat zapisanej wersji, tak jak na okładce PDF.
  const issued=new Date(q.date+'T00:00:00Z')
@@ -4905,12 +4908,15 @@ function offerMail(a,note,esc,contact={},options={}){
   block('<b>'+esc(q.title?.trim()||'Oferta')+'</b>','padding:2px 12px 12px;font-size:23px;line-height:28px;color:#103450;border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
  const url=t=>[t.url,t.card?.link,t.pump?.link,t.multi?.link].map(Quote.productUrl).find(Boolean)
  const qty=t=>+t.qty===1&&['szt.','kpl.'].includes(t.unit)?'':esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+' × '
- function product(t){
+ function product(t,shown){
   const p=t.pump||t.card||t.multi
   const room=t.multi?.room?.trim(),label=offerName(t)
   const title=room&&!label.includes(room)?label+' · '+room:label
   const code=(t.card?.specs?.catalog_number||p?.kod||t.code||[t.pump?.specs?.out,t.pump?.specs?.in].filter(Boolean).join(' + ')).trim()
-  const description=mailDescription(t)
+  const summary=mailDescription(t)
+  const repeated=t.multi?.mailText&&shown.has(summary)
+  if(t.multi?.mailText)shown.add(summary)
+  const description=repeated?'':summary
   const key=JSON.stringify([p?.id||t.component||'',code||'',p?.marka||t.brand||'',p?.id?'':title])
   const patch=options.overrides?.get(key)
   const href=url(t)||Quote.productUrl(patch?.link)
@@ -4939,6 +4945,7 @@ function offerMail(a,note,esc,contact={},options={}){
   const devices=rows.filter(t=>t.device)
   const componentOnly=!devices.length&&s.type==='Pompa ciepła'
   const title=[componentOnly?'Komponenty i prace':s.type==='Multisplit'?'Multi Split':s.type,s.label].filter(Boolean).join(' · ')
+  const shown=new Set()
   const cards=devices.length?devices:rows.filter(t=>t.component)
   const rest=rows.filter(t=>!cards.includes(t)&&(t.sourceIndex!=null||t.unit==='m')).map(t=>{
    const href=url(t)
@@ -4948,7 +4955,7 @@ function offerMail(a,note,esc,contact={},options={}){
   const items=[scope,...rest.map(name=>'• '+name)].filter(Boolean)
   if(s.rate===7&&scopes.some(Boolean))items.push('Cena tego systemu nie obejmuje montażu.')
   return block('<b>'+esc(title)+'</b>','font-size:14px;padding-bottom:2px;color:#006e69')+
-   cards.map(product).join('')+(items.length?scopeBox(items.join('<br>'),shared?'Dodatkowo w tym wariancie':'Co zawiera wycena?'):'')
+   cards.map(t=>product(t,shown)).join('')+(items.length?scopeBox(items.join('<br>'),shared?'Dodatkowo w tym wariancie':'Co zawiera wycena?'):'')
  }
  const variants=selection.map(({v,i})=>{
   const recommended=options.pick===i,accepted=a.accepted_variant===i
