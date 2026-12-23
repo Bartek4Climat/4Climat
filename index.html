@@ -1114,6 +1114,77 @@ nav{overflow-y:auto}
  .cx .pipe-summary span span{display:none}
  .cx .sales-metrics button{padding-inline:6px}
 }
+@media screen{
+ .cx .plan-filters select{flex:1 1 152px;min-width:0;font-size:13px}
+ .cx .plan-filters input{min-width:0;flex:1.75 1 220px}
+ .cx .plan-counts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+ .cx .plan-counts button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:53px}
+ .plan-counts b{font-size:20px}
+ .plan-counts [data-plan-group=late]:not([aria-pressed=true]) b{color:#b43d34}
+ .cx .plan-counts [aria-pressed=true],.cx .plan-nav [aria-pressed=true]{background:#103450;color:white;border-color:#103450}
+ .cx .plan-nav,.cx .plan-nav>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+ .cx .plan-nav{margin:0 0 14px}
+ .cx .plan-nav>div{margin-left:auto}
+ .plan-nav [data-month]{min-width:140px;text-align:center;text-transform:capitalize}
+ .cx .plan-nav :is([data-prev],[data-next]){width:40px;padding:0;line-height:1;font-size:23px}
+ .plan-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(355px,1fr);gap:16px;align-items:start}
+ .plan-layout.plan-week{grid-template-columns:minmax(0,1fr)}
+ .cx .plan-layout .cal{margin:0;grid-auto-rows:auto;align-items:stretch}
+ .cx .plan-layout .cal>b{font-size:12px;color:#516c83;padding-block:4px}
+ .cx .plan-layout .cal button{min-height:96px;gap:3px;padding:6px}
+ .cx .plan-layout .cal button.current-day{border-color:var(--teal);box-shadow:inset 0 0 0 1px #13a897}
+ .cx .cal button small{color:inherit;font-weight:600;line-height:1;font-size:11px}
+ .cx .plan-board{min-width:0;padding:16px 18px}
+ .cx .plan-board h2{margin:0;font-size:17px}
+ .cx .plan-board>.cx-row{padding-bottom:13px;border-bottom:1px solid var(--line)}
+ .cx .plan-board .cx-empty{padding:20px 10px;text-align:center}
+ .plan-row{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:9px 16px;padding:14px 0}
+ .plan-row+.plan-row{border-top:1px solid var(--line)}
+ .plan-row:last-child{padding-bottom:0}
+ .plan-row .plan-time{padding:8px 4px;border-radius:10px;text-align:center;background:#eff4fa;color:#34546e}
+ .plan-row.late .plan-time{background:#fff0eb;color:#a03831}
+ .plan-row.today .plan-time{background:#ddf6f0;color:#006359}
+ .plan-row.private .plan-time{background:#f1eeff;color:#4b3489}
+ .cx .plan-row .plan-time small{color:inherit;font-weight:550}
+ .cx .plan-row .plan-body small:first-child{color:#00716a;font-weight:650}
+ .cx .plan-row .plan-body a{font-size:13px;font-weight:650;text-underline-offset:3px}
+ .cx .plan-row .cx-buttons{gap:6px}
+ .cx .plan-row button,.cx .plan-board [data-plan]{padding:7px 10px;min-height:36px}
+ .cx .plan-row [data-cmd=done],.cx .plan-row [data-cmd=doneEvent]{color:var(--teal);border-color:#b6dfd8}
+ .cx .plan-board{container-type:inline-size}
+ .cx .plan-move label{margin-bottom:10px}
+ .cx .ops-view>.plan-google{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 15px;font-size:13px}
+ .plan-google div{min-width:0}
+ @container (max-width:620px){
+  .plan-row{grid-template-columns:88px minmax(0,1fr);align-items:start;gap:8px 11px}
+  .plan-row .cx-buttons{grid-column:1/-1}
+  .cx .plan-row .cx-buttons button{flex:1 1 auto;padding:7px 6px}
+ }
+}
+@media screen and (min-width:1181px){
+ .plan-layout:not(.plan-week) .plan-board{contain:size;min-height:0;align-self:stretch;overflow-y:auto;scrollbar-width:thin}
+ .cx .plan-layout:not(.plan-week) .cal span{font-size:11px}
+ .cx .plan-layout:not(.plan-week) .cal {grid-auto-rows:1fr;grid-template-rows:28px}
+}
+@media screen and (max-width:1180px){
+ .plan-layout{grid-template-columns:minmax(0,1fr)}
+ .cx .plan-layout .cal button{min-height:75px}
+}
+@media screen and (max-width:750px){
+ .cx .plan-layout .cal button span{font-size:0;color:transparent;min-height:5px;height:5px;line-height:0;padding:0}
+ .cx .plan-layout .cal button{min-height:56px;padding:4px;gap:2px}
+ .cx .plan-layout .cal{gap:3px}
+ .cx .plan-filters,.cx .plan-counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .cx .plan-filters input,.plan-filters>:last-child:nth-child(even),.plan-counts button:first-child{grid-column:1/-1}
+ .cx .plan-filters :is(input,select,button){padding-inline:7px;width:100%;font-size:12px}
+ .cx .plan-counts button{min-height:38px;padding:6px 10px}
+ .plan-counts b{font-size:16px}
+ .cx .plan-nav{display:grid;grid-template-columns:40px minmax(0,1fr) 40px auto;gap:5px}
+ .cx .plan-nav>div{grid-column:1/-1;width:100%}
+ .cx .plan-nav>div button{flex:1}
+ .cx .plan-nav [data-month]{min-width:0;font-size:12px}
+ .cx .plan-board{padding:12px}
+}
 
  body:not(.online) :is(nav,header,main),body.online #access{display:none!important}
  #access{display:grid;place-items:center;min-height:100dvh;background:linear-gradient(125deg,#092039,#123d57 65%,#006d74);padding:20px}
@@ -1668,13 +1739,18 @@ async function loadCaseDatabase(request){
  return caseStore(data,async (table,row,patch)=>{
    const guarded=table==='investments'&&!!patch,revision=row.revision??0
    const confirming=table==='actions'&&!!patch?.contacted_at
-   const condition=guarded?'&client_id=eq.'+encodeURIComponent(row.client_id)+'&revision=eq.'+revision:confirming?'&done=eq.false&client_id=eq.'+encodeURIComponent(row.client_id):''
+   const moving=table==='actions'&&!!patch?.due_at
+   const scheduled=table==='actions'&&row.due_at&&patch&&(moving||patch.done)
+   const event=table==='events'&&patch
+   const before=scheduled?'&done=eq.false&client_id=eq.'+encodeURIComponent(row.client_id)+'&investment_id=eq.'+encodeURIComponent(row.investment_id)+'&due_at=eq.'+encodeURIComponent(row.due_at):event?'&done=eq.'+!!row.done+'&due_at=eq.'+encodeURIComponent(row.due_at):''
+   const condition=guarded?'&client_id=eq.'+encodeURIComponent(row.client_id)+'&revision=eq.'+revision:before
    const rows=await request('/rest/v1/'+tables[table]+(patch?'?id=eq.'+encodeURIComponent(row.id)+condition:''),patch?'PATCH_STRICT':'POST',patch||row)
    if(guarded&&(rows?.[0]?.id!==row.id||rows[0].revision!==revision+1||rows[0].client_id!==row.client_id))throw Error('investment_conflict')
    if(rows?.[0]?.id!==row.id)throw Error('Nie potwierdzono zapisu')
    if(!patch&&table==='actions'&&row.quote)row.title=rows[0].title
    if(confirming&&!rows[0].contacted_at)throw Error('contact_conflict')
-   if(table==='investments'||confirming)return rows[0]
+   if(moving&&(Date.parse(rows[0].due_at)!==Date.parse(patch.due_at)||rows[0].done))throw Error('schedule_conflict')
+   if(table==='investments'||confirming||moving||event)return rows[0]
  })
 }
 function caseLegacy(data,tasks){
@@ -1777,7 +1853,7 @@ function eventForm(root,db,esc,schedule,day,refresh,task=false,row=null){
  const dlg=root.querySelector('dialog')
  const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
  const kinds=task?['Zadanie']:['Spotkanie','Szkolenie','Wizja','Montaż','Serwis','Kontakt','Zadanie','Inne']
- const start=row?local(new Date(row.due_at)):day+'T10:00'
+ const start=row?local(new Date(row.due_at)):planDefaultTime(day)
  dlg.innerHTML=`<form><h2>${row?'Edytuj wydarzenie':task?'Nowe zadanie':'Nowe wydarzenie'}</h2>
  <label>Rodzaj<select name="kind" ${row?'disabled':''}>${kinds.map(t=>'<option '+(row?.kind===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>
  <label data-project>Inwestycja<select name="project"><option value="">Bez inwestycji · cały zespół</option>${db.investments.map(x=>'<option value="'+esc(x.id)+'">'+esc(db.clients.find(c=>c.id===x.client_id)?.name+' · '+x.title)+'</option>').join('')}</select></label>
@@ -1822,9 +1898,6 @@ function eventForm(root,db,esc,schedule,day,refresh,task=false,row=null){
 
 function operationsPage(page,ctx){
  const {root,db,esc,button,stages,line,latest,update,render,schedule}=ctx
- const customer=x=>db.clients.find(c=>c.id===x.client_id)
- const company=p=>db.contractors?.find(c=>c.id===p.contractor_id)?.name||p.contractor
- const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
  const search=(s,q)=>String(s).toLowerCase().includes(q.trim().toLowerCase())
  const select=(label,list)=>'<select aria-label="'+label+'"><option value="">'+label+'</option>'+list.map(x=>'<option>'+esc(x)+'</option>').join('')+'</select>'
  const base=(header,filters)=>{
@@ -1864,41 +1937,204 @@ function operationsPage(page,ctx){
   query.oninput=active.onchange=show;show();return
  }
  if(page==='Lejek sprzedaży')return salesBoard(ctx,base,select,empty)
- const events=db.actions.filter(t=>t.due_at&&['Montaż','Wizja','Serwis','Kontakt','Zadanie'].includes(t.kind)).map(t=>({...t,firm:''}))
+ return planPage(page,ctx,base)
+}
+
+function planDefaultTime(day){
+ const min=new Date(Math.ceil((Date.now()+600000)/900000)*900000)
+ return day===planDay(new Date())&&day===planDay(min)&&min.getHours()>=10?day+'T'+min.toTimeString().slice(0,5):day+'T10:00'
+}
+function planDay(d){
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function planState(){
+ const filters=()=>({query:'',kind:'',owner:'',firm:'',status:'',limit:30})
+ return {calendar:{...filters(),week:false},tasks:filters()}
+}
+function planItems(db,calendar,privateItems=[],now=new Date()){
+ const clients=new Map(db.clients.map(c=>[c.id,c])),projects=new Map(db.investments.map(x=>[x.id,x]))
+ const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+ const items=[]
+ function add(a,source,firm=''){
+  const at=Date.parse(a.due_at)
+  if(!Number.isFinite(at))return
+  const x=source==='client'?projects.get(a.investment_id):null,c=x&&clients.get(x.client_id)
+  if(source==='client'&&(!c||a.client_id!==x.client_id))return
+  const end=Date.parse(a.ends_at),running=!a.done&&at<=now&&end>now
+  const status=a.done?'closed':at<now&&!running?'late':at<tomorrow?'today':'later'
+  const start=planDay(new Date(at)),last=end>at?planDay(new Date(end-1)):start
+  const owner=c?(pendingOwner(c)?'pending':c.owner_id):source
+  const heading=c?.name||(source==='private'?'Google · prywatne':'Zespół')
+  const index=[a.kind,a.title,a.location,heading,x?.title,x?.address,c?.phone,c&&clientOwner(c,db),firm].map(investmentNorm).join(' ')
+  items.push({a,x,c,at,start,last,source,status,heading,owner,firm,index,running})
+ }
+ for(const a of db.actions)if(a.due_at)add(a,'client')
+ for(const e of db.events||[])add(e,'team')
  for(const p of db.plans||[]){
-  const x=db.investments.find(x=>x.id===p.id)
-  if(!x||!p.scheduled_at||!installationData(db,x)?.plan)continue
-  events.push({installation:true,kind:'Montaż',investment_id:x.id,client_id:x.client_id,due_at:p.scheduled_at,done:p.finished,firm:company(p),title:[company(p),p.finished?'Zakończony':p.confirmed?'Potwierdzony':'Wstępny'].filter(Boolean).join(' · ')})
+  if(!p.scheduled_at||(!calendar&&(!p.confirmed||p.finished)))continue
+  const x=projects.get(p.id)
+  if(!x||!installationData(db,x)?.plan)continue
+  const firm=db.contractors?.find(t=>t.id===p.contractor_id)?.name||p.contractor||''
+  add({installation:true,id:p.id,kind:'Montaż',investment_id:x.id,client_id:x.client_id,due_at:p.scheduled_at,done:p.finished,
+   title:[firm,p.finished?'Zakończony':p.confirmed?'Potwierdzony':'Wstępny'].filter(Boolean).join(' · ')},'client',firm)
  }
- events.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))
- const view=base(page,'<button data-prev aria-label="Poprzedni miesiąc">‹</button><b data-month></b><button data-next aria-label="Następny miesiąc">›</button><button data-now>Dzisiaj</button>'+select('Wszystkie działania',['Montaż','Wizja','Serwis','Kontakt','Zadanie','Spotkanie','Szkolenie','Inne','Google'])+select('Wszyscy podwykonawcy',[...new Set(events.map(e=>e.firm).filter(Boolean))]))
- const [kind,firm]=root.querySelectorAll('select')
- let personal=db.calendarOwner ? privateSessions.get(db)?.items||[] : []
+ if(calendar)for(const e of privateItems)add(e,'private')
+ return items.sort((a,b)=>a.at-b.at)
+}
+function planFilter(items,state){
+ const words=state.query.split(/\s+/).map(investmentNorm)
+ return items.filter(t=>(!state.kind||t.a.kind===state.kind)&&(!state.firm||t.firm===state.firm)&&
+  (!state.owner||t.owner===state.owner)&&words.every(w=>t.index.includes(w)))
+}
+function planCanMove(a){
+ return !a.installation&&!a.done&&a.due_at&&['Kontakt','Wizja','Serwis','Zadanie'].includes(a.kind)
+}
+function planMove(ctx,a,complete){
+ if(!a||!planCanMove(a))return
+ const {root,esc,button,db}=ctx,dlg=root.querySelector('dialog'),old=new Date(a.due_at)
+ const local=d=>planDay(d)+'T'+d.toTimeString().slice(0,5)
+ dlg.innerHTML='<form class="plan-move"><h2>Przełóż termin</h2><b>'+esc(a.title)+'</b><p>Obecny termin · '+old.toLocaleString('pl-PL')+'</p>'+
+ '<label>Nowy termin<input name="slot" type="datetime-local" value="'+local(old)+'" required></label>'+
+ '<div class="cx-buttons"><button type="button" data-shift-day="1">Jutro</button><button type="button" data-shift-day="7">Za 7 dni</button></div>'+
+ '<p role="alert"></p><div class="cx-buttons">'+button('Anuluj','cancel')+'<button class="cx-main" type="submit">Zapisz termin</button></div></form>'
+ const form=dlg.querySelector('form'),slot=form.elements.slot,msg=form.querySelector('[role=alert]')
+ form.querySelectorAll('[data-shift-day]').forEach(b=>b.onclick=()=>{
+  const d=new Date();d.setDate(d.getDate()+Number(b.dataset.shiftDay));slot.value=planDay(d)+'T'+(slot.value.slice(11)||local(old).slice(11))
+  msg.textContent=''
+ })
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const date=new Date(slot.value)
+  if(!(date>Date.now())||local(date)!==slot.value){msg.textContent='Wybierz prawidłowy termin w przyszłości.';return}
+  if(local(old)===slot.value){msg.textContent='Wybierz inny termin.';return}
+  form.inert=true
+  try{
+   await db.update('actions',a,{due_at:date.toISOString()})
+   dlg.close();complete(planDay(date))
+  }catch{msg.textContent='Nie potwierdzono zmiany. Sprawdź dostęp i odśwież dane przed ponowną próbą.'}
+  finally{form.inert=false}
+ }
+ dlg.showModal()
+}
+function planPage(page,ctx,base){
+ const {root,db,esc,button,schedule,planner}=ctx
+ const calendar=page==='Kalendarz',state=calendar?planner.calendar:planner.tasks
+ const statuses={late:'Po terminie',today:'Na dziś',later:'Od jutra',closed:'Zamknięte'}
+ let personal=calendar&&db.calendarOwner?privateSessions.get(db)?.items||[]:[]
  let day=db.calendarDay?new Date(db.calendarDay+'T12:00'):new Date()
- function draw(){
-  const y=day.getFullYear(),m=day.getMonth(),first=new Date(y,m,1)
-  root.querySelector('[data-month]').textContent=day.toLocaleDateString('pl-PL',{month:'long',year:'numeric'})
-  db.calendarDay=dateKey(day)
-  const rows=events.concat(db.events||[],personal).filter(t=>(!kind.value||t.kind===kind.value)&&(!firm.value||t.firm===firm.value))
-  const on=d=>rows.filter(t=>dateKey(new Date(t.due_at))<=dateKey(d)&&dateKey(d)<=dateKey(new Date(t.ends_at?Date.parse(t.ends_at)-1:t.due_at)))
-  const cells=Array.from({length:42},(_,i)=>{
-   const d=new Date(y,m,i+1-(first.getDay()+6)%7),list=on(d)
-   return '<button data-day="'+dateKey(d)+'" class="'+(dateKey(d)===dateKey(day)?'picked':d.getMonth()!==m?'muted':'')+'"><b>'+d.getDate()+'</b>'+list.slice(0,2).map(t=>'<span data-kind="'+esc(t.kind)+'" class="'+(t.done?'closed':'')+'">'+new Date(t.due_at).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})+' '+esc(t.kind)+' · '+esc(customer(t)?.name||t.title)+'</span>').join('')+(list.length>2?'+'+(list.length-2):'')+'</button>'
-  })
-  view.innerHTML='<div class="cal">'+['Pon','Wt','Śr','Czw','Pt','Sob','Ndz'].map(n=>'<b>'+n+'</b>').join('')+cells.join('')+'</div><article><h2>'+day.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+'</h2><button class="cx-main" data-plan>+ Dodaj wydarzenie</button><p></p>'+(on(day).map(t=>t.private?'<article><b>Google · Prywatne</b><p>'+esc(t.title)+'</p>'+esc(t.display)+' <button data-private="'+personal.indexOf(t)+'">Otwórz</button></article>':'<h3>'+esc(customer(t)?.name||"Zespół")+'</h3>'+line(t)).join('')||'Brak działań na ten dzień.')+'</article>'
-  if(db.calendarOwner)personalCalendar(db,view,day,esc,items=>{personal=items;draw()})
-  view.querySelector('[data-plan]').onclick=()=>eventForm(root,db,esc,schedule,dateKey(day),key=>{day=new Date(key+'T12:00');kind.value=firm.value='';draw()})
-  view.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{day=new Date(b.dataset.day+'T12:00');draw()})
+ const data=()=>planItems(db,calendar,personal)
+ const options=list=>list.map(([k,v])=>'<option value="'+esc(k)+'">'+esc(v)+'</option>').join('')
+ const kinds=['Kontakt','Wizja','Zadanie','Montaż','Serwis','Spotkanie','Szkolenie','Inne',...(calendar&&db.calendarOwner?['Google']:[])]
+ const staff=(db.clientStaff||[]).map(t=>[t.staff_id,t.display_name])
+ const firms=[...new Set(data().map(t=>t.firm).filter(Boolean))]
+ const dropdown=(key,label,list)=>'<select data-part="'+key+'" aria-label="'+label+'"><option value="">'+label+'</option>'+options(list)+'</select>'
+ const view=base(page,'<input type="search" data-part="query" aria-label="Szukaj w planie" placeholder="Klient, adres, temat, telefon…">'+
+  dropdown('kind','Wszystkie rodzaje',kinds.map(k=>[k,k]))+
+  (staff.length?dropdown('owner','Wszyscy opiekunowie',[...staff,['pending','Do przydzielenia'],['team','Zespół']]):'')+
+  (firms.length?dropdown('firm','Wszyscy podwykonawcy',firms.map(k=>[k,k])):'')+
+  (calendar?dropdown('status','Wszystkie wpisy',[['open','Otwarte'],['closed','Zamknięte']]):'')+'<button data-reset-plan>Wyczyść</button>')
+ const bar=root.querySelector('.ops-bar'),head=root.querySelector('.cx-row'),dlg=root.querySelector('dialog')
+ bar.classList.add('plan-filters')
+ head.insertAdjacentHTML('beforeend','<div class="cx-buttons">'+button(calendar?'Zadania':'Kalendarz','page',calendar?'Zadania':'Kalendarz')+(calendar?'<button class="cx-main" data-new-event>+ Dodaj wydarzenie</button>':button('+ Dodaj zadanie','newTask','','cx-main'))+'</div>')
+ function reset(){
+  Object.assign(state,{query:'',kind:'',firm:'',owner:'',status:'',limit:30})
+  bar.querySelectorAll('[data-part]').forEach(el=>el.value='')
  }
- kind.onchange=firm.onchange=draw
- root.querySelector('[data-now]').onclick=()=>{day=new Date();draw()}
- for(const [key,n] of [['prev',-1],['next',1]])root.querySelector('[data-'+key+']').onclick=()=>{day=new Date(day.getFullYear(),day.getMonth()+n,1);draw()}
+ for(const field of ['query','kind','owner','firm',...(calendar?['status']:[])]){
+  const el=bar.querySelector('[data-part="'+field+'"]')
+  if(!el){state[field]='';continue}
+  el.value=state[field]
+  if(el.selectedIndex===-1)state[field]=el.value=''
+  el[el.tagName==='SELECT'?'onchange':'oninput']=()=>{state[field]=el.value;state.limit=30;draw()}
+ }
+ bar.querySelector('[data-reset-plan]').onclick=()=>{reset();draw()}
+ const time=d=>new Date(d).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})
+ const stamp=d=>new Date(d).toLocaleDateString('pl-PL',{day:'numeric',month:'short',year:'numeric'})
+ function line(t){
+  const {a,x,c,source,status,heading,running}=t
+  const shared=source==='team',priv=source==='private'
+  const flag=priv?'Google':running?'W toku':a.done?(a.source_key?.startsWith('follow:')&&!a.contacted_at?'Zamknięte':'Wykonano'):statuses[status]
+  const date=priv&&a.display==='Cały dzień'?'Cały dzień':time(t.at)+(a.ends_at&&t.start===planDay(new Date(a.ends_at))?' – '+time(a.ends_at):'')
+  const details=[heading,x?.title,x?.address,a.location].filter(Boolean).join(' · ')
+  const actions=priv?'<button data-private="'+personal.indexOf(a)+'">Otwórz</button>':
+   shared?button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id):
+   button('Karta','pick',x.id)+(a.installation?button('Realizacja','installation',x.id):
+    (planCanMove(a)?'<button data-postpone="'+esc(a.id)+'">Przełóż</button>':'')+(!a.done?button('Wykonano','done',a.id):''))
+  const end=a.ends_at&&t.start!==planDay(new Date(a.ends_at))?'Do '+stamp(a.ends_at)+' · '+time(a.ends_at):''
+  return '<section class="plan-row '+(priv?'private':status)+'"><div class="plan-time"><b>'+date+'</b><small>'+stamp(t.at)+'</small></div><div class="plan-body"><small>'+esc(a.kind)+' · '+flag+'</small><b>'+esc(a.title)+'</b><small>'+esc(details)+'</small>'+
+   (end?'<small>'+esc(end)+'</small>':'')+(c&&c.phone?clientPhone(c,esc):'')+'</div><div class="cx-buttons">'+actions+'</div></section>'
+ }
+ function tasks(pool){
+  const counts={open:0,late:0,today:0,later:0,closed:0}
+  for(const t of pool){counts[t.status]++;if(!t.a.done)counts.open++}
+  const group=state.status||'open'
+  const list=pool.filter(t=>group==='open'?!t.a.done:t.status===group)
+  if(group==='closed')list.reverse()
+  const labels={open:'Otwarte',...statuses}
+  view.innerHTML='<div class="plan-counts">'+Object.entries(labels).map(([k,label])=>'<button data-plan-group="'+k+'" aria-pressed="'+(k===group)+'">'+label+'<b>'+counts[k]+'</b></button>').join('')+'</div>'+
+    '<article class="plan-board"><div class="cx-row"><h2>'+labels[group]+' <em>'+list.length+'</em></h2><small>'+(group==='closed'?'Według terminu, od najnowszych':'Według terminu, od najwcześniejszych')+'</small></div>'+
+    (list.slice(0,state.limit).map(line).join('')||'<p class="cx-empty">Brak działań dla wybranych filtrów.</p>')+
+    (list.length>state.limit?'<button data-next-plan>Pokaż więcej ('+(list.length-state.limit)+')</button>':'')+'</article>'
+  view.querySelectorAll('[data-plan-group]').forEach(b=>b.onclick=()=>{state.status=b.dataset.planGroup;state.limit=30;draw()})
+  const more=view.querySelector('[data-next-plan]')
+  if(more)more.onclick=()=>{state.limit+=30;draw()}
+ }
+ function addEvent(){
+  eventForm(root,db,esc,schedule,planDay(day),key=>{day=new Date(key+'T12:00');reset();draw()})
+ }
+ function month(pool){
+  const week=state.week
+  const rows=pool.filter(t=>!state.status||(state.status==='closed'?t.a.done:!t.a.done))
+  const y=day.getFullYear(),m=day.getMonth(),first=new Date(y,m,week?day.getDate():1,12)
+  const offset=(first.getDay()+6)%7
+  db.calendarDay=planDay(day)
+  const today=planDay(new Date())
+  const on=k=>rows.filter(t=>t.start<=k&&t.last>=k)
+  const picked=on(db.calendarDay)
+  const count=week?7:Math.ceil((offset+new Date(y,m+1,0).getDate())/7)*7
+  const cells=Array.from({length:count},(_,i)=>{
+   const d=new Date(y,m,first.getDate()+i-offset,12),k=planDay(d),list=on(k)
+   return '<button data-day="'+k+'" aria-label="'+stamp(d)+', wpisów '+list.length+'" aria-pressed="'+(k===db.calendarDay)+'" class="'+(k===db.calendarDay?'picked':d.getMonth()!==m&&!week?'muted':'')+(k===today?' current-day':'')+'"><b>'+d.getDate()+'</b>'+
+    list.slice(0,2).map(t=>'<span data-kind="'+esc(t.a.kind)+'" class="'+(t.a.done?'closed':'')+'">'+(t.a.display==='Cały dzień'?'Cały dzień':k>t.start?'Trwa':time(t.at))+' '+esc(t.a.kind)+' · '+esc(t.c?.name||t.a.title)+'</span>').join('')+
+    (list.length>2?'<small>+'+(list.length-2)+'</small>':'')+'</button>'
+  })
+  const title=week?stamp(new Date(y,m,day.getDate()-offset))+' – '+stamp(new Date(y,m,day.getDate()+6-offset)):day.toLocaleDateString('pl-PL',{month:'long',year:'numeric'})
+  const unit=week?'tydzień':'miesiąc'
+  view.innerHTML='<div class="plan-nav"><button data-prev aria-label="Poprzedni '+unit+'">‹</button><b data-month>'+title+'</b><button data-next aria-label="Następny '+unit+'">›</button><button data-now>Dzisiaj</button><div><button data-span="month" aria-pressed="'+!week+'">Miesiąc</button><button data-span="week" aria-pressed="'+week+'">Tydzień</button></div></div>'+
+   '<div class="plan-layout '+(week?'plan-week':'')+'"><div class="cal">'+['Pon','Wt','Śr','Czw','Pt','Sob','Ndz'].map(n=>'<b>'+n+'</b>').join('')+cells.join('')+'</div>'+
+   '<article class="plan-board"><div class="cx-row"><h2 aria-live="polite">'+day.toLocaleDateString('pl-PL',{weekday:'long',day:'numeric',month:'long'})+' <em>'+picked.length+'</em></h2><button data-plan>+ Dodaj na ten dzień</button></div>'+
+   (picked.map(line).join('')||'<p class="cx-empty">Brak wpisów na ten dzień przy wybranych filtrach.</p>')+'</article></div>'
+  if(db.calendarOwner)personalCalendar(db,view,day,esc,items=>{personal=items;draw()})
+  view.querySelector('[data-plan]').onclick=addEvent
+  view.querySelectorAll('[data-day]').forEach(b=>b.onclick=e=>{
+   day=new Date(b.dataset.day+'T12:00');draw()
+   if(!e.detail)view.querySelector('.picked').focus({preventScroll:true})
+  })
+  view.querySelectorAll('[data-span]').forEach(b=>b.onclick=()=>{state.week=b.dataset.span==='week';draw()})
+  view.querySelector('[data-now]').onclick=()=>{day=new Date();draw()}
+  for(const [key,n] of [['prev',-1],['next',1]])view.querySelector('[data-'+key+']').onclick=()=>{
+   day=week?new Date(y,m,day.getDate()+n*7,12):new Date(y,m+n,1,12);draw()
+  }
+ }
+ function draw(){
+  const pool=planFilter(data(),state)
+  if(calendar)month(pool);else tasks(pool)
+  view.querySelectorAll('[data-postpone]').forEach(b=>b.onclick=()=>planMove(ctx,db.actions.find(a=>a.id===b.dataset.postpone),key=>{
+   if(calendar)day=new Date(key+'T12:00')
+   draw()
+   const notice=document.createElement('p');notice.className='customer-saved';notice.setAttribute('role','status')
+   notice.textContent='Zapisano nowy termin · '+new Date(db.actions.find(a=>a.id===b.dataset.postpone).due_at).toLocaleString('pl-PL')
+   view.prepend(notice)
+  }))
+ }
+ if(calendar)head.querySelector('[data-new-event]').onclick=addEvent
  draw()
 }
 
 const privateSessions=new WeakMap()
 function personalCalendar(db,view,day,esc,show){
  const panel=document.createElement('article')
+ panel.className='plan-google'
  view.prepend(panel)
  const state=privateSessions.get(db)||{list:[],items:[]}
  privateSessions.set(db,state)
@@ -4083,7 +4319,7 @@ function caseWorkspace(root,db){
  const date=t=>new Date(t).toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
  let client,selected='',tab='Przegląd',page='Karta',error='',busy=false
  const directory={query:'',type:'',sort:'name',group:'all',page:1,scroll:0}
- const pipeline=salesState()
+ const pipeline=salesState(),planner=planState()
  const investmentState={stage:'',scope:'',sort:'date',query:'',group:'all',page:1,scroll:0}
  let fromInvestments=false
  let dailyFilter='day',dailyLimit=5,dailyTimer
@@ -4093,9 +4329,9 @@ function caseWorkspace(root,db){
   for(const a of agenda){
    for(const t of [Date.parse(a.due_at),Date.parse(a.ends_at)])if(t>=now&&t<at)at=t
   }
-  const view=root.querySelector('.dash-grid')
+  const view=root.querySelector(page==='Zadania'?'.ops-view':'.dash-grid')
   function tick(){
-   if(!view.isConnected||!root.contains(view)||page!=='Pulpit')return
+   if(!view.isConnected||!root.contains(view)||!['Pulpit','Zadania'].includes(page))return
    if(busy||document.hidden||root.querySelector('dialog[open]')||root.contains(document.activeElement)){
     dailyTimer=setTimeout(tick,5000)
     return
@@ -4133,18 +4369,23 @@ function caseWorkspace(root,db){
   if(kind==='Montaż'&&installationData(db,x)){
    editInstallation(db,x,root.querySelector('dialog'),esc,render)
    const slot=root.querySelector('[name=slot]')
-   if(!slot.value)slot.value=day+'T10:00'
+   if(!slot.value)slot.value=planDefaultTime(day)
   }else{
    form('activity',kind)
    const field=root.querySelector('[name=due_at]')
-   if(field)field.value=day+'T10:00'
+   if(field)field.value=planDefaultTime(day)
   }
  }
  function render(){
   clearTimeout(dailyTimer)
   let timedAgenda
   if(typeof crmNavigation!=='undefined')crmNavigation.select(page==='Karta'&&selected?'Karta inwestycji':page)
-  if(['Lejek sprzedaży','Kalendarz','Podwykonawcy'].includes(page))return operationsPage(page,{root,db,esc,button,stages,line,latest,update,render,schedule,pipeline})
+  if(['Lejek sprzedaży','Kalendarz','Zadania','Podwykonawcy'].includes(page)){
+   operationsPage(page,{root,db,esc,button,stages,line,latest,update,render,schedule,pipeline,planner})
+   if(page==='Zadania')refreshAgenda(pending([...db.actions,...installationAgenda(db),...(db.events||[])]),new Date())
+   if(error){const msg=document.createElement('p');msg.setAttribute('role','alert');msg.textContent=error;root.querySelector('.ops-view')?.prepend(msg);error=''}
+   return
+  }
   if(page==='Katalog produktów'&&db.splits?.length)return splitCatalogue(root,db,esc,p=>chooseProject(db.investments,p))
   const x=current(),items=actions().sort((a,b)=>b.created_at.localeCompare(a.created_at)),todo=pending([...items,...installationAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id))])
   const list=db.investments
@@ -4152,14 +4393,11 @@ function caseWorkspace(root,db){
   if(page==='Oferty')content='<div class="cx-row"><h1>Oferty</h1>'+button('+ Nowa oferta','start','','cx-main')+'</div>'+db.actions.filter(a=>a.kind==='Oferta').sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')
   else if(page==='Klienci')content=customerList(esc,button,directory)
   else if(page==='Inwestycje')content=investmentDirectory(stages,scopes,esc,button,investmentState)
-  else if(page==='Pulpit'||page==='Zadania'){
+  else if(page==='Pulpit'){
     const all=pending([...db.actions,...installationAgenda(db),...(db.events||[])])
-    if(page==='Pulpit'){
-     const now=new Date()
-     timedAgenda={all,now}
-     content=dailyDashboard(db,all,stages,esc,button,dailyFilter,dailyLimit,now)
-    }
-    else content='<div class="cx-row"><h1>Zadania</h1>'+button('+ Dodaj zadanie','newTask','','cx-main')+'</div>'+'<h2>Najbliższe działania ('+all.length+')</h2>'+ (all.map(a=>'<h3>'+esc(db.clients.find(c=>c.id===a.client_id)?.name||"Zespół")+'</h3>'+line(a)).join('')||empty('Brak zaplanowanych działań.'))
+    const now=new Date()
+    timedAgenda={all,now}
+    content=dailyDashboard(db,all,stages,esc,button,dailyFilter,dailyLimit,now)
   }else if(client){
     const unlinked=(db.legacy||[]).filter(a=>a.client_id===client.id&&!db.actions.some(e=>e.client_id===client.id&&e.source_key===a.source_key))
     const allCases=cases(),cards=allCases.filter(i=>!selected||i.id===selected)
