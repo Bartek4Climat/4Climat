@@ -837,6 +837,22 @@ nav{overflow-y:auto}
  .cx .dash-date strong{font-size:14px}
 }
 @media screen{
+ .cx .life-note{background:#fff5e3;color:#754419;border:1px solid #f1dfc1;padding:13px;border-radius:10px;margin-bottom:12px}
+ .cx .life-note p{margin:5px 0}
+ .cx .life-note .cx-row{margin-top:7px}
+ .cx dialog:has(.card-life){width:min(670px,94vw);overflow-wrap:anywhere}
+ .cx .card-life section{border:1px solid var(--line);border-radius:11px;padding:13px;margin:10px 0}
+ .cx .card-life small{margin:3px 0}
+ .life-diff{display:grid;grid-template-columns:1fr 18px 1fr;gap:4px 8px;padding-top:7px;white-space:pre-wrap}
+ .life-diff small{grid-column:1/-1}
+ .life-diff span:last-child{color:#006d65}
+ .life-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .cx .life-compare section:first-child{background:#effaf8;border-color:#94d4c9}
+ .cx .life-compare section>small:first-child{font-weight:700;color:#12695f;margin-top:0}
+ .cx .life-compare section>div{margin:3px 0}
+ .cx .card-life .life-confirm{display:flex;align-items:flex-start;gap:10px;padding:13px;border-radius:10px;background:#fff2ed;color:#8a3525}
+ .cx .life-confirm input{flex:none}
+ .cx .card-life select,.cx .card-life input[type=search]{max-width:100%;min-width:0}
  .cx .customer-edit{overflow-wrap:anywhere}
  .cx .customer-edit textarea{display:block;width:100%;margin-top:5px;border-radius:9px;padding:10px;border:1px solid var(--line);font:inherit;font-weight:400;color:inherit;resize:vertical}
  .cx .customer-edit .confirm-transfer{display:flex;align-items:flex-start;gap:8px;padding:12px;background:#fff5e3;border-radius:9px;color:#764319}
@@ -918,6 +934,8 @@ nav{overflow-y:auto}
  .cx .client-grid .cx-filter select{max-width:100%;flex-basis:100%}
 }
 @media screen and (max-width:640px){
+ .life-compare{grid-template-columns:minmax(0,1fr);gap:0}
+ .cx .life-compare section{padding:9px;margin:5px 0}
  .cx article.customers{padding:12px}
  .customer-tools{gap:7px}
  .cx .customer-tools select{font-size:12px;padding:8px 4px}
@@ -1914,7 +1932,7 @@ function caseDashboard(db,now=new Date()){
  ['Oferty w tym miesiącu',offers,'Zapisane wyceny','M5 3H15L20 8V21H5ZM14 3V9H20M9 13H16M9 17H14'],
  ['Wygrane w tym miesiącu',wins,'Zaakceptowane inwestycje','M21 12A9 9 0 1 1 18 5M8 11L12 15L22 4'],
  ['Konwersja',pct,'Inwestycje z ostatnich 90 dni','M4 20L20 4M9 6A3 3 0 1 1 3 6A3 3 0 1 1 9 6M21 18A3 3 0 1 1 15 18A3 3 0 1 1 21 18'],
- ['Klienci w bazie',db.clients.length,'W tym firmy · '+db.clients.filter(c=>c.client_type==='company').length,'M15 21V19Q15 15 8 15T1 19V21M12 7A4 4 0 1 1 4 7A4 4 0 1 1 12 7M16 4Q22 7 16 11M18 15Q23 16 23 21']]
+ ['Aktywni klienci',db.clients.filter(c=>!c.archived_at).length,'W tym firmy · '+db.clients.filter(c=>!c.archived_at&&c.client_type==='company').length,'M15 21V19Q15 15 8 15T1 19V21M12 7A4 4 0 1 1 4 7A4 4 0 1 1 12 7M16 4Q22 7 16 11M18 15Q23 16 23 21']]
  return '<div class="cx-stats">'+indicators.map(([label,value,hint,path])=>`<section><b>${label}</b><div><strong>${value}</strong><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg></div><small>${hint}</small></section>`).join('')+'</div>'
 }
 function caseWonAt(stage,prior=null){
@@ -2057,6 +2075,8 @@ function customerRows(db,stages,now){
  for(const r of rows.values()){
   const c=r.c
   r.none=!r.projects.length
+  r.archived=!!c.archived_at
+  r.duplicates=cardMatches(db,c).length
   r.index=[c.name,c.phone,c.email,c.nip,c.address,c.contact_person,r.owner,...r.terms,...r.projects.flatMap(x=>[x.title,x.address,x.stage,...x.scope])].map(norm).join(' ')
  }
  return {rows:[...rows.values()],norm}
@@ -2074,17 +2094,18 @@ function bindCustomerList(root,db,stages,esc,button,state){
  const el=s=>root.querySelector(s),search=el('[data-client-search]'),type=el('[data-customer-type]'),sort=el('[data-customer-sort]')
  const filters=el('.customer-filters'),pages=el('.customer-pages'),clear=el('[data-clear]')
  const {rows,norm}=customerRows(db,stages,new Date())
- const groups={all:'Wszyscy',late:'Po terminie',missing:'Bez kolejnego kroku',none:'Bez inwestycji',unassigned:'Do przydzielenia'}
+ const groups={all:'Aktywni',duplicates:'Możliwe duplikaty',archived:'Archiwum',late:'Po terminie',missing:'Bez kolejnego kroku',none:'Bez inwestycji',unassigned:'Do przydzielenia'}
  const compare=new Intl.Collator('pl',{sensitivity:'base',numeric:true})
  const size=25
- function row({c,owner,projects,next,late,missing,unassigned}){
+ function row({c,owner,projects,next,late,missing,unassigned,archived,duplicates}){
   const company=c.client_type==='company',badges=[company?'Firma':'Osoba prywatna',c.nip?'NIP '+c.nip:'']
   const info=[c.contact_person,c.address].filter(Boolean).map(esc).join(' · ')
   const initials=c.name.trim().split(/\s+/).slice(0,2).map(s=>s.charAt(0)).join('').toLocaleUpperCase('pl')
   const id='<div class="customer-name"><span aria-hidden="true" class="customer-icon '+(company?'company':'')+'">'+esc(initials)+'</span><div>'+button(c.name,'client',c.id,'customer-link')+'<small>'+badges.filter(Boolean).map(esc).join(' · ')+'</small>'+(info?'<small>'+info+'</small>':'')+'</div></div>'
   const links=[clientPhone(c,esc),clientEmail(c,esc)].filter(Boolean)
   const contact='<div class="customer-contact">'+(links.length?links.map(s=>'<div>'+s+'</div>').join(''):'<small>Brak telefonu i e-maila</small>')+'</div>'
-  const account='<div><b>Inwestycje · '+projects.length+'</b>'+(owner?'<small class="'+(unassigned?'unassigned':'')+'">'+esc(owner)+'</small>':'')+'</div>'
+  const marker=archived?(c.merged_into?'Scalona':'Archiwum'):duplicates?'Możliwy duplikat':''
+  const account='<div>'+(marker?'<small class="unassigned">'+marker+'</small>':'')+'<b>Inwestycje · '+projects.length+'</b>'+(owner?'<small class="'+(unassigned?'unassigned':'')+'">'+esc(owner)+'</small>':'')+'</div>'
   const deadline=next?'<b class="'+(late?'overdue':'')+'">'+(late?'Po terminie · ':'')+new Date(next.at).toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'short'})+'</b><small>'+esc(next.a.kind)+' · '+esc(next.x.title)+'</small>':''
   const step='<div>'+deadline+(missing?'<small class="unassigned">Bez kolejnego kroku · '+missing+'</small>':next?'':'<small>'+(projects.length?'Brak terminu':'Bez inwestycji')+'</small>')+'</div>'
   return '<div data-customer class="customer-row">'+id+contact+account+step+button('Karta klienta','client',c.id)+'</div>'
@@ -2096,7 +2117,7 @@ function bindCustomerList(root,db,stages,esc,button,state){
   const number=query.replace(/[ ().-]/g,'').replace(/^(?:\+48|0048|48)(?=\d{9}$)/,'').replace(/^PL(?=\d{10}$)/i,'')
   const words=/^\d{6,15}$/.test(number)?[number]:query.split(/\s+/).map(norm).filter(Boolean)
   const pool=rows.filter(r=>(!state.type||state.type===(r.c.client_type||'private'))&&words.every(w=>r.index.includes(w)))
-  const match=(r,k)=>k==='all'||r[k]
+  const match=(r,k)=>k==='archived'?r.archived:!r.archived&&(k==='all'||r[k])
   filters.innerHTML=Object.entries(groups).map(([k,label])=>'<button type="button" data-group="'+k+'" aria-pressed="'+(state.group===k)+'">'+label+' <b>'+pool.filter(r=>match(r,k)).length+'</b></button>').join('')
   const result=pool.filter(r=>match(r,state.group)).sort((a,b)=>{
    const order=state.sort==='next'?(a.next?.at??Infinity)-(b.next?.at??Infinity):state.sort==='new'?(Date.parse(b.c.created_at)||0)-(Date.parse(a.c.created_at)||0):0
@@ -2136,6 +2157,7 @@ function matchingClients(clients,data){
  const n=phone(data.phone),mail=email(data.email),nip=tax(data.nip)
  const found=[]
  for(const c of clients){
+  if(c.merged_into)continue
   const keys=[]
   if(/^\+?\d{6,15}$/.test(n)&&n===phone(c.phone))keys.push('telefon')
   if(mail&&mail===email(c.email))keys.push('e-mail')
@@ -2150,7 +2172,7 @@ function clientWarning(f,db,button,editing){
  function check(){
   const found=matchingClients(candidates,Object.fromEntries(new FormData(f)))
   box.hidden=!found.length
-  box.innerHTML=found.length?'<b>Możliwy duplikat</b>'+found.slice(0,4).map(({c,keys})=>'<div>'+button(c.name,'client',c.id,'customer-link')+'<small>Zgodność · '+keys.join(', ')+'</small></div>').join('')+
+  box.innerHTML=found.length?'<b>Możliwy duplikat</b>'+found.slice(0,4).map(({c,keys})=>'<div>'+button(c.name+(c.archived_at?' (archiwum)':''),'client',c.id,'customer-link')+'<small>Zgodność · '+keys.join(', ')+'</small></div>').join('')+
    (found.length>4?'<small>Inne pasujące karty · '+(found.length-4)+'</small>':'')+'<label><input type="checkbox" name="separate"> '+(editing?'Potwierdzam zapis mimo zgodności danych.':'To inny klient. Dodaj osobną kartę.')+'</label>':''
  }
  f.addEventListener('input',e=>{if(['phone','email','nip'].includes(e.target.name))check()})
@@ -2244,6 +2266,133 @@ function clientEditor(root,db,c,assign,esc,button,render){
    if(!assign)controls.nip.disabled=controls.contact_person.disabled=controls.client_type.value!=='company'
    save.disabled=blocked
   }
+ }
+ dlg.showModal()
+}
+
+function cardMatches(db,c){
+ if(c.archived_at)return []
+ const others=db.clients.filter(x=>x.id!==c.id&&!x.archived_at)
+ const matches=matchingClients(others,c)
+ const names=new Map(matches.map(m=>[m.c.id,m]))
+ const norm=s=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase('pl')
+ for(const x of others)if(norm(x.name)===norm(c.name)){
+  if(!names.has(x.id))names.set(x.id,{c:x,keys:[]})
+  names.get(x.id).keys.push('nazwa')
+ }
+ return [...names.values()]
+}
+function lifeTools(db,c,button){
+ const matches=cardMatches(db,c)
+ let tools=db.history?button('Historia zmian','cardHistory'):''
+ if(!c.archived_at){
+  if(db.saveClient)tools+=button('Edytuj dane','editClient')
+  if(db.clientStaff?.length)tools+=button(pendingOwner(c)?'Przydziel opiekuna':'Zmień opiekuna','assignClient')
+  if(db.manageCard)tools+=button(matches.length?'Porównaj karty ('+matches.length+')':'Scal karty','mergeCards')+button('Archiwizuj','archive')
+ }else if(db.manageCard&&!c.merged_into)tools+=button('Przywróć','restore','','cx-main')
+ return tools
+}
+function lifeStatus(db,c,button,esc){
+ if(c.merged_into){
+  const next=db.clients.find(x=>x.id===c.merged_into)
+  return '<div class="life-note"><b>Karta scalona</b><p>Dane zachowane do wglądu. Inwestycje przeniesiono na kartę '+esc(next?.name||'główną')+'.</p>'+(next?button('Otwórz kartę główną','client',next.id):'')+'</div>'
+ }
+ if(c.archived_at)return '<div class="life-note"><b>Archiwum · '+new Date(c.archived_at).toLocaleDateString('pl-PL')+'</b><p>Terminy nadal obowiązują. Aby edytować dane lub dodać inwestycję, przywróć kartę.</p></div>'
+ const found=cardMatches(db,c)
+ return found.length?'<div class="life-note"><b>Możliwe duplikaty · '+found.length+'</b>'+found.slice(0,4).map(({c,keys})=>'<div class="cx-row">'+button(c.name,'client',c.id,'customer-link')+'<small>Zgodność · '+keys.join(', ')+'</small></div>').join('')+'</div>':''
+}
+async function cardHistory(dlg,db,c,esc,button){
+ const labels={name:'Nazwa',phone:'Telefon',email:'E-mail',address:'Adres',contact_person:'Osoba kontaktowa',client_type:'Typ klienta',nip:'NIP',notes:'Informacje',owner:'Opiekun',source:'Scalenie'}
+ const events={created:'Utworzenie karty',edited:'Edycja danych',assigned:'Zmiana opiekuna',archived:'Archiwizacja',restored:'Przywrócenie',merged:'Scalenie z inną kartą',absorbed:'Dołączenie drugiej karty'}
+ const show=(k,v)=>!v?'—':k==='client_type'?(v==='company'?'Firma':'Osoba prywatna'):esc(v)
+ dlg.innerHTML='<div class="card-life"><h2>Historia zmian</h2><b>'+esc(c.name)+'</b><p>Historia obejmuje operacje od włączenia rejestru.</p><div data-log></div><p role="status"></p><div class="cx-buttons"><button type="button" data-older>Starsze zmiany</button>'+button('Zamknij','cancel')+'</div></div>'
+ const log=dlg.querySelector('[data-log]'),status=dlg.querySelector('[role=status]'),older=dlg.querySelector('[data-older]')
+ let before=null
+ async function more(){
+  older.disabled=true;status.textContent='Pobieranie zmian…'
+  try{
+   const rows=await db.history(c.id,before)
+   if(!log.isConnected)return
+   log.insertAdjacentHTML('beforeend',rows.map(r=>'<section><b>'+esc(events[r.action]||r.action)+'</b><small>'+new Date(r.happened_at).toLocaleString('pl-PL')+' · '+esc(r.actor)+'</small>'+
+    Object.entries(r.changes).map(([field,[prev,next]])=>'<div class="life-diff"><small>'+esc(labels[field]||field)+'</small><span>'+show(field,prev)+'</span><b>→</b><span>'+show(field,next)+'</span></div>').join('')+'</section>').join(''))
+   older.hidden=rows.length<25;status.textContent=log.children.length?'':'Brak zmian od włączenia historii.'
+   if(rows.length)before=rows.at(-1).revision
+  }catch{status.textContent='Nie udało się pobrać historii.';older.textContent='Ponów próbę'}
+  finally{older.disabled=false}
+ }
+ older.onclick=more;dlg.showModal();await more()
+}
+function cardOperation(dlg,db,card,cmd,esc,button,open){
+ const merge=cmd==='mergeCards',archive=cmd==='archive'
+ const action=merge?'merge':cmd
+ const matches=cardMatches(db,card)
+ const choices=db.clients.filter(c=>c.id!==card.id&&!c.archived_at)
+ const suggested=new Map(matches.map(m=>[m.c.id,m.keys.join(', ')]))
+ choices.sort((a,b)=>Number(suggested.has(b.id))-Number(suggested.has(a.id))||a.name.localeCompare(b.name,'pl'))
+ const counts=c=>[db.investments.filter(x=>x.client_id===c.id).length,db.actions.filter(x=>x.client_id===c.id).length]
+ const info=c=>[c.name,c.phone,c.email,c.nip,c.address].filter(Boolean).join(' · ')
+ const title=merge?'Porównaj i scal karty':archive?'Przenieś do archiwum':'Przywróć klienta'
+ const picker='<label>Znajdź drugą kartę<input type="search" data-find-card placeholder="Nazwa, telefon, e-mail lub NIP"></label><label>Druga karta<select name="second" required></select></label><div data-preview></div>'
+ const text=archive?'Karta zniknie z listy aktywnych klientów. Inwestycje, oferty i terminy pozostaną dostępne. Kartę można przywrócić w zakładce Archiwum.':'Karta wróci na listę aktywnych klientów z tym samym opiekunem.'
+ dlg.innerHTML='<form class="card-life"><h2>'+title+'</h2><b>'+esc(card.name)+'</b>'+(merge?picker:'<p>'+text+'</p>')+
+  '<p role="alert"></p><div class="cx-buttons">'+button('Anuluj','cancel')+'<button type="submit" class="cx-main">'+(merge?'Scal karty':archive?'Archiwizuj':'Przywróć')+'</button></div></form>'
+ const f=dlg.querySelector('form'),save=f.querySelector('[type=submit]'),err=f.querySelector('[role=alert]')
+ let keep=card,source=null,locked=false
+ const describe=(c,label)=>{
+  const [projects,entries]=counts(c)
+  return '<section><small>'+label+'</small><b>'+esc(c.name)+'</b><p>Opiekun · '+esc(clientOwner(c,db)||'—')+'</p>'+
+   ['nip','contact_person','phone','email','address','notes'].filter(k=>c[k]).map(k=>'<div>'+esc(k==='nip'?'NIP '+c[k]:c[k])+'</div>').join('')+
+   '<small>Inwestycje · '+projects+'　Wpisy · '+entries+'</small></section>'
+ }
+ if(merge){
+  const input=f.querySelector('[data-find-card]'),select=f.elements.second,preview=f.querySelector('[data-preview]')
+  function compare(){
+   save.disabled=true;err.textContent=''
+   if(!source){preview.innerHTML='';return}
+   const mismatch=(source.client_type||'private')!==(keep.client_type||'private')||(source.nip&&keep.nip&&source.nip!==keep.nip)
+   preview.innerHTML='<div class="life-compare">'+describe(keep,'Karta główna')+describe(source,'Do archiwum')+'</div><button type="button" data-flip>Zamień karty</button>'+
+   (mismatch?'<p role="alert">Różne typy klientów lub różne NIP-y. Scalanie zablokowane.</p>':
+    '<p>Zostaną dane i opiekun karty głównej. Puste pola uzupełnimy z drugiej karty. Przeniesiemy jej inwestycje, oferty i działania. Karta źródłowa zostanie w archiwum bez możliwości przywrócenia.</p>'+
+    (source.owner_id!==keep.owner_id?'<p class="life-note">Różni opiekunowie. Doradca przekazujący sprawę utraci do niej dostęp. Nowy opiekun zobaczy przeniesione sprawy, bez cudzych szkiców.</p>':'')+
+    '<label class="life-confirm"><input type="checkbox" name="confirm" required>To ten sam klient. Potwierdzam scalenie bez możliwości cofnięcia.</label>')
+   preview.querySelector('[data-flip]').onclick=()=>{[keep,source]=[source,keep];compare()}
+   if(!mismatch)f.elements.confirm.onchange=()=>{save.disabled=!f.elements.confirm.checked}
+  }
+  input.oninput=()=>{
+   const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\s().-]/g,'').replaceAll('ł','l')
+   const filtered=choices.filter(x=>norm(info(x)).includes(norm(input.value)))
+   select.innerHTML='<option value="">'+(filtered.length?'Wybierz kartę':'Brak pasujących kart')+'</option>'+filtered.map(x=>'<option value="'+esc(x.id)+'">'+(suggested.has(x.id)?'Zgodność · '+suggested.get(x.id)+' — ':'')+esc(info(x))+'</option>').join('')
+   keep=card;source=null;compare()
+  }
+  select.onchange=()=>{keep=card;source=choices.find(c=>c.id===select.value);compare()}
+  input.oninput()
+ }
+ dlg.oncancel=e=>{if(locked)e.preventDefault()}
+ f.onsubmit=async e=>{
+  e.preventDefault()
+  if(locked||save.disabled||merge&&(!source||!f.elements.confirm?.checked))return
+  const payload={p_id:keep.id,p_revision:keep.revision??0,p_action:action,p_source:source?.id??null,p_source_revision:source?(source.revision??0):null,p_counts:source?[...counts(keep),...counts(source)]:null}
+  locked=true;for(const el of f.elements)el.disabled=true
+  err.textContent='Trwa zapisywanie…'
+  try{
+   const result=await db.manageCard(payload)
+   if(!dlg.isConnected)return
+   if(result.status!=='saved'||result.client?.id!==keep.id||result.client.revision!==payload.p_revision+1||merge&&(result.source?.id!==source.id||result.source.merged_into!==keep.id)){
+    const errors={stale:'Dane zmieniły się. Odśwież je i ponownie porównaj karty.',collision:'Obie karty zawierają ten sam wpis źródłowy. Nic nie scalono.',incompatible:'Niezgodny typ klienta lub NIP.'}
+    err.textContent=errors[result.status]||'Nie potwierdzono operacji. Odśwież dane.'
+    return
+   }
+   Object.assign(keep,result.client)
+   if(merge){
+    Object.assign(source,result.source)
+    for(const a of [...db.investments,...db.actions])if(a.client_id===source.id)a.client_id=keep.id
+   }
+   dlg.close();open(keep.id)
+   const status=document.createElement('p');status.className='customer-saved';status.setAttribute('role','status')
+   status.textContent=merge?'Scalono karty. Inwestycje są na karcie głównej.':archive?'Przeniesiono do archiwum.':'Przywrócono kartę.'
+   document.querySelector('.client-head')?.before(status)
+  }catch{err.textContent='Nie potwierdzono zapisu. Zamknij okno i odśwież dane.'}
+  finally{locked=false;dlg.oncancel=null;f.querySelector('[data-cmd=cancel]').disabled=false}
  }
  dlg.showModal()
 }
@@ -3571,7 +3720,9 @@ function caseWorkspace(root,db){
     const owner=clientOwner(client,db)
     const contact=clientPhone(client,esc),mail=clientEmail(client,esc)
     let details=''
-    if(!hasCases&&tab!=='Do przypisania'){
+    if(!hasCases&&client.archived_at){
+      details=empty('Brak inwestycji na tej karcie.')
+    }else if(!hasCases&&tab!=='Do przypisania'){
       details='<div class="first-case"><h2>Dodaj pierwszą inwestycję</h2><p>Wpisz miejsce montażu i zakres prac. Do inwestycji przypiszesz ofertę, rozmowy i terminy.</p>'+button('+ Dodaj inwestycję','newCase','','cx-main')+'</div>'
     }else if(overview||tab==='Inwestycje'){
       if(overview){
@@ -3580,7 +3731,7 @@ function caseWorkspace(root,db){
         (visible.map(line).join('')||empty('Brak zaplanowanych działań.'))+
         (todo.length>3?'<details class="other-tasks"><summary>Pozostałe terminy ('+(todo.length-3)+')</summary>'+todo.slice(3).map(line).join('')+'</details>':'')
       }
-      details+='<div class="cx-row client-section"><h2>'+(x?'Wybrana inwestycja':'Inwestycje ('+cards.length+')')+'</h2>'+button('+ Inwestycja','newCase')+'</div>'+cards.map(project).join('')
+      details+='<div class="cx-row client-section"><h2>'+(x?'Wybrana inwestycja':'Inwestycje ('+cards.length+')')+'</h2>'+(client.archived_at?'':button('+ Inwestycja','newCase'))+'</div>'+cards.map(project).join('')
       if(x)details+='<label class="cx-stage">Etap sprzedaży <select data-stage>'+opts(stages,x.stage)+'</select></label>'
       if(x)details+=offerPanel(items)+installationPanel(db,x,esc,date,button)
       if(overview){
@@ -3596,7 +3747,7 @@ function caseWorkspace(root,db){
       details='<div class="cx-row client-section"><h2>'+tab+' <em>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+(data.map(line).join('')||empty('Brak wpisów w tym zakresie.'))
     }
     const nav=Object.keys(tabs).filter(t=>t==='Do przypisania'?unlinked.length:hasCases||t==='Przegląd')
-    const tools=(db.saveClient?button('Edytuj dane','editClient'):'')+(db.clientStaff?.length?button(pendingOwner(client)?'Przydziel opiekuna':'Zmień opiekuna','assignClient'):'')
+    const tools=lifeTools(db,client,button)
     const quick=hasCases?button('Zaplanuj kontakt','activity','Kontakt')+button('+ Notatka','activity','Notatka')+button('+ Nowa oferta','quote','','cx-main'):''
     const scope=hasCases?'<label class="cx-filter">Zakres <select data-filter><option value="">Wszystkie inwestycje ('+allCases.length+')</option>'+allCases.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.title)+(i.address&&!i.title.includes(i.address)?' · '+esc(i.address):'')+'</option>').join('')+'</select></label>':''
     const sidebar='<aside><h2>'+(client.client_type==='company'?'Dane firmy':'Osoba prywatna')+'</h2>'+
@@ -3611,7 +3762,7 @@ function caseWorkspace(root,db){
      '<div class="cx-head client-head"><div class="cx-row"><div><h1>'+esc(client.name)+'</h1><span>'+esc([client.client_type==='company'?'Firma':'Osoba prywatna',owner==='Do przydzielenia'?owner:owner?'Opiekun · '+owner:''].filter(Boolean).join('　·　'))+'</span>'+
      ((contact||mail)?'<div class="client-links">'+[contact,mail].filter(Boolean).map(s=>'<div>'+s+'</div>').join('')+'</div>':'')+'</div><div class="cx-buttons">'+quick+'</div></div></div>'+
      '<div class="cx-tabs">'+nav.map(t=>button(t+(t==='Do przypisania'?' ('+unlinked.length+')':''),'tab',t,tab===t?'cx-on':'')).join('')+'</div>'+
-     '<div class="cx-grid client-grid">'+sidebar+'<article>'+scope+details+'</article></div>'
+     '<div class="cx-grid client-grid">'+sidebar+'<article>'+lifeStatus(db,client,button,esc)+scope+details+'</article></div>'
   }
   root.innerHTML=`<div class="cx">${error?'<p role="alert">'+esc(error)+'</p>':''}${content}<dialog></dialog></div>`
   if(timedAgenda)refreshAgenda(timedAgenda.all,timedAgenda.now)
@@ -3832,6 +3983,8 @@ function caseWorkspace(root,db){
   if(cmd==='cancel')return b.closest('dialog').close()
   if(cmd==='page')return navigate(key)
   if(cmd==='old')return db.old(client.id)
+  if(cmd==='cardHistory'&&db.history)return cardHistory(root.querySelector('dialog'),db,client,esc,button)
+  if(['archive','restore','mergeCards'].includes(cmd)&&db.manageCard)return cardOperation(root.querySelector('dialog'),db,client,cmd,esc,button,open)
   if(cmd==='editClient'||cmd==='assignClient')return clientEditor(root,db,client,cmd==='assignClient',esc,button,render)
   if(cmd==='client'){directory.scroll=window.scrollY;return open(key)}
   if(cmd==='backClients'){navigate('Klienci');window.scrollTo(0,directory.scroll);return}
@@ -3928,6 +4081,8 @@ async function loadTeam(){
   const rows=await request(path,revision?'PATCH_STRICT':'POST',revision?changes:row)
   if(rows?.[0]?.revision!==changes.revision)throw Error('conflict')
  }
+ db.history=(p_id,p_before)=>request('/rest/v1/rpc/crm_card_history','POST',{p_id,p_before})
+ if(role==='owner'||role==='lead')db.manageCard=payload=>request('/rest/v1/rpc/crm_manage_card','POST',payload)
  db.saveClient=payload=>request('/rest/v1/rpc/crm_change_client','POST',payload)
  if(role==='owner'||role==='lead'){
   try{db.clientStaff=await request('/rest/v1/rpc/crm_client_staff','POST',{})}
