@@ -251,6 +251,30 @@ nav{overflow-y:auto}
 .qp .qc-client small{display:block;font:700 10px/1.3 "Segoe UI",sans-serif;letter-spacing:.7px;margin:0}
 .qp .qc-client strong{font-size:15px;line-height:1.35}
 .qp .qc-client div{grid-column:1/-1;width:100%;font-size:12px;color:#36546c}
+
+@media screen{
+ .cx dialog.q-compare-dialog{width:min(1080px,96vw);max-width:96vw;max-height:92dvh;background:#f2f6fa;color:#103450;padding:20px}
+ .q-compare-dialog h2,.q-compare-dialog h3{margin:0}
+ .q-compare-dialog h3{font-size:17px}
+ .cx .q-compare-dialog p,.q-compare-dialog details{font-size:13px;line-height:1.55}
+ .q-compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:14px;align-items:start}
+ .cx .q-compare-grid article{min-width:0;margin:0;padding:16px;overflow-wrap:anywhere;line-height:1.5}
+ .q-compare-grid article>div:first-child{margin-bottom:10px}
+ .q-compare-grid .q-sum{color:#006e68;background:#e6f7f3;border-radius:8px;margin:12px 0;padding:10px;font-size:13px}
+ .q-compare-grid .q-sum strong{font-size:18px}
+ .q-compare-grid .q-numbers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:10px;margin:10px 0;font-size:12px}
+ .q-compare-grid .q-numbers b{display:block;font-size:15px}
+ .q-compare-grid .q-fields label{min-width:min(100%,175px);font-size:12px}
+ .q-compare-grid .q-fields input{width:100%;margin-top:5px}
+ .q-compare-grid .q-margin-result{margin-top:10px;border-top:1px solid #dfe7ef;padding-top:8px;color:#006e68}
+ .q-compare-grid .q-loss{color:#a53621}
+ .q-compare-grid summary,.multi-dialog summary{cursor:pointer;color:#006e68;padding:7px 0;font-weight:600}
+ .ms-queue{border-top:1px solid #cbdae5;margin-top:12px;overflow-wrap:anywhere}
+ .multi-dialog [data-unit]:disabled,.mu-detail [data-use-card]:disabled{opacity:.55;cursor:not-allowed}
+ .cx .q-layout [data-ac-error][hidden]{display:none}
+ .cx .q-layout [data-compare]{max-height:33vh;overflow:auto;scrollbar-width:thin}
+}
+@media print{dialog.q-compare-dialog{display:none!important}}
 .sc-top{color:#52708a;margin-bottom:20px}.sc-top b,.sc-card a,.sc-list small{color:#007872}
 .sc-layout{display:grid;grid-template-columns: minmax(265px,28%) minmax(0,1fr);gap:22px;align-items:start}
 .sc-tabs,.sc-show,.sc-price{display:flex;align-items:center;gap:12px;margin:12px 0}
@@ -1446,6 +1470,7 @@ const Multi=(()=>{
    (staff&&p.review?'<p class="price-alert">'+esc(p.review)+'</p>':'')
  }
 
+ function available(o,n){return !!o&&Number.isInteger(+o.ports)&&n<+o.ports}
  function show(root,db,esc,pick,prev,seed){
   const rows=db.multi||multiDemo
   const dlg=document.createElement('dialog')
@@ -1455,6 +1480,26 @@ const Multi=(()=>{
   const old=prev?.items.filter(t=>t.multi)||[]
   let o=old.length?structuredClone(old[0].multi):null,units=old.slice(1).map(t=>({...t.multi})),page=0
   dlg.innerHTML='<div class="cx"><div class="cx-row"><h2>Multi Split</h2><button data-close>Zamknij</button></div><div class="ms-wrap"><section><div class="cx-row"><select aria-label="Producent"><option value="">Wszystkie marki</option>'+[...new Set(rows.map(p=>p.marka))].sort().map(b=>'<option>'+esc(b)+'</option>').join('')+'</select><input type="search" placeholder="Kod, seria lub moc…"></div><p data-info></p><div class="ms-results"></div><div class="cx-row"><button data-prev>‹ Wstecz</button><small data-page></small><button data-next>Dalej ›</button></div></section><section class="ms-choice"></section></div></div>'
+  const queued=[],prior=new WeakMap()
+  if(o)[o,...units].forEach((p,i)=>prior.set(p,old[i]))
+  let rooms=[]
+  function selection(){
+   const items=[o,...units].map(p=>{
+    const oldLine=prior.get(p)
+    const item={multi:structuredClone(p),named:true,name:name(p)+(p.room?.trim()?' · '+p.room.trim():''),device:true,brand:p.marka,qty:1,unit:'szt.',price:p.cena_kat,discount:db.splits.find(t=>t.marka===p.marka)?.discount||0,extra:0,url:p.link||'',photo:p.pic||''}
+    if(oldLine)for(const k of ['price','discount','extra','url'])item[k]=oldLine[k]
+    return item
+   })
+   return {multiSet:items,multiBrand:o.marka}
+  }
+  function reset(){
+   rooms=units.map(p=>p.room||'')
+   o=null;units=[];page=0;brand.value='';search.value=''
+  }
+  function finish(){
+   dlg.close();dlg.remove()
+   pick(queued[0],queued.slice(1))
+  }
   if(seed?.out)o={...seed}
   const el=k=>dlg.querySelector(k),search=el('input'),brand=el('select')
   const series=document.createElement('select')
@@ -1464,6 +1509,8 @@ const Multi=(()=>{
   series.onchange=()=>{page=0;render()}
   function render(){
    const sum=units.reduce((s,p)=>s+Math.round(p.moc_kw*10),0)/10
+   const full=o&&!available(o,units.length)
+   const ready=o&&units.length&&available(o,units.length-1)
    brand.disabled=!!o
    if(o)brand.value=o.marka
    const words=search.value.toLowerCase().replaceAll(',','.').split(/\s+/)
@@ -1475,17 +1522,20 @@ const Multi=(()=>{
    }
    const result=rows.filter(p=>(!series.value||p.seria===series.value)&&p.out===!o&&(!brand.value||p.marka===brand.value)&&(!o||sameBrand(o,p))&&words.every(w=>(name(p)+' '+p.kod).toLowerCase().replaceAll(',','.').includes(w))).sort((a,b)=>a.marka.localeCompare(b.marka)||a.moc_kw-b.moc_kw)
    el('[data-info]').textContent=(o?'2 · Jednostki wewnętrzne':'1 · Wybierz agregat')+' ('+result.length+')'
-   el('.ms-results').innerHTML=result.slice(page*12,page*12+12).map(p=>'<div class="mu-result"><button data-unit="'+p.id+'">'+photo(p,esc)+'<b>'+esc(name(p))+'</b><small>'+esc(p.kod)+(p.out?' · do '+p.ports+' jednostek':'')+'　·　'+Quote.money(Math.round(p.cena_kat*100))+' netto kat.</small></button><button data-show="'+p.id+'">Karta</button></div>').join('')||'<p>Brak kolejnych urządzeń spełniających filtry.</p>'
+   el('.ms-results').innerHTML=result.slice(page*12,page*12+12).map(p=>'<div class="mu-result"><button data-unit="'+p.id+'" '+(full?'disabled':'')+'>'+photo(p,esc)+'<b>'+esc(name(p))+'</b><small>'+esc(p.kod)+(p.out?' · do '+p.ports+' jednostek':'')+'　·　'+Quote.money(Math.round(p.cena_kat*100))+' netto kat.</small></button><button data-show="'+p.id+'">Karta</button></div>').join('')||'<p>Brak kolejnych urządzeń spełniających filtry.</p>'
    el('[data-page]').textContent=(page+1)+' / '+Math.max(1,Math.ceil(result.length/12))
    el('[data-prev]').disabled=!page;el('[data-next]').disabled=(page+1)*12>=result.length
    el('.ms-choice').innerHTML=!o?'<h3>Dobór zestawu</h3><p>Najpierw wybierz agregat. Następnie dodaj po jednej jednostce na pomieszczenie.</p><p>Po wyborze agregatu zobaczysz wszystkie jednostki wewnętrzne tej marki.</p>':
    '<b>'+esc(name(o))+'</b><p>'+esc(o.kod)+'</p><button data-reset>Zmień agregat</button><h3>'+'Jednostki · '+units.length+'　/　'+sum.toLocaleString('pl')+' kW</h3>'+
-   '<p>Przyłącza agregatu · '+o.ports+'</p>'+
-   '<label>Kolor agregatu<input data-finish="out" maxlength="48" value="'+esc(o.color||'')+'"></label>'+
-   units.map((p,i)=>'<div class="ms-room"><button style="float:right" data-remove="'+i+'">Usuń</button>'+esc(name(p))+'<small>'+esc(p.kod)+'</small><input data-finish="'+i+'" maxlength="48" placeholder="Kolor urządzenia lub panelu" value="'+esc(p.color||'')+'"><input placeholder="Pomieszczenie (opcjonalnie)" maxlength="60" data-room="'+i+'" value="'+esc(p.room||'')+'"></div>').join('')+
+   '<p aria-live="polite">Wykorzystane przyłącza · '+units.length+' z '+esc(o.ports)+(full?' · usuń jednostkę, aby dodać inną':'')+'</p>'+
+   '<details><summary>Kolor agregatu</summary><label>Kolor agregatu<input data-finish="out" maxlength="48" value="'+esc(o.color||'')+'"></label></details>'+
+   units.map((p,i)=>'<div class="ms-room"><button style="float:right" data-remove="'+i+'">Usuń</button>'+esc(name(p))+'<small>'+esc(p.kod)+'</small><details><summary>Kolor urządzenia</summary><input data-finish="'+i+'" maxlength="48" placeholder="Kolor urządzenia lub panelu" value="'+esc(p.color||'')+'"></details><input aria-label="Pomieszczenie '+(i+1)+'" placeholder="Pomieszczenie (opcjonalnie)" maxlength="60" data-room="'+i+'" value="'+esc(p.room||'')+'"></div>').join('')+
    '<p>Urządzenia netto katalogowo · <b>'+Quote.money([o,...units].reduce((n,p)=>n+Math.round(p.cena_kat*100),0))+'</b></p>'+
-   '<p><button class="cx-main" data-apply '+(!units.length?'disabled':'')+'>'+(prev?'Zastosuj zestaw':'Do nowej oferty')+'</button></p><small role="alert"></small>'
+   '<p><button class="cx-main" data-apply '+(!ready?'disabled':'')+'>'+(queued.length?'Zastosuj warianty ('+(queued.length+1)+')':prev?'Zastosuj zestaw':'Do nowej oferty')+'</button></p>'+
+   (prev?'<button data-queue '+(!ready?'disabled':'')+'>Odłóż zestaw i dobierz kolejny</button>':'')
+   if(queued.length)el('.ms-choice').insertAdjacentHTML('beforeend','<section class="ms-queue"><h3>Gotowe do porównania · '+queued.length+'</h3>'+queued.map((v,i)=>'<p>'+esc(v.multiSet.map(t=>t.multi.kod).join(' + '))+' <button data-drop="'+i+'">Usuń zestaw</button></p>').join('')+'<button data-finish-batch>Użyj tylko gotowych ('+queued.length+')</button></section>')
   }
+  dlg.oncancel=e=>{if(queued.length&&!confirm('Odrzucić odłożone zestawy?'))e.preventDefault()}
   dlg.oninput=e=>{
    e.stopPropagation()
    if(e.target.dataset.finish!=null){
@@ -1505,25 +1555,34 @@ const Multi=(()=>{
     const p=rows.find(x=>x.id===d.show)
     const detail=document.createElement('dialog')
     detail.className='mu-detail'
-    detail.innerHTML='<div class="cx"><button style="float:right" data-exit-card>Zamknij</button><h3>'+(p.out?'Agregat':'Jednostka wewnętrzna')+'</h3>'+card(p,esc,true)+'<p class="cx-row"><b>'+Quote.money(Math.round(p.cena_kat*100))+' netto kat.</b><button class="cx-main" data-use-card>'+(p.out?'Wybierz agregat':'Dodaj jednostkę')+'</button></p></div>'
+    detail.innerHTML='<div class="cx"><button style="float:right" data-exit-card>Zamknij</button><h3>'+(p.out?'Agregat':'Jednostka wewnętrzna')+'</h3>'+card(p,esc,true)+'<p class="cx-row"><b>'+Quote.money(Math.round(p.cena_kat*100))+' netto kat.</b><button class="cx-main" data-use-card '+(o&&!available(o,units.length)?'disabled':'')+'>'+(p.out?'Wybierz agregat':'Dodaj jednostkę')+'</button></p></div>'
     dlg.append(detail)
     detail.onclose=()=>detail.remove()
     detail.querySelector('[data-exit-card]').onclick=()=>detail.close()
     detail.querySelector('[data-use-card]').onclick=()=>{detail.close();el('[data-unit="'+p.id+'"]').click()}
     detail.showModal();return
    }
-   if('close'in d)return dlg.close()
-   if('apply'in d){
-    if(!o||!units.length||!units.every(p=>sameBrand(o,p)))return
-    const items=[o,...units].map(p=>({multi:p,named:true,name:name(p)+(p.room?' · '+p.room.trim():''),device:true,brand:p.marka,qty:1,unit:'szt.',price:p.cena_kat,discount:db.splits.find(t=>t.marka===p.marka)?.discount||0,extra:0,url:p.link||'',photo:p.pic||''}))
-    dlg.close();dlg.remove();return pick({multiSet:items,multiBrand:o.marka})
+   if('close'in d){
+    if(!queued.length||confirm('Odrzucić odłożone zestawy?'))dlg.close()
+    return
+   }
+   if('drop'in d){queued.splice(Number(d.drop),1);render();return}
+   if('finishBatch'in d&&queued.length){
+    if(!o||confirm('Pominąć bieżący zestaw i użyć tylko odłożonych?'))finish()
+    return
+   }
+   if('apply'in d||'queue'in d){
+    if(!o||!units.length||!available(o,units.length-1)||!units.every(p=>sameBrand(o,p)))return
+    queued.push(selection())
+    if('apply'in d)return finish()
+    reset();render();return
    }
    if('prev'in d)page--
    else if('next'in d)page++
    else{
     page=0
-    if(d.unit){const p=rows.find(x=>x.id===d.unit);if(p.out)o={...p};else units.push({...p});search.value=''}
-    if('reset'in d){if(units.length&&!confirm('Zmiana agregatu wyczyści listę wybranych jednostek. Kontynuować?'))return;o=null;units=[];brand.value='';search.value=''}
+    if(d.unit){const p=rows.find(x=>x.id===d.unit);if(p.out)o={...p};else if(available(o,units.length))units.push({...p,room:rooms[units.length]||''});search.value=''}
+    if('reset'in d){if(units.length&&!confirm('Zmiana agregatu wyczyści listę wybranych jednostek. Kontynuować?'))return;reset()}
     if('remove'in d)units.splice(+d.remove,1)
    }
    render()
@@ -1531,10 +1590,9 @@ const Multi=(()=>{
   dlg.onclose=()=>dlg.remove()
   render();dlg.showModal()
  }
- return {info,picture,show,sameBrand,card,photo}
+ return {available,info,picture,show,sameBrand,card,photo}
 })()
 if(typeof module!=='undefined')module.exports=Multi
-
 
 const splitImageHosts=['haier-ac.pl','my.daikin.eu','mitsubishi-les.pl','www.toshiba-hvac.pl','samsung-climatesolutions.com','les.mitsubishielectric.co.uk','www.aeres.hr','www.daikin.pl','www.klimatop.pl','klimatlux.pl']
 function loadSplits(rows,images,rates,team=false){
@@ -1579,7 +1637,7 @@ function splitSpec(p,esc,print=false){
  const grid=rows=>'<div class="qc-grid">'+rows.map(row=>'<div>'+row.map(x=>'<span>'+esc(x||'—')+'</span>').join('')+'</div>').join('')+'</div>'
  const unit=(x,u)=>x?(String(x).includes(u)?x:x+' '+u):''
  return {title:Quote.productName(p),model:esc(s.catalog_number),power:esc(p.moc_kw.replace('.',',')),color:esc(p.color),warranty:esc(p.warranty),service:esc(p.service),
- html:grid([['Parametry zestawu','Chłodzenie','Grzanie'],['Moc nominalna',unit(p.moc_kw.replace('.',','),'kW'),unit(String(p.heat||'').replace('.',','),'kW')],['Klasa energetyczna',s.class_cool,s.class_heat],['Efektywność sezonowa','SEER '+s.seer,'SCOP '+s.scop]])+
+ html:grid([['Parametry zestawu','Chłodzenie','Grzanie'],['Moc nominalna',unit(p.moc_kw.replace('.',','),'kW'),unit(String(p.heat||'').replace('.',','),'kW')],['Klasa energetyczna',s.class_cool,s.class_heat],...(s.seer||s.scop?[['Efektywność sezonowa',s.seer?'SEER '+s.seer:'—',s.scop?'SCOP '+s.scop:'—']]:[])])+
  grid([['Jednostka','Szer. × wys. × gł.','Głośność'],['Wewnętrzna',unit(s.dim_in,'mm'),unit(s.noise_in,'dB(A)')],['Zewnętrzna',unit(s.dim_out,'mm'),unit(s.noise_out,'dB(A)')]])+
  (print?(p.opis?.trim()?'<h3>Opis produktu'+(p.heat_min?'<span style="float:right;text-transform:none;font-weight:400">Grzanie do '+esc(p.heat_min)+'°C</span>':'')+'</h3><div class="qc-desc">'+esc(p.opis.trim())+'</div>':''):'')}
 }
@@ -3383,12 +3441,75 @@ const Quote = (()=>{
  function validNumber(v){
   return v!=null&&v!==''&&Number.isFinite(+v)&&+v>=0&&+v<=9999999&&Math.abs(Number(v)*100-cents(v))<0.000001
  }
+ function multiRate(n){return n>=2&&n<=4?n+1:6}
+ function acProblem(s){
+  if(!['Split','Multisplit'].includes(s.type))return ''
+  const devices=s.items.filter(i=>i.device)
+  if(devices.some(i=>!Number.isInteger(+i.qty)||+i.qty<1))return 'Liczba urządzeń musi być całkowita i dodatnia.'
+  if(devices.some(i=>!(i.price>0)||Math.round(cents(i.price)*i.qty*(10000-cents(i.discount)-cents(i.extra))/10000)===0))return 'Cena urządzenia po rabatach musi być dodatnia.'
+  if(s.type==='Split'){
+   if(s.rate!==7&&devices.reduce((n,i)=>n+Number(i.qty),0)>1)return 'Jeden montowany Split na system. Dodaj osobny system dla następnego pomieszczenia.'
+   return ''
+  }
+  const set=devices.filter(i=>i.multi)
+  if(!set.length)return ''
+  const outside=set.filter(i=>i.multi.out),n=set.length-outside.length
+  if(set.length!==devices.length||outside.length!==1||!n||set.some(i=>+i.qty!==1))return 'Wybierz jeden agregat i jednostki wewnętrzne przez dobór zestawu.'
+  const ports=Number(outside[0].multi.ports)
+  if(!Number.isInteger(ports)||ports<1)return 'Brak liczby przyłączy. Sprawdź agregat w katalogu.'
+  if(n>ports)return 'Liczba jednostek ('+n+') przekracza liczbę przyłączy ('+ports+'). Zmień zestaw.'
+  if(s.rate!==6&&s.rate!==7&&s.rate!==multiRate(n))return 'Dobierz montaż do liczby jednostek lub wybierz wycenę indywidualną.'
+  return ''
+ }
+ function breakdown(v,vat){
+  const sums=total(v,vat)
+  let equipment=0,mounting=0,work=0
+  for(const s of v.systems){
+   const lines=rows(s)
+   for(const row of lines){
+    if(row.device)equipment+=row.amount
+    else if(row.sourceIndex==null&&row.unit==='kpl.')mounting+=row.amount
+    else work+=row.amount
+   }
+  }
+  return {...sums,equipment,mounting,work}
+ }
+ // Koszty pozostają poza obiektem oferty i szkicem.
+ function profit(v,vat,rates,materials,labor,target){
+  const items=[],missing=[],sums=breakdown(v,vat)
+  for(const s of v.systems){
+   if(!['Split','Multisplit'].includes(s.type)||acProblem(s)||!s.items.some(t=>t.device))return null
+   for(const row of s.items.filter(t=>t.device)){
+    const p=row.card||row.multi,brand=String(p?.marka||'').trim().toUpperCase()
+    const discount=rates.get(brand)
+    if(!p||!(p.cena_kat>0)||!validNumber(p.cena_kat)||!validNumber(discount)||discount>=100){
+     missing.push(row.name);continue
+    }
+    const cost=Math.round(cents(p.cena_kat)*row.qty*(10000-cents(discount))/10000)
+    items.push({name:row.name,qty:row.qty,discount,cost})
+   }
+  }
+  if(missing.length)return {missing}
+  const purchase=items.reduce((sum,t)=>sum+t.cost,0)
+  const result={items,purchase,net:sums.net}
+  if(![materials,labor].every(validNumber)||!(sums.net>0))return result
+  const cost=purchase+cents(materials)+cents(labor),profit=sums.net-cost
+  const stats={...result,cost,profit,margin:profit/sums.net*100}
+  if(validNumber(target)&&Number(target)<100){
+   const divisor=10000-cents(target)
+   stats.minimum=Math.ceil(cost*10000/divisor)
+   stats.room=sums.net-stats.minimum
+  }
+  return stats
+ }
  function validate(q){
   if(!q.title.trim()||!q.date||!Number.isInteger(+q.validity)||+q.validity<1||!q.variants.length||!q.author.trim())return 'Uzupełnij tytuł, datę, ważność i doradcę.'
   for(const [idx,v] of q.variants.entries()){
    if(!v.name.trim()||!v.systems.length)return 'Wariant '+(idx+1)+' wymaga nazwy i systemu.'
    for(const s of v.systems){
     const pre=v.name+' / '+s.type+' · '
+    const issue=acProblem(s)
+    if(issue)return pre+issue
     if(!s.items.length)return pre+'Dodaj urządzenie lub pozycję ręczną.'
     const [,base,limit,cost]=rates[s.rate]
     if(limit&&!validNumber(s.length))return pre+'Sprawdź długość trasy. Wpisz metry z dokładnością do dwóch miejsc po przecinku.'
@@ -3407,7 +3528,7 @@ const Quote = (()=>{
    if(!Number.isSafeInteger(total(v,q.vat).gross)||total(v,q.vat).gross<=0)return v.name+' · Sprawdź cenę końcową.'
   }
  }
- return {mount,mountName,productName,lineName,productUrl,types,rates,extras,sample,money,system,variant,rows,total,price,validate}
+ return {breakdown,profit,multiRate,acProblem,mount,mountName,productName,lineName,productUrl,types,rates,extras,sample,money,system,variant,rows,total,price,validate}
 })()
 if(typeof module!=='undefined')module.exports=Quote
 
@@ -4129,11 +4250,13 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   return '<label>Typ urządzenia<select data-field="kind">'+options(kinds.map(t=>[t,t]),it.kind)+'</select></label><div class="q-fields">'+field(it,'marka','Producent')+field(it,'seria','Seria / model')+field(it,'moc_kw',fan?'Wydajność (m³/h)':'Moc (kW)','number')+(pump?field(it,'tank','Wbudowany zasobnik CWU (l, opcjonalnie)','number'):fan?'':field(it,'color','Kolor'))+field(it,'kod','Kod tylko dla zespołu')+'</div>'+field(it,'name','Nazwa w ofercie','text','readonly')
  }
  function systemView(s,i){
-  const [,base,limit,cost]=Q.rates[s.rate]
+  const [,,limit,cost]=Q.rates[s.rate]
+  const hasSplit=s.type==='Split'&&s.items.some(t=>t.device)&&s.rate!==7
+  const indoor=s.items.filter(t=>t.multi&&!t.multi.out).length
   const available=s.type!=='Multisplit'&&catalogue.some(row=>row[0]===s.type)
-  const profiles=Q.rates.map(([n,p],j)=>[j,j===6&&s.type==='Pompa ciepła'?Q.mount:(j<=2?Q.mountName(j,n,Q.rates[j][2]):n)+(p?' · '+p+' zł':'')]).filter(([j])=>j>=6||(s.type==='Split'&&j<3)||(s.type==='Multisplit'&&j>=3&&j<6))
+  const profiles=Q.rates.map(([n,p],j)=>[j,j===6&&s.type==='Pompa ciepła'?Q.mount:(j<=2?Q.mountName(j,n,Q.rates[j][2]):n)+(p?' · '+p+' zł':'')]).filter(([j])=>j>=6||(s.type==='Split'&&j<3)||(s.type==='Multisplit'&&j>=3&&j<6&&(!indoor||j===Q.multiRate(indoor)||j===s.rate)))
   return `<article data-system="${i}"><div class="cx-row"><h2>${i+1}. ${esc(s.type)}</h2><div class="cx-buttons">${btn('Kopiuj system','copySys',i)}${btn('Usuń','delSys',i)}</div></div>
-  ${field(s,'label','Pomieszczenie / lokalizacja jednostki (widoczne w PDF)','text','placeholder="np. Salon"')}
+  ${s.type==='Multisplit'&&!s.label?'':field(s,'label','Pomieszczenie','text','placeholder="np. Salon"')}
 
   <h3>Urządzenia i prace</h3>
   ${s.type==='Multisplit'?btn(s.multiBrand?'Zmień zestaw Multi Split':'Dobierz zestaw Multi Split','multi',i,'cx-main')+'<p>'+esc(s.multiBrand?'Producent · '+s.multiBrand:'Wybierz agregat i jednostki do poszczególnych pomieszczeń.')+'</p>':''}
@@ -4142,21 +4265,23 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   ${it.device&&available?btn("Zmień model","pickDevice",i+":"+j):""}
   ${it.card?'<div class="cx-row">'+(quoteAssets[it.photo]?'<img referrerpolicy="no-referrer" width="95" src="'+quoteAssets[it.photo]+'" alt="">':'Bez zdjęcia')+'<b>'+esc(it.card.specs.catalog_number)+'</b><small>Karta produktu w ofercie · '+esc(it.card.color||'Uzupełnij kolor w katalogu')+'</small></div>':''}
   ${colorReview(it.card)?'<p class="price-alert">Kolor · '+esc(colorReview(it.card))+'</p>':''}
+  ${it.card&&it.card.typ!=='nascienny'&&s.rate<=2?'<p class="price-alert">Sprawdź zakres montażu dla tego typu jednostki. W razie potrzeby wybierz wycenę indywidualną.</p>':''}
   ${it.card&&splitConflict(it.card)?'<p class="price-alert">Netto w źródle · '+M(Math.round(it.card.cena_netto*100))+'. Wycena korzysta z ceny katalogowej i rabatu. Sprawdź różnicę.</p>':''}
   ${it.pump?'<details><summary>'+esc(Pumps.name(it.pump))+' · '+esc(it.pump.kod)+'</summary>'+Pumps.facts(it.pump,esc)+'</details>':''}
   ${it.multi?'<details><summary>Karta urządzenia · '+esc(it.multi.kod)+'</summary>'+Multi.card(it.multi,esc,true)+'</details>':''}
   ${it.kind?manualFields(it):field(it,'name',it.named?'Nazwa w ofercie':'Nazwa urządzenia lub usługi','text',it.named?'readonly':'required')}
   ${it.device?field(it,'url','Strona produktu u producenta (opcjonalnie)','url','placeholder="https://…"'):''}
-  <div class="q-fields">${field(it,'qty','Ilość','number',it.multi?'readonly':'required')}${field(it,'unit','Jedn.','text','required')}${field(it,'price','Netto / jedn. (zł)','number','required')}
+  <div class="q-fields">${field(it,'qty','Ilość','number',it.multi||hasSplit&&it.device&&+it.qty===1?'readonly':'required')}${field(it,'unit','Jedn.','text','required')}${field(it,'price','Netto / jedn. (zł)','number','required')}
   ${it.device||it.component?field(it,'discount','Rabat (%)','number','required')+field(it,'extra','Dodatkowy (pp)','number','required'):''}</div>
   <small data-sub></small></div>`).join('')}
 
-  <div class="cx-buttons quote-actions">${available?btn("+ Dodaj urządzenie","pickDevice",i,"cx-main"):""}
+  <div class="cx-buttons quote-actions">${hasSplit?btn("+ Kolejne pomieszczenie","nextSplit",i,"cx-main"):available?btn("+ Dodaj urządzenie","pickDevice",i,"cx-main"):""}
   ${btn("+ Prace dodatkowe","services",i)}
-  ${s.type==='Pompa ciepła'?btn('+ Komponenty i akcesoria','parts',i):''}${btn('+ Pozycja ręczna','manual',i)}${s.multiBrand?'':btn('+ Własne urządzenie','device',i)}</div>
+  ${s.type==='Pompa ciepła'?btn('+ Komponenty i akcesoria','parts',i):''}${btn('+ Pozycja ręczna','manual',i)}${s.multiBrand||hasSplit?'':btn('+ Własne urządzenie','device',i)}</div>
   <h3>Montaż</h3><div class="q-fields"><label>Zakres i cena netto<select data-rate title="${esc(s.rate===6&&s.type==='Pompa ciepła'?Q.mount:'Zakres montażu')}">${options(profiles,s.rate)}</select>${s.type==='Pompa ciepła'&&s.rate===6?'<small>'+esc(Q.mount)+'</small>':''}</label>
-  ${limit?field(s,'length','Cała trasa (m)','number','required'):s.rate===6?field(s,'install','Montaż netto (zł)','number','required'):''}
-  ${limit&&!cost?field(s,'extraRate','Dopłata netto za 1 m','number'):''}</div>
+  ${s.rate===6?field(s,'install','Montaż netto (zł)','number','required'):''}</div>
+  ${limit&&s.length>limit?'<div class="q-fields">'+field(s,'length','Trasa z wcześniejszej wyceny (m)','number','required')+(!cost?field(s,'extraRate','Dopłata netto za 1 m','number'):'')+'</div>':''}
+  <p class="price-alert" data-ac-error role="status" hidden></p>
   <div class="cx-row q-result"><small data-route></small><strong data-total></strong></div></article>`
  }
  function rankVariants(){
@@ -4178,16 +4303,19 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
 
 
    el.querySelectorAll('[data-sub]').forEach((n,j)=>n.textContent='Wartość netto · '+M(rows[j].amount))
-   el.querySelector('[data-route]').textContent=limit?limit+' m w cenie · dodatkowo '+Math.max(0,Math.round((s.length-limit)*100)/100)+' m × '+(cost||s.extraRate||'…')+' zł netto':''
+   const issue=Q.acProblem(s),alert=el.querySelector('[data-ac-error]')
+   alert.hidden=!issue;alert.textContent=issue
+   el.querySelector('[data-route]').textContent=limit?limit+' m w cenie · '+(s.length>limit?'dodatkowo '+Math.round((s.length-limit)*100)/100+' m × '+(cost||s.extraRate||'…')+' zł netto':'dodatkowe metry dodaj z cennika'):''
    el.querySelector('[data-total]').textContent=M(t.systems[i].gross)+' brutto'
   })
   root.querySelector('[data-bill]').innerHTML=`<small>Razem za wybrany wariant</small><h1>${M(t.gross)}</h1>Brutto · VAT ${q.vat}%<hr>${v.systems.map((s,i)=>`<div class="cx-row"><span>${esc(s.label||s.type)}</span><b>${M(t.systems[i].gross)}</b></div>`).join('')}<hr><div class="cx-row">Netto <b>${M(t.net)}</b></div><div class="cx-row">VAT <b>${M(t.gross-t.net)}</b></div>`
   const expiry=offerExpiry(q)
-  const cheapest=Math.min(...q.variants.map(s=>Q.total(s,q.vat).gross))
+  const incomplete=q.variants.map(v=>!!Q.validate({...q,variants:[v]}))
+  const cheapest=Math.min(...q.variants.map((v,i)=>incomplete[i]?Infinity:Q.total(v,q.vat).gross))
   root.querySelector('[data-compare]').innerHTML=(expiry?'<p class="'+(expiry.left<0?'cx-late':'')+'">'+expiry.description+' · '+expiry.date+'</p>':'')+
    (q.variants.length>1?'<hr><b>Porównanie brutto</b><small>Różnica względem najtańszego wariantu</small>'+q.variants.map((variant,i)=>{
     const gross=Q.total(variant,q.vat).gross
-    return '<button type="button" data-op="jump" data-i="'+i+'" aria-pressed="'+(index===i)+'"><span>'+esc(variant.name)+'</span><strong>'+M(gross)+'</strong><small>'+(gross===cheapest?'Najniższa cena':'+ '+M(gross-cheapest))+'</small></button>'
+    return '<button type="button" data-op="jump" data-i="'+i+'" aria-pressed="'+(index===i)+'"><span>'+esc(variant.name)+'</span><strong>'+M(gross)+'</strong><small>'+(incomplete[i]?'Do uzupełnienia':gross===cheapest?'Najniższa cena':'+ '+M(gross-cheapest))+'</small></button>'
    }).join(''):'')
   root.querySelectorAll('[data-op=variant]').forEach((el,i)=>{el.classList.toggle('cx-main',i===index);el.setAttribute('aria-pressed',String(i===index));el.title=q.variants[i].systems.map(s=>s.items.find(t=>t.device)?.name||s.type).join(' · ');el.textContent=q.variants[i].name+' · '+M(Q.total(q.variants[i],q.vat).gross)
    const hint=document.createElement('span')
@@ -4214,7 +4342,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   ${preview?quotePages(q,number(),esc,Parts.rows(db)):`<form class="q-layout"><div><article><small>${esc(q.client.name)}　 /　 ${esc(q.client.address)}</small><h1>${esc(x.title)}</h1>
    <div class="q-fields">${field(q,'author','Doradca','text','required')}${field(q,'date','Data wystawienia','date','required')}${field(q,'validity','Ważność (dni)','number','required')}<label>VAT<select data-vat>${options([[8,'8%'],[23,'23%']],q.vat)}</select></label></div>
    <details><summary>Treść strony tytułowej</summary>${field(q,'title','Tytuł','text','required')}${field(q,'subtitle','Podtytuł')}${field(q,'scope','Zakres prac')}</details></article>
-   <h3>Warianty · od najdroższego</h3><div class="cx-buttons q-tabs">${q.variants.map((v,i)=>btn('', 'variant',i,i===index?'cx-main':'')).join('')}${btn('+ Nowy wariant','new')}${btn('Kopiuj z pracami','copy')}</div>
+   <div class="cx-row"><h3>Warianty · od najdroższego</h3><div class="cx-buttons">${btn('Porównaj warianty','compareAll')}${db.readAcRates?btn('Rentowność','margin'):''}</div></div><div class="cx-buttons q-tabs">${q.variants.map((v,i)=>btn('', 'variant',i,i===index?'cx-main':'')).join('')}${btn('+ Nowy wariant','new')}${btn('Kopiuj z pracami','copy')}</div>
    <article><div class="q-fields">${field(selected(),'caption','Dodatkowa nazwa wariantu (opcjonalnie)','text','data-variant placeholder="np. Premium"')}${q.variants.length>1?btn('Usuń wariant','del'):''}</div></article>
    ${selected().systems.map(systemView).join('')}
    <article><h2>Dodaj system</h2><div class="cx-buttons">${Q.types.map((t,i)=>btn('+ '+t,'add',i)).join('')}</div></article></div>
@@ -4293,7 +4421,12 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    item.name=Q.productName(item)
    return draw()
   }
-  if(el.hasAttribute('data-rate'))s.rate=n
+  if(el.hasAttribute('data-rate')){
+   const oldLimit=Q.rates[s.rate][2]
+   if(oldLimit&&s.length>oldLimit&&!Q.rates[n][2]&&!confirm('Zmiana usunie automatyczną dopłatę za trasę. Dodatkowe prace możesz dodać z cennika. Kontynuować?'))return draw()
+   if(!oldLimit||s.length<=oldLimit)s.length=Q.rates[n][2]
+   s.rate=n
+  }
   draw()
  }
  function pickDevice(s,j){
@@ -4372,12 +4505,13 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    const devices=s.items.flatMap((it,k)=>it.device?[k]:[])
    const replace=swap?j:ids.length>1&&['Split','Pompa ciepła'].includes(s.type)&&devices.length===1?devices[0]:null
    if(!swap&&replace!=null&&!confirm('Zastąpić dotychczasowe urządzenie wybranymi modelami? Pierwszy trafi do bieżącego wariantu.'))return
+   if(s.type==='Split'&&s.rate<=2&&s.length>Q.rates[s.rate][2]&&ids.some(id=>catalogue[id][4]===6)&&!confirm('Model wymaga wyceny indywidualnej. Uwzględnij w niej dopłatę za trasę. Kontynuować?'))return
    const names=new Set(q.variants.map(v=>v.name))
    let serial=q.variants.length+1
    ids.forEach((id,k)=>{
     const variant=k?structuredClone(template):base,target=variant.systems[pos]
     const [,b,name,price,rate,photo,url,p]=catalogue[id]
-    if(rate!=null&&target.rate<=2&&(replace!=null||!devices.length))target.rate=rate
+    if(rate!=null&&(target.rate<=2||target.rate===6&&!target.install&&s.type==='Split')&&(replace!=null||!devices.length))target.rate=rate
     addItem(target,name,price,'szt.',true,b,photo,url)
     if(p)attach(target,p)
     else if(s.type!=="Split")target.items.at(-1).named=true
@@ -4395,33 +4529,115 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
 
  function applyMulti(s,selection){
   const n=selection.multiSet.length-1
-  const wasDefault=s.length===Q.rates[s.rate][2]||!s.length
-  const previous=s.items.filter(t=>t.multi)
-  for(const item of selection.multiSet){
-   const idx=previous.findIndex(t=>t.multi.id===item.multi.id&&t.multi.room===item.multi.room)
-   if(idx>=0){
-    const {price,discount,extra,url}=previous.splice(idx,1)[0]
-    Object.assign(item,{price,discount,extra,url})
-   }
-  }
+  const wasDefault=s.length<=Q.rates[s.rate][2]||!s.length
   s.items=[...selection.multiSet,...s.items.filter(t=>!t.device)]
   if(s.multiBrand!==selection.multiBrand){delete s.multiWarranty;delete s.multiService}
   s.multiBrand=selection.multiBrand
   Object.assign(s,multiTerms(s,db.splits))
-  if(!s.tariff&&s.rate>=3&&s.rate<=5){
-   s.rate=n>=2&&n<=4?n+1:6
+  if(!s.tariff&&((s.rate>=3&&s.rate<=5)||(s.rate===6&&!s.install))){
+   s.rate=Q.multiRate(n)
    if(wasDefault)s.length=Q.rates[s.rate][2]
   }
+ }
+ function applySets(v,i,first,others=[]){
+  const template=others.length?structuredClone(v):null
+  applyMulti(v.systems[i],first)
+  for(const set of others){
+   const next=structuredClone(template)
+   next.caption='';next.name='Wariant '+(q.variants.length+1)
+   applyMulti(next.systems[i],set)
+   q.variants.push(next)
+  }
+  draw()
+ }
+ // Dane wewnętrzne są przypisane do obiektu wariantu tylko na czas edycji.
+ const estimates=new WeakMap()
+ function openComparison(rates){
+  const privateView=!!rates
+  const dlg=document.createElement('dialog')
+  dlg.className='q-compare-dialog'
+  const totals=q.variants.map(v=>Q.breakdown(v,q.vat))
+  const issues=q.variants.map(v=>Q.validate({...q,variants:[v]}))
+  const valid=totals.filter((t,i)=>!issues[i]).map(t=>t.gross)
+  const min=valid.length?Math.min(...valid):null
+  const label=(title,cents)=>'<span>'+esc(title)+'<b>'+M(cents)+'</b></span>'
+  const fieldCost=(key,text,entry)=>'<label>'+text+'<input autocomplete="off" type="number" step="0.01" min="0" max="9999999" placeholder="Podaj kwotę" data-expense="'+key+'" value="'+esc(entry[key]??'')+'"></label>'
+  function row(v,i){
+   const t=totals[i],error=issues[i]
+   const diff=t.gross-min
+   const systems=v.systems.map(s=>{
+    const names=s.items.filter(p=>p.device).map(p=>p.multi?[(p.multi.room||'').trim(),p.multi.kod].filter(Boolean).join(' · '):Q.lineName(p))
+    return '<div><b>'+esc(s.label||s.type)+'</b> · '+esc(names.join(' / ')||'Brak urządzeń')+'</div>'
+   }).join('')
+   const jobs=v.systems.flatMap(s=>Q.rows(s).filter(p=>!p.device).map(p=>'<div>'+esc(s.label||s.type)+' · '+esc(p.name)+' · '+p.qty+' '+esc(p.unit)+' · '+M(p.amount)+'</div>'))
+   let detail='<div class="q-numbers">'+label('Urządzenia netto',t.equipment)+label('Montaż netto',t.mounting)+label('Inne prace netto',t.work)+label('Razem netto',t.net)+'</div>'+
+    (jobs.length?'<details><summary>Montaż i prace ('+jobs.length+')</summary>'+jobs.join('')+'</details>':'')
+   if(privateView){
+    const costs=Q.profit(v,q.vat,rates)
+    const entry=estimates.get(v)||{}
+    estimates.set(v,entry)
+    detail=error?'':!costs?'<p>Obliczenia wymagają wyłącznie zestawów Split lub Multi Split z urządzeniami.</p>':
+     costs.missing?'<p>Brak ceny katalogowej lub rabatu dla pozycji · '+esc(costs.missing.join(', '))+'</p>':
+     '<div class="q-numbers">'+label('Sprzedaż netto',costs.net)+label('Zakup urządzeń netto',costs.purchase)+'</div>'+
+     '<details><summary>Koszty zakupu i rabaty</summary>'+costs.items.map(p=>'<div>'+esc(p.name)+' × '+p.qty+' · rabat '+p.discount+'% · '+M(p.cost)+'</div>').join('')+'</details>'+
+     '<div class="q-fields">'+fieldCost('materials','Materiały i inne koszty netto (zł)',entry)+fieldCost('labor','Ekipa netto (zł)',entry)+fieldCost('target','Minimalna marża (%) · opcjonalnie',entry)+'</div><div class="q-margin-result" aria-live="polite"></div>'
+   }
+   return '<article data-row="'+i+'"><div class="cx-row"><h3>'+esc(v.name)+'</h3>'+btn(i===index?'Wróć do edycji':'Edytuj','focusVariant',i)+'</div>'+systems+
+    (error?'<p class="price-alert">'+esc(error)+'</p>':'<div class="cx-row q-sum"><strong>'+M(t.gross)+' brutto</strong><span>'+(diff===0?'Najniższa cena':'+'+M(diff)+' względem najtańszego')+'</span></div>')+detail+'</article>'
+  }
+  dlg.innerHTML='<div class="cx-row"><h2>'+(privateView?'Rentowność wariantów':'Porównanie wariantów')+'</h2><button type="button" data-dismiss>Zamknij</button></div>'+
+   (privateView?'<p>Tylko wewnętrznie. Rabaty zakupowe liczymy od ceny katalogowej urządzeń w ofercie. Wpisz pozostałe koszty dla całego wariantu, także 0 zł, jeśli nie występują. Dane kosztowe znikną po opuszczeniu kreatora.</p>':'<p>Kwoty brutto zawierają VAT '+q.vat+'%. Porównanie pomija niekompletne warianty przy ustalaniu najniższej ceny.</p>')+
+   '<div class="q-compare-grid">'+q.variants.map(row).join('')+'</div>'
+  function compute(el){
+   const v=q.variants[Number(el.dataset.row)],cost=estimates.get(v),out=el.querySelector('.q-margin-result')
+   if(!out)return
+   const p=Q.profit(v,q.vat,rates,cost.materials,cost.labor,cost.target)
+   out.classList.toggle('q-loss',p.profit<0)
+   out.innerHTML=p.profit==null?'Uzupełnij obie kwoty z dokładnością do grosza.':'<div class="q-numbers">'+label('Koszt łączny',p.cost)+label('Wynik netto',p.profit)+'<span>Marża od sprzedaży<b>'+p.margin.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%</b></span></div>'
+   if(p.profit!=null&&cost.target!=null&&cost.target!==''){
+    out.innerHTML+=p.room==null?'<small>Podaj marżę od 0 do 99,99%.</small>':
+     '<div class="q-numbers">'+label('Minimalna sprzedaż netto',p.minimum)+label(p.room<0?'Brakuje netto do celu':'Maks. obniżka netto',Math.abs(p.room))+'</div><small>Dotyczy całego wariantu przy stałych kosztach. Ceny oferty pozostają bez zmian.</small>'
+   }
+  }
+  if(privateView)dlg.querySelectorAll('[data-row]').forEach(compute)
+  dlg.oninput=e=>{
+   e.stopPropagation()
+   const key=e.target.dataset.expense
+   if(!key)return
+   const el=e.target.closest('[data-row]')
+   estimates.get(q.variants[Number(el.dataset.row)])[key]=e.target.value
+   compute(el)
+  }
+  dlg.onclick=e=>{
+   e.stopPropagation()
+   const b=e.target.closest('button')
+   if(!b)return
+   dlg.close()
+   if(b.dataset.op==='focusVariant'){index=Number(b.dataset.i);draw();root.scrollIntoView()}
+  }
+  dlg.onclose=()=>dlg.remove()
+  root.querySelector('.quote').append(dlg)
+  dlg.showModal()
  }
  async function click(e){
   const b=e.target.closest('[data-op]')
   if(!b||busy)return
   const op=b.dataset.op,[i,j]=b.dataset.i.split(':').map(Number),v=selected()
+  if(op==='compareAll'&&!locked)return openComparison()
+  if(op==='margin'&&!locked&&db.readAcRates){
+   b.disabled=true
+   try{
+    const rates=await db.readAcRates()
+    if(b.isConnected)openComparison(rates)
+   }catch{if(b.isConnected)warn('Nie udało się odczytać prywatnych rabatów. Sprawdź dostęp lub ponów próbę.')}
+   finally{b.disabled=false}
+   return
+  }
   if(op==='refreshClient'&&!locked){q.client=offerSnapshot(c,x);draw();return}
   if(op==='multi'){
    const s=v.systems[i]
    if(s.items.some(t=>t.device&&!t.multi)&&!confirm('Zastosowanie zestawu zastąpi ręcznie wpisane urządzenia. Prace dodatkowe pozostaną.'))return
-   return Multi.show(root,db,esc,selection=>{applyMulti(s,selection);draw()},s)
+   return Multi.show(root,db,esc,(first,others)=>applySets(v,i,first,others),s)
   }
   if(op==='services'){
    const s=v.systems[i],dlg=document.createElement('dialog')
@@ -4503,6 +4719,12 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   }
   if(op==='view'){if(!preview&&!valid())return;preview=!preview}
   if(op==='jump'||op==='variant')index=i
+  if(op==='nextSplit'){
+   v.systems.push(Q.system('Split'))
+   draw()
+   root.querySelector('[data-system="'+(v.systems.length-1)+'"] [data-field=label]').focus()
+   return
+  }
   if(op==='add')v.systems.push(Q.system(Q.types[i]))
   if(op==='copySys')v.systems.push(structuredClone(v.systems[i]))
   if(op==='new'||op==='copy'){
@@ -5130,6 +5352,11 @@ async function loadTeam(){
  db.offerStep=data=>request('/rest/v1/rpc/crm_offer_step','POST',data)
  db.contractors=await pages('crm_contractors?select=*&order=id')
  db.manageCrews=role==='lead'||role==='owner'
+ if(db.manageCrews)db.readAcRates=async()=>{
+  const values=await request('/rest/v1/ac_purchase_rates?select=brand,discount_pct')
+  if(!values.length)throw Error('rates')
+  return new Map(values.map(row=>[row.brand,Number(row.discount_pct)]))
+ }
  db.saveCrew=async(c,row)=>{
   const path='/rest/v1/crm_contractors'+(c?'?id=eq.'+encodeURIComponent(c.id)+'&revision=eq.'+encodeURIComponent(c.revision):'')
   const rows=await request(path,c?'PATCH_STRICT':'POST',row)
