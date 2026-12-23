@@ -117,6 +117,31 @@ nav{overflow-y:auto}
 .cal span[data-kind="Spotkanie"]{color:#0d4c96;background:#d6e9ff}
 
 .mail-dialog [data-mail] td[contenteditable]:hover{outline:1px dashed #88c3c0;cursor:text}.mail-dialog [data-mail] td[contenteditable]:focus{outline:2px solid teal}.mail-dialog [data-mail] a{cursor:pointer}.mail-dialog [data-mail]{max-height:58vh}
+@media screen{
+ .cx .fin-action{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;background:#edf7f6;padding:12px;border-radius:12px;margin:12px 0}
+ .cx .fin-action small{margin:0}
+ .cx dialog.result-dialog{width:min(830px,96vw);max-width:96vw;padding:clamp(12px,3vw,26px);font-size:14px;overflow-wrap:anywhere;line-height:1.45}
+ .cx .result-dialog [hidden]{display:none!important}
+ .cx .result-dialog h2{margin:0;font-size:21px}
+ .cx .result-dialog h3{margin:16px 0 4px;font-size:16px}
+ .cx .result-dialog p{margin:9px 0}
+ .cx .result-dialog .fin-fields,.cx .fin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:4px 12px;align-items:end}
+ .cx .result-dialog .fin-grid{padding:10px 15px;gap:12px;background:#eaf6f5;color:#075d5c;border-radius:12px;margin-block:14px;align-items:start}
+ .cx .result-dialog .fin-grid b,.cx .result-dialog small{display:block}
+ .cx .result-dialog .fin-grid b{font-size:18px}
+ .cx .result-dialog label,.cx .result-dialog select,.cx .result-dialog input{min-width:0;max-width:100%}
+ .cx .result-dialog label{margin-block:5px}
+ .cx .result-dialog .fin-negative{color:#a12729}
+ .cx .result-dialog .fin-bill{border-top:1px solid #d5e0e7;padding:12px 0}
+ .cx .result-dialog .fin-share{display:grid;grid-template-columns:minmax(0,1fr) 155px auto;align-items:center;gap:10px}
+ .cx .result-dialog [data-info]:not(:empty){position:sticky;bottom:0;padding:10px;background:#fff2da;border-radius:8px}
+ .cx .result-dialog [data-fin=void]{color:#a12729}
+}
+@media screen and (max-width:640px){
+ .cx .result-dialog .fin-share{grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 0;border-bottom:1px solid #dce8ee}
+ .cx .result-dialog .fin-share label:first-child{grid-column:1/-1}
+}
+@media print{dialog.result-dialog,.fin-action{display:none!important}}
 .cx.quote .q-tools{margin:0 0 16px}
 .q-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,29%);gap:18px;align-items:start}
 .cx .q-layout aside{position:sticky;top:80px}
@@ -2002,6 +2027,240 @@ function editInstallation(db,x,dlg,esc,render){
  dlg.showModal()
 }
 
+
+// Prywatne dane są pobierane wyłącznie w oknie rozliczenia. Wszystkie kwoty w groszach netto.
+const JobResult=(()=>{
+ const cents=value=>{
+  const s=String(value??'').trim().replace(',','.')
+  if(!/^\d{1,9}(?:\.\d{1,2})?$/.test(s))return null
+  return Math.round(Number(s)*100)
+ }
+ const show=n=>n==null?'':(n/100).toFixed(2)
+ function allocation(rows,total){
+  const shares={}
+  for(const [id,value] of rows){
+   const amount=cents(value)
+   if(!id||Object.hasOwn(shares,id)||!amount)return null
+   shares[id]=amount
+  }
+  return total>0&&Object.values(shares).reduce((a,b)=>a+b,0)===total?shares:null
+ }
+ function calc(job,r,bills){
+  const list=bills.filter(b=>!b.voided&&b.shares[job]>0)
+  const crew=list.length?list.reduce((n,b)=>n+b.shares[job],0):r.no_crew?0:null
+  const sale=r.sale_actual??r.sale_plan
+  function balance(s,g,c,o){
+   if(!s||[g,c,o].some(n=>n==null))return null
+   const value=s-g-c-o
+   return {value,margin:100*value/s}
+  }
+  const plan=balance(r.sale_plan,r.gear_plan,r.crew_plan,0)
+  const actual=balance(sale,r.gear_actual,crew,r.other_actual)
+  return {crew,sale,plan,actual,delta:plan&&actual?actual.value-plan.value:null}
+ }
+ async function fileData(file){
+  if(!file)return null
+  if(file.size>5*1024*1024||file.size<5)throw Error('pdf')
+  const bytes=new Uint8Array(await file.arrayBuffer())
+  if(String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('pdf')
+  const blocks=[]
+  for(let i=0;i<bytes.length;i+=16384)blocks.push(String.fromCharCode(...bytes.subarray(i,i+16384)))
+  return btoa(blocks.join(''))
+ }
+ function preset(db,x,rates){
+  const data=installationData(db,x)
+  const base={offer:null,variant:null,sale_plan:null,gear_plan:null,crew_plan:null,sale_actual:null,gear_actual:null,other_actual:0,note:'',no_crew:false}
+  if(!data)return {base,info:'Brak zaakceptowanej oferty. Uzupełnij plan ręcznie.'}
+  const {a,v}=data,t=Quote.breakdown(v,a.quote.vat)
+  const gear=Quote.profit(v,a.quote.vat,rates)?.purchase
+  Object.assign(base,{offer:a.id,variant:a.accepted_variant,sale_plan:t.net,gear_plan:gear??null,no_crew:v.systems.every(s=>s.rate===7)})
+  if(base.no_crew)base.crew_plan=0
+  return {base,info:a.title+' · '+v.name+' · sprzedaż netto za urządzenia '+Quote.money(t.equipment)+', montaż '+Quote.money(t.mounting)+', pozostałe prace '+Quote.money(t.work)}
+ }
+ async function open(db,x,root,esc){
+  if(!db.settle||!x)return
+  const dlg=document.createElement('dialog')
+  dlg.className='result-dialog'
+  root.querySelector('.cx').append(dlg)
+  const M=n=>n==null?'Do uzupełnienia':Quote.money(n)
+  const button=(k,label,cls='')=>'<button type="button" class="'+cls+'" data-fin="'+k+'">'+label+'</button>'
+  const field=(k,label,n,att='')=>'<label>'+label+'<input autocomplete="off" name="'+k+'" type="number" step="0.01" min="0" max="999999999.99" value="'+show(n)+'" '+att+'></label>'
+  const get=k=>dlg.querySelector(k),all=k=>[...dlg.querySelectorAll(k)]
+  const crewName=id=>db.contractors.find(c=>c.id===id)?.name||'Podwykonawca'
+  const jobName=i=>[db.clients.find(c=>c.id===i.client_id)?.name,i.title,i.address].filter(Boolean).join(' · ')
+  const heading='<div class="cx-row"><h2>Wynik inwestycji</h2>'+button('close','Zamknij')+'</div><small>'+esc(jobName(x))+' · prywatne · kwoty netto w zł</small>'
+  let data,defaults,editing=null,dirty=false,changed=false,busy=false
+  const close=()=>{if(!busy&&(!(dirty||changed)||confirm('Zamknąć bez zapisywania wprowadzonych zmian?')))dlg.close()}
+  dlg.onclose=()=>dlg.remove()
+  dlg.oncancel=e=>{e.preventDefault();close()}
+  dlg.innerHTML=heading+'<p>Wczytywanie rozliczenia…</p>'
+  dlg.showModal()
+  dlg.onclick=e=>{if(e.target.closest('[data-fin="close"]'))close()}
+  try{
+   const [record,rates]=await Promise.all([db.settle(x.id,'read'),db.readAcRates()])
+   if(!dlg.open)return
+   data=record;defaults=preset(db,x,rates)
+  }catch{
+   if(dlg.open)dlg.innerHTML=heading+'<p role="alert">Nie udało się odczytać rozliczenia. Sprawdź uprawnienia lub odśwież CRM.</p>'
+   return
+  }
+  const initial=data.result||defaults.base
+  dlg.innerHTML=heading+
+   '<p>'+esc(defaults.info)+'</p><div data-home><form autocomplete="off" data-main>'+
+   '<h3>Plan</h3><div class="fin-fields">'+field('sale_plan','Sprzedaż netto',initial.sale_plan,'required')+field('gear_plan','Sprzęt po rabatach',initial.gear_plan)+field('crew_plan','Podwykonawca z materiałami',initial.crew_plan)+'</div>'+
+   (defaults.base.offer&&data.result?button('resetPlan','Wstaw ceny z aktualnej oferty'):'')+
+   '<p>Sprzęt wyceniamy według rabatów zakupowych. Koszt ekipy oszacuj razem z materiałami. Puste pole oznacza nieznany koszt.</p>'+
+   '<h3>Wykonanie</h3><div class="fin-fields">'+field('gear_actual','Zakup sprzętu po promocjach',initial.gear_actual)+
+   field('sale_actual','Sprzedaż po zmianie (opcjonalnie)',initial.sale_actual,'placeholder="Jak w planie"')+
+   field('other_actual','Inne koszty 4Climat',initial.other_actual,'required')+'</div>'+
+   button('same','Zakup sprzętu jak w planie')+
+   '<label data-free><input name="no_crew" type="checkbox" '+(initial.no_crew?'checked':'')+'> Bez kosztu podwykonawcy</label>'+
+   '<label>Uwagi wewnętrzne<input name="note" maxlength="500" value="'+esc(initial.note)+'" placeholder="Np. promocja lub rozszerzenie prac"></label>'+
+   '<div data-balance aria-live="polite"></div><div class="cx-row"><small data-saved></small><button class="cx-main" type="submit">Zapisz rozliczenie</button></div></form>'+
+   '<div class="cx-row"><h3>Faktury podwykonawców</h3>'+button('add','+ Dodaj fakturę')+'</div>'+
+   '<div data-register></div></div><div data-editor hidden></div><p data-info role="status"></p>'
+  const main=get('[data-main]'),f=main.elements
+  let source={offer:initial.offer,variant:initial.variant}
+  const report=(text,error=false)=>{const p=get('[data-info]');p.textContent=text;p.classList.toggle('fin-negative',error)}
+  function values(){
+   const out={...source,revision:data.result?.revision||null,no_crew:f.no_crew.checked,note:f.note.value.trim()}
+   for(const k of ['sale_plan','gear_plan','crew_plan','gear_actual','sale_actual','other_actual'])out[k]=cents(f[k].value)
+   return out
+  }
+  function balance(){
+   const withCrew=data.bills.some(b=>!b.voided&&b.shares[x.id]>0)
+   if(withCrew)f.no_crew.checked=false
+   get('[data-free]').hidden=withCrew
+   const t=calc(x.id,values(),data.bills)
+   const cell=(title,n,margin)=>'<div><small>'+title+'</small><b class="'+(n<0?'fin-negative':'')+'">'+M(n)+'</b>'+(margin==null?'':'Marża '+margin.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%')+'</div>'
+   get('[data-balance]').innerHTML='<div class="fin-grid">'+cell('Sprzedaż końcowa',t.sale)+cell('Podwykonawcy łącznie',t.crew)+cell('Wynik planowany',t.plan?.value,t.plan?.margin)+cell('Wynik wg wpisanych kosztów',t.actual?.value,t.actual?.margin)+cell('Odchylenie od planu',t.delta)+'</div>'+
+    (t.crew==null?'<p>Dodaj fakturę podwykonawcy. Przy fakturze zbiorczej liczymy tylko część tej inwestycji.</p>':'')+
+    (f.gear_actual.value===''?'<p>Potwierdź zakup sprzętu lub wpisz faktyczny koszt.</p>':'')
+   get('[data-saved]').textContent=dirty?'Niezapisane zmiany':data.result?'Zapisano rozliczenie':'Plan do zatwierdzenia'
+  }
+  function register(){
+   get('[data-register]').innerHTML=data.bills.map((b,i)=>'<div class="fin-bill"><b>'+esc(b.number)+' · '+esc(crewName(b.contractor))+'</b><small>'+esc(b.issued)+' · '+(b.voided?'Anulowana':b.paid?'Opłacona':'Do zapłaty')+'</small><div class="cx-row"><span>'+M(b.shares[x.id])+' z '+M(b.total)+' · inwestycje ('+Object.keys(b.shares).length+')</span><div class="cx-buttons">'+(b.has_pdf?button('pdf-'+i,'Pobierz PDF'):'')+(b.voided?'':button('edit-'+i,'Edytuj'))+'</div></div></div>').join('')||'<p>Brak faktur przypisanych do tej inwestycji.</p>'
+   balance()
+  }
+  function renderInvoice(b){
+   editing=b||{}
+   const selected=b?.contractor||db.plans.find(p=>p.id===x.id)?.contractor_id
+   const crews=db.contractors.filter(c=>c.active||c.id===selected)
+   if(!crews.length)return report('Najpierw dodaj firmę w module Podwykonawcy.',true)
+   get('[data-home]').hidden=true
+   const editor=get('[data-editor]')
+   editor.hidden=false
+   editor.innerHTML='<form data-invoice autocomplete="off"><h3>'+(b?'Edytuj fakturę':'Nowa faktura')+'</h3><div class="fin-fields"><label>Podwykonawca<select name="contractor" required><option value="">Wybierz firmę</option>'+crews.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===selected?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label>'+
+    '<label>Numer faktury<input name="number" maxlength="100" required value="'+esc(b?.number||'')+'"></label><label>Data wystawienia<input name="issued" type="date" required value="'+esc(b?.issued||'')+'"></label>'+
+    field('total','Cała faktura netto',b?.total,'required')+'</div><label><input name="paid" type="checkbox" '+(b?.paid?'checked':'')+'> Faktura opłacona</label>'+
+    '<label>'+(b?.has_pdf?'Zastąp załączony PDF':'PDF faktury (opcjonalnie)')+' · do 5 MB<input type="file" accept=".pdf,application/pdf" name="attachment"></label>'+
+    '<h3>Podział między inwestycje</h3><div data-rows></div>'+button('split','+ Dodaj inwestycję')+'<p data-left aria-live="polite"></p>'+
+    '<p>Zapis faktury działa od razu we wszystkich wskazanych inwestycjach. Dane formularza rozliczenia zapisujesz osobno.</p>'+
+    '<div class="cx-buttons">'+button('cancel','Wróć')+(b?button('void','Anuluj fakturę'):'')+'<button type="submit" class="cx-main">Zapisz fakturę</button></div></form>'
+   addRow(x.id,b?.shares[x.id])
+   for(const [id,value] of Object.entries(b?.shares||{}))if(id!==x.id)addRow(id,value)
+   left();dlg.scrollTop=0;changed=false
+  }
+  function addRow(id='',amount=null){
+   const fixed=id===x.id
+   const list=db.investments.filter(i=>fixed?i.id===x.id:i.id!==x.id)
+   const fallback=id&&!list.some(i=>i.id===id)?'<option selected value="'+esc(id)+'">Inwestycja spoza listy · '+esc(id)+'</option>':''
+   get('[data-rows]').insertAdjacentHTML('beforeend','<div class="fin-share"><label>Inwestycja<select required '+(fixed?'disabled':'')+'><option value="">Wybierz inwestycję</option>'+fallback+list.map(i=>'<option value="'+esc(i.id)+'" '+(id===i.id?'selected':'')+'>'+esc(jobName(i))+'</option>').join('')+'</select></label>'+field('part','Część netto',amount,'required')+(fixed?'':button('remove','Usuń'))+'</div>')
+  }
+  function left(){
+   const rows=all('.fin-share'),form=get('[data-invoice]'),total=cents(form.elements.total.value)
+   if(rows.length===1){const first=rows[0].querySelector('input');first.value=form.elements.total.value;first.readOnly=true}
+   else rows[0].querySelector('input').readOnly=false
+   const delta=total-rows.reduce((sum,row)=>sum+(cents(row.querySelector('input').value)||0),0)
+   get('[data-left]').textContent=total==null?'Wpisz kwotę całej faktury.':delta===0?'Kwoty sumują się do wartości faktury.':(delta>0?'Pozostało do podziału · ':'Przekroczono kwotę o ')+M(Math.abs(delta))
+  }
+  function home(){
+   changed=false;editing=null
+   get('[data-home]').hidden=false;get('[data-editor]').hidden=true;get('[data-editor]').replaceChildren();register()
+  }
+  async function send(mode,payload){
+   if(busy)return
+   busy=true
+   get('[data-home]').inert=true;get('[data-editor]').inert=true
+   report(mode==='pdf'?'Pobieranie…':'Zapisywanie…')
+   try{
+    if(mode==='bill'){
+     const pdf=await fileData(get('[data-invoice]').elements.attachment.files[0])
+     if(pdf)payload.pdf=pdf
+    }
+    const result=await db.settle(x.id,mode,payload)
+    if(!dlg.open)return
+    if(mode==='pdf'){
+     const bytes=Uint8Array.from(atob(result.base64),c=>c.charCodeAt(0))
+     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
+     const a=document.createElement('a');a.href=url;a.download='Faktura-'+payload.id+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+     report('Pobrano PDF.');return
+    }
+    if(mode!=='result'&&result.result?.revision!==data.result?.revision){
+     data.bills=result.bills;home()
+     report('Fakturę zapisano. Druga osoba zmieniła rozliczenie. Zamknij i otwórz ponownie okno przed kolejnym zapisem.',true)
+     return
+    }
+    data=result
+    if(mode==='result')dirty=false
+    home()
+    report(mode==='result'?'Zapisano rozliczenie.':mode==='void'?'Anulowano fakturę.':'Zapisano fakturę.')
+   }catch(e){
+    report(({pdf:'Wybierz dokument PDF do 5 MB.',duplicate:'Ta firma ma już fakturę o tym numerze.',stale:'Dane zmieniły się w innej sesji. Otwórz ponownie rozliczenie i porównaj zmiany.'})[e.message]||'Operacja nie powiodła się. Sprawdź dane, połączenie i uprawnienia.',true)
+   }finally{
+    busy=false;get('[data-home]').inert=false;get('[data-editor]').inert=false
+   }
+  }
+  dlg.oninput=e=>{
+   e.stopPropagation()
+   if(main.contains(e.target)){dirty=true;balance()}
+   else{changed=true;left()}
+  }
+  dlg.onchange=e=>e.stopPropagation()
+  dlg.onclick=e=>{
+   e.stopPropagation()
+   const b=e.target.closest('button[data-fin]')
+   if(!b||busy)return
+   const [k,i]=b.dataset.fin.split('-')
+   report('')
+   if(k==='close')return close()
+   if(k==='same'){
+    if(f.gear_plan.value==='')return report('Uzupełnij planowany zakup sprzętu.',true)
+    f.gear_actual.value=f.gear_plan.value;dirty=true;balance()
+   }
+   if(k==='resetPlan'&&confirm('Wstawić sprzedaż i zakup sprzętu z aktualnego wariantu? Rzeczywiste koszty pozostaną bez zmian.')){
+    const p=defaults.base
+    source={offer:p.offer,variant:p.variant}
+    f.sale_plan.value=show(p.sale_plan);f.gear_plan.value=show(p.gear_plan);dirty=true;balance()
+   }
+   if(k==='add')renderInvoice()
+   if(k==='edit')renderInvoice(data.bills[i])
+   if(k==='pdf'){const {id,revision}=data.bills[i];return send('pdf',{id,revision})}
+   if(k==='cancel'&&(!changed||confirm('Odrzucić zmiany faktury?')))home()
+   if(k==='split'){addRow();left();changed=true}
+   if(k==='remove'){b.closest('.fin-share').remove();left();changed=true}
+   if(k==='void'&&confirm('Anulować fakturę we wszystkich przypisanych inwestycjach? Dokument pozostanie w historii.'))send('void',{id:editing.id,revision:editing.revision})
+  }
+  dlg.onsubmit=e=>{
+   e.preventDefault();e.stopPropagation()
+   if(busy)return
+   if(e.target===main){
+    const row=values()
+    if(!row.sale_plan||row.sale_actual===0||row.other_actual==null)return report('Podaj dodatnią sprzedaż i nieujemne koszty netto.',true)
+    return send('result',row)
+   }
+   const fields=e.target.elements,total=cents(fields.total.value),number=fields.number.value.trim()
+   const rows=all('.fin-share').map(r=>[r.querySelector('select').value,r.querySelector('input').value])
+   const shares=allocation(rows,total)
+   if(!number||!shares)return report('Sprawdź numer, różne inwestycje, dodatnie części oraz sumę kwot netto.',true)
+   if((rows.length>1||Object.keys(editing.shares||{}).length>1)&&!confirm('Zatwierdzić podział faktury we wszystkich wskazanych inwestycjach?'))return
+   return send('bill',{id:editing.id,revision:editing.revision,number,contractor:fields.contractor.value,issued:fields.issued.value,paid:fields.paid.checked,total,shares})
+  }
+  register()
+ }
+ return {open,calc,preset,cents,allocation,fileData}
+})()
+if(typeof module!=='undefined')module.exports=JobResult
 
 function eventForm(root,db,esc,schedule,day,refresh,task=false,row=null){
  const dlg=root.querySelector('dialog')
@@ -4574,19 +4833,19 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
     (jobs.length?'<details><summary>Montaż i prace ('+jobs.length+')</summary>'+jobs.join('')+'</details>':'')
    if(privateView){
     const costs=Q.profit(v,q.vat,rates)
-    const entry=estimates.get(v)||{}
+    const entry=estimates.get(v)||{materials:0}
     estimates.set(v,entry)
     detail=error?'':!costs?'<p>Obliczenia wymagają wyłącznie zestawów Split lub Multi Split z urządzeniami.</p>':
      costs.missing?'<p>Brak ceny katalogowej lub rabatu dla pozycji · '+esc(costs.missing.join(', '))+'</p>':
      '<div class="q-numbers">'+label('Sprzedaż netto',costs.net)+label('Zakup urządzeń netto',costs.purchase)+'</div>'+
      '<details><summary>Koszty zakupu i rabaty</summary>'+costs.items.map(p=>'<div>'+esc(p.name)+' × '+p.qty+' · rabat '+p.discount+'% · '+M(p.cost)+'</div>').join('')+'</details>'+
-     '<div class="q-fields">'+fieldCost('materials','Materiały i inne koszty netto (zł)',entry)+fieldCost('labor','Ekipa netto (zł)',entry)+fieldCost('target','Minimalna marża (%) · opcjonalnie',entry)+'</div><div class="q-margin-result" aria-live="polite"></div>'
+     '<div class="q-fields">'+fieldCost('labor','Podwykonawca z materiałami netto (zł)',entry)+fieldCost('materials','Inne koszty 4Climat netto (zł)',{materials:entry.materials??0})+fieldCost('target','Minimalna marża (%) · opcjonalnie',entry)+'</div><div class="q-margin-result" aria-live="polite"></div>'
    }
    return '<article data-row="'+i+'"><div class="cx-row"><h3>'+esc(v.name)+'</h3>'+btn(i===index?'Wróć do edycji':'Edytuj','focusVariant',i)+'</div>'+systems+
     (error?'<p class="price-alert">'+esc(error)+'</p>':'<div class="cx-row q-sum"><strong>'+M(t.gross)+' brutto</strong><span>'+(diff===0?'Najniższa cena':'+'+M(diff)+' względem najtańszego')+'</span></div>')+detail+'</article>'
   }
   dlg.innerHTML='<div class="cx-row"><h2>'+(privateView?'Rentowność wariantów':'Porównanie wariantów')+'</h2><button type="button" data-dismiss>Zamknij</button></div>'+
-   (privateView?'<p>Tylko wewnętrznie. Rabaty zakupowe liczymy od ceny katalogowej urządzeń w ofercie. Wpisz pozostałe koszty dla całego wariantu, także 0 zł, jeśli nie występują. Dane kosztowe znikną po opuszczeniu kreatora.</p>':'<p>Kwoty brutto zawierają VAT '+q.vat+'%. Porównanie pomija niekompletne warianty przy ustalaniu najniższej ceny.</p>')+
+   (privateView?'<p>Tylko wewnętrznie. Rabaty zakupowe liczymy od ceny katalogowej urządzeń w ofercie. Wpisz koszt podwykonawcy razem z materiałami. W pozostałych kosztach uwzględnij wyłącznie dodatkowe wydatki 4Climat. Dane kosztowe znikną po opuszczeniu kreatora.</p>':'<p>Kwoty brutto zawierają VAT '+q.vat+'%. Porównanie pomija niekompletne warianty przy ustalaniu najniższej ceny.</p>')+
    '<div class="q-compare-grid">'+q.variants.map(row).join('')+'</div>'
   function compute(el){
    const v=q.variants[Number(el.dataset.row)],cost=estimates.get(v),out=el.querySelector('.q-margin-result')
@@ -4935,6 +5194,9 @@ function caseWorkspace(root,db){
       const add=shortcut[tab]
       details='<div class="cx-row client-section"><h2>'+tab+' <em>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+(data.map(line).join('')||empty('Brak wpisów w tym zakresie.'))
     }
+    if(db.settle&&x&&['Przegląd','Inwestycje','Rozliczenia'].includes(tab)){
+     details='<div class="fin-action">'+button('Wynik inwestycji','jobResult',x.id)+'<small>Koszty i faktury podwykonawców · prywatne</small></div>'+details
+    }else if(db.settle&&!x&&tab==='Rozliczenia'&&hasCases)details='<p>Wybierz inwestycję w polu „Zakres”, aby otworzyć jej prywatne koszty.</p>'+details
     const nav=Object.keys(tabs).filter(t=>t==='Do przypisania'?unlinked.length:hasCases||t==='Przegląd')
     const tools=lifeTools(db,client,button)
     const quick=hasCases?button('Zaplanuj kontakt','activity','Kontakt')+button('+ Notatka','activity','Notatka')+button('+ Nowa oferta','quote','','cx-main'):''
@@ -5199,6 +5461,7 @@ function caseWorkspace(root,db){
    return eventForm(root,db,esc,schedule,day,key=>{db.calendarDay=key;render()},cmd==='newTask',db.events?.find(t=>t.id===key))
   }
   if(cmd==='doneEvent'){const t=db.events.find(t=>t.id===key);return update('events',t,{done:!t.done})}
+  if(cmd==='jobResult'&&db.settle&&current()?.id===key)return JobResult.open(db,current(),root,esc)
   if(cmd==='installation')return editInstallation(db,db.investments.find(x=>x.id===key),root.querySelector('dialog'),esc,render)
   if(cmd==='start')return chooseProject(db.investments)
   if(cmd==='quote')return current()?startQuote(current()):chooseProject(cases())
@@ -5316,6 +5579,10 @@ async function request(path,method='GET',data){
  if(method!=='GET')headers.Prefer='return=representation'
  const res=await fetch(project+path,{method:method==='PATCH_STRICT'?'PATCH':method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data)})
  if(res.status===401)logout()
+ if(!res.ok&&path==='/rest/v1/rpc/crm_settle'){
+  const failure=await res.json().catch(()=>({}))
+  throw Error(failure.code==='23505'?'duplicate':failure.message==='stale'?'stale':'settlement')
+ }
  if(!res.ok)throw Error('request')
  const rows=await res.json()
  if(data&&rows?.[0]?.id)notice.textContent='Zapisano w CRM · '+new Date().toLocaleTimeString('pl-PL')
@@ -5357,6 +5624,7 @@ async function loadTeam(){
   if(!values.length)throw Error('rates')
   return new Map(values.map(row=>[row.brand,Number(row.discount_pct)]))
  }
+ if(db.manageCrews)db.settle=(p_job,p_mode,p_data={})=>request('/rest/v1/rpc/crm_settle','POST',{p_job,p_mode,p_data})
  db.saveCrew=async(c,row)=>{
   const path='/rest/v1/crm_contractors'+(c?'?id=eq.'+encodeURIComponent(c.id)+'&revision=eq.'+encodeURIComponent(c.revision):'')
   const rows=await request(path,c?'PATCH_STRICT':'POST',row)
