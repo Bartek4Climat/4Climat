@@ -15,3 +15,12 @@ jobs:
           persist-credentials: false
       - name: Check CRM modules and quote actions in Chrome
         run: node qa/layout.cjs
+
+      - name: Verify the two public CRM files match the tested version
+        run: |
+          set -eu
+          for path in index.html crm-visual-v1.css; do
+            curl --fail --silent --show-error --max-time 25 --retry 2 "https://bartek4climat.github.io/4Climat/$path?check=c2e5594165" -o "$RUNNER_TEMP/$path"
+            cmp "$path" "$RUNNER_TEMP/$path"
+            echo "Verified $path on Pages"
+          done
