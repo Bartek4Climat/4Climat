@@ -400,6 +400,20 @@ const ServiceDesk=(()=>{
     const a=f.elements,v=a.first_due.value||shift(a.installed_on.value,Number(a.period_months.value))
     f.querySelector('[data-cycle]').textContent=reviewed?'Aby podać inny termin, edytuj ostatni wykonany przegląd.':v?'Pierwszy termin · '+date(v):'Podaj termin lub datę montażu i cykl przeglądów.'
    }
+   if(!old&&!s.period_months&&db.settings?.service){
+    const prefs=db.settings.service
+    const a=f.elements
+    let manual=false
+    const suggest=()=>{
+     if(manual)return
+     const c=a.category.value
+     a.period_months.value=(c==='Pompa ciepła'?prefs.hpCycle:c==='Rekuperacja'?prefs.ventCycle:c==='Inne'?0:prefs.acCycle)||''
+     cycle()
+    }
+    a.period_months.addEventListener('input',()=>{manual=true})
+    a.category.addEventListener('change',suggest)
+    suggest()
+   }
    for(const k of ['installed_on','period_months','first_due'])f.elements[k].oninput=cycle
    cycle()
    f.querySelector('[data-sv=addUnit]').onclick=ev=>{

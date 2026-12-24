@@ -1,0 +1,17 @@
+name: Test ustawień CRM
+on:
+  push:
+    branches:
+      - qa/ustawienia-abd9e941
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/preferences.cjs
+        name: Chrome • ustawienia i pozostałe moduły na danych testowych
