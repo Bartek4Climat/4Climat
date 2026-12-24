@@ -7047,7 +7047,7 @@ async function loadTeam(){
  Catalog.init(db,shared.rows)
  workspace=caseWorkspace(main,db)
  workspace.navigate(active)
- notice.textContent=db.advisor+' · CRM · '+db.splits.length+' zestawów'+(db.staffUnavailable?' · Nie pobrano listy opiekunów. Odśwież dane.':'')
+ notice.textContent=db.advisor+' · CRM'+(db.staffUnavailable?' · Nie pobrano listy opiekunów. Odśwież dane.':'')
  document.body.classList.add('online')
 }
 login.onsubmit=async e=>{
