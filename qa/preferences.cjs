@@ -278,7 +278,7 @@ async function tests(){
  for(const t of ['Przegląd','Inwestycje','Oferty','Aktywność','Kontakty','Notatki','Dokumenty','Urządzenia','Serwis','Rozliczenia'])await inspect('Karta '+t,()=>cmd('tab',t))
  await inspect('Inwestycja',async()=>{work.open('A');await cmd('pick','A1')})
  await inspect('Karta kierownika',async()=>{
-  db.history=async()=>[];db.saveClient=async()=>{};db.manageCard=async()=>{}
+  db.manageCrews=true;db.history=async()=>[];db.saveClient=async()=>{};db.manageCard=async()=>{}
   work.open('A');await cmd('pick','A1')
   check(q('[data-cmd=assignClient]')&&q('[data-cmd=mergeCards]'),'manager tools')
  })
@@ -335,7 +335,9 @@ async function tests(){
   viewer=true;db.calendarOwner='second';clients[1].owner_id=clients[2].owner_id='second'
   await CrmCollaboration.connect(db,colRpc)
   work.open('A');await cmd('collaboration','')
-  check(q('.co-bar').textContent.includes('Udostępniono Ci')&&!q('dialog [data-person]')&&!q('[data-remove-person]')&&!q('[data-cmd=assignClient]'),'read roster')
+  check(q('.co-bar').textContent.includes('Udostępniono Ci'),'recipient bar')
+  check(!q('dialog [data-person]')&&!q('[data-remove-person]'),'recipient roster')
+  check(!q('[data-cmd=assignClient]'),'recipient assignment')
   check(await db.checkShares()==='ok','existing')
  })
  await closeCollab()

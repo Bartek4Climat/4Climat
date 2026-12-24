@@ -3775,7 +3775,7 @@ function clientWarning(f,db,button,editing){
 }
 
 function clientEditor(root,db,c,assign,esc,button,render){
- if(!db.saveClient||!c||assign&&!db.clientStaff?.length)return
+ if(!db.saveClient||!c||assign&&(!db.manageCrews||!db.clientStaff?.length))return
  const dlg=root.querySelector('dialog'),revision=c.revision??0
  const field=(k,title,required=false)=>'<label>'+title+'<input name="'+k+'" maxlength="160" value="'+esc(c[k])+'" '+(required?'required':'')+'></label>'
  const company=c.client_type==='company',pending=pendingOwner(c)
@@ -3881,7 +3881,7 @@ function lifeTools(db,c,button){
  let tools=db.history?button('Historia zmian','cardHistory'):''
  if(!c.archived_at){
   if(db.saveClient)tools+=button('Edytuj dane','editClient')
-  if(db.clientStaff?.length)tools+=button(pendingOwner(c)?'Przydziel opiekuna':'Zmień opiekuna','assignClient')
+  if(db.manageCrews&&db.clientStaff?.length)tools+=button(pendingOwner(c)?'Przydziel opiekuna':'Zmień opiekuna','assignClient')
   if(db.manageCard)tools+=button(matches.length?'Porównaj karty ('+matches.length+')':'Scal karty','mergeCards')+button('Archiwizuj','archive')
  }else if(db.manageCard&&!c.merged_into)tools+=button('Przywróć','restore','','cx-main')
  return tools

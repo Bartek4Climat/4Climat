@@ -25,6 +25,8 @@ const CrmCollaboration=(()=>{
    const fresh=index(await call('index'))
    if(!db.manageCrews&&db.clients.some(c=>c.owner_id!==db.calendarOwner&&!fresh.get(c.id)?.some(m=>m.mine)))return 'revoked'
    if([...fresh].some(([id,rows])=>rows.some(p=>p.mine)&&!db.clients.some(c=>c.id===id)))return 'new'
+   db.links=fresh
+   db.shareOffline=false
    return 'ok'
   }
   try{
@@ -45,7 +47,7 @@ const CrmCollaboration=(()=>{
    const result=await db.share('credits',c.id)
    for(const node of labels){
     const row=result[node.dataset.credit]
-    if(node.isConnected&&row?.actor)node.textContent='Ostatni wpis · '+row.actor+' · '+date(row.at)
+    if(node.isConnected&&row?.actor)node.textContent='Ostatnia zmiana · '+row.actor+' · '+date(row.at)
    }
   }catch{/* Full history remains available on demand. */}
  }
