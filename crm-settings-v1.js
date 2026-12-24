@@ -380,7 +380,7 @@ const CrmSettings=(()=>{
   letters:['Szablony e-mail','Teksty ofert są zapamiętywane z ofertą. Teksty serwisowe obowiązują od następnego wygenerowania wiadomości.','M3 5h18v14H3zM3 6l9 7 9-7'],
   pricing:['Cenniki i rabaty','Ceny przeglądów w złotych brutto za cały system. VAT 23% jest już wliczony.','M3 4h10l9 9-9 9-10-10zM7 8h.1'],
   service:['Serwis','Podpowiedzi dla nowych systemów. Dla każdego urządzenia sprawdź warunki gwarancji producenta.','M14 6a5 5 0 0 0-6 6l-6 6 4 4 6-7a5 5 0 0 0 7-6l-3 3-4-4z'],
-  staff:['Zespół i dostęp','Uprawnienia do edycji wspólnych ustawień. Role użytkowników pochodzą z kont zespołu.','M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 21a7 7 0 0 1 14 0M16 5q6 3 0 7M17 15q5 1 5 6'],
+  staff:['Zespół i dostęp','Konta pracowników, dostęp do kart klientów i uprawnienia do edycji ustawień firmy.','M9 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M2 21a7 7 0 0 1 14 0M16 5q6 3 0 7M17 15q5 1 5 6'],
   security:['Bezpieczeństwo','Zmień hasło, pobierz kopię konfiguracji lub sprawdź historię zmian.','M12 2l8 3v7q0 6-8 10-8-4-8-10V5zM8 12l3 3 5-6']
  }
  const personal=['profile','look','notifications','integrations']
@@ -470,7 +470,7 @@ const CrmSettings=(()=>{
   const role=()=>s.state?.role||s.role
   const editable=()=>personal.includes(k)||(k==='staff'?role()==='owner':s.state?.edit)
   const guard=()=>!busy&&(!dirty||confirm('Odrzucić niezapisane zmiany?'))
-  const leave=()=>{if(!guard())return false;appearance(s.look);dirty=false;return true}
+  const leave=()=>{if(q('[data-team-host]')?.mayLeave?.()===false||!guard())return false;appearance(s.look);dirty=false;return true}
   const msg=(t,err=false)=>{const a=q('.st-msg');if(a){a.textContent=t;a.classList.toggle('st-error',err)}}
   const btn=(action,title,cls='')=>'<button type="button" class="'+cls+'" data-st="'+action+'">'+esc(title)+'</button>'
   const row=(title,desc,control='')=>'<div class="st-row"><div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div>'+control+'</div>'
@@ -493,7 +493,7 @@ const CrmSettings=(()=>{
    if(k==='pricing')return note('Cena indywidualna na karcie urządzenia ma pierwszeństwo. Zmiana cennika obejmie także przyszłe przypomnienia dla istniejących systemów bez własnej ceny.')+row('Montaż i prace dodatkowe','Wspólny cennik netto w katalogu produktów.',btn('work','Otwórz cennik'))+row('Rabaty i promocje','Reguły cen sprzedaży dla produktów.',btn('rules','Reguły cen'))
    if(k==='letters')return '<div class="st-toggle">'+btn('offer','Oferta',mode==='offer'?'cx-main':'')+btn('review','Przegląd',mode==='review'?'cx-main':'')+'</div><div class="st-preview"></div>'+note('Podgląd fragmentu na danych przykładowych. Pełen układ obejmuje też wybrany sprzęt i szczegóły oferty lub przeglądu.')
    if(k==='service')return note('Wpisz 0, jeśli cykl ma być ustalany indywidualnie. Zmiana nie przelicza zapisanych terminów i nie uruchamia wysyłki.')+row('Harmonogram i wysyłka','Sprawdź podgląd, stan wysyłki i ustawienia poszczególnych urządzeń.',rm)
-   if(k==='staff')return (s.state.staff||[]).map(u=>row(u.name+(u.me?' · Ty':''),roles[u.role]||'Pracownik','<span class="st-chip">'+(u.role==='owner'||u.role==='lead'&&s.staff.access==='managers'?'Edycja ustawień firmy':'Odczyt ustawień firmy')+'</span>')).join('')+note('Każdy edytuje własne preferencje. Zmiana dostępu do ustawień nie nadaje uprawnień do finansów ani kart klientów.')
+   if(k==='staff')return '<div data-team-host>Wczytywanie zespołu…</div>'
    if(k==='integrations')return note('Oba sposoby pozostają dostępne. Format .4climat wymaga firmowego dodatku do klasycznego Outlooka w Windows.')+row('Kalendarz Google','Połączenie prywatne. Otwórz kalendarz i wybierz opcję Google.',btn('calendar','Otwórz kalendarz'))+row('Poczta serwisowa','Konfiguracja przypomnień i kontrola połączenia.',rm)
    return ''
   }
@@ -535,9 +535,14 @@ const CrmSettings=(()=>{
     top+(k==='security'?security():head+'<form class="st-form"><fieldset>'+links+'</fieldset>'+save+'</form>'+extras())
    root.innerHTML='<div class="cx st case-editor">'+hdr+'<div class="st-layout"><aside aria-label="Sekcje ustawień">'+nav+'</aside><article>'+content+'<div class="st-msg" role="status" aria-live="polite"></div><div class="st-resolve"></div></article></div></div>'
    const box=q('.st')
-   box.unsaved=()=>dirty||busy
+   box.unsaved=()=>dirty||busy||!!q('[data-team-host]')?.changes?.()
    box.prepareLeave=leave
    box.onclick=click
+   const teamArea=q('[data-team-host]')
+   if(teamArea){
+    if(typeof CrmTeam==='undefined')teamArea.textContent='Nie wczytano panelu pracowników. Odśwież CRM.'
+    else CrmTeam.mount(teamArea,db,s,()=>dirty||busy)
+   }
    const form=q('.st-form'),pass=q('.st-pass')
    if(form){
     form.oninput=form.onchange=()=>{dirty=true;msg('Niezapisane zmiany');preview()}

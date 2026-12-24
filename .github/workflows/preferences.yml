@@ -1,0 +1,17 @@
+name: Test kont i uprawnień CRM
+on:
+  push:
+    branches:
+      - qa/zespol-81c3f462
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/preferences.cjs
+        name: Chrome • role i karty klientów na kontach testowych

@@ -88,3 +88,62 @@
  .st .st-row button{width:100%}
 }
 @media screen and (max-width:370px){.st .st-group button svg{display:none}}
+
+/* Konta pracowników */
+@media screen {
+ .st .tm-heading,.st .tm-actions,.st .tm-head,.st .tm-tools,.st .tm-line,.tm-selection{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .st .tm-heading,.st .tm-head,.tm-selection{justify-content:space-between}
+ .st .tm-heading{padding-top:18px;border-top:1px solid var(--line);margin-top:20px}
+ .st .tm-heading h3{margin:0;font-size:17px}
+ .st .tm-tools{margin:15px 0 6px}
+ .st .tm-tools input{flex:1 1 190px}
+ .st .tm-tools select{flex:1 1 148px}
+ .st .tm-tools button{flex:1 0 auto}
+ .st .tm-tools :is(input,select),.st .tm-field :is(input,select),.st .tm-copy textarea{display:block;color:var(--ink);background-color:var(--input);border:1px solid var(--line);border-radius:9px;min-height:42px;width:100%;font-size:14px}
+ .st .tm-field{display:block;font-weight:600;margin:12px 0}
+ .st .tm-field :is(input,select){margin-top:5px;font-weight:400}
+ .st .tm-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:12px;margin:12px 0 22px}
+ .st .tm-person{padding:16px;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-width:0;background:var(--input)}
+ .st .tm-head{gap:9px}
+ .st .tm-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;font-weight:700;background:var(--tint);color:var(--active);border-radius:12px}
+ .st .tm-identity{flex:1 1 145px;min-width:0;overflow-wrap:anywhere}
+ .st .tm-identity b{font-size:15px}
+ .st .tm-identity b span{color:var(--active)}
+ .st .tm-identity small{margin:0}
+ .st .tm-line{align-items:flex-start;font-size:13px;color:var(--muted);gap:4px 10px;margin:13px 0 4px}
+ .st .tm-line strong{color:var(--ink)}
+ .st .tm-badge{border-radius:16px;padding:4px 9px;font-size:11.5px;line-height:1.4;font-weight:700}
+ .st .tm-active{background:var(--tint);color:var(--active)}
+ .st .tm-blocked,.st .tm-locked{background:#ffede9;color:#9a3420}
+ .st .tm-pending{background:#fff3d4;color:#79510b}
+ .st .tm-actions{gap:7px;align-items:stretch;justify-content:flex-end;margin-top:16px}
+ .st .tm-person .tm-actions{margin-top:auto;padding-top:12px}
+ .st .tm-person .tm-actions button{flex:1 1 104px;line-height:1.35;min-height:39px;font-size:12px;padding:8px 7px}
+ .st .tm-person .tm-actions:has(button:nth-child(3))>button:first-child{flex-basis:100%}
+ .st .tm-person .tm-actions button.tm-stop{color:var(--bad)}
+ .st .tm-box{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(485px,calc(100vw - 24px));max-width:100%;padding:clamp(16px,3vw,26px);max-height:90dvh;overflow-y:auto;box-shadow:0 20px 70px #071a2b47;overscroll-behavior:contain}
+ .st .tm-box::backdrop{background:#0b223c70}
+ .st .tm-box h2{margin:0 0 12px;font-size:21px}
+ .st .tm-box .tm-caption{border-bottom:1px solid var(--line);padding-bottom:12px;overflow-wrap:anywhere}
+ .st .tm-box .tm-info,.st .tm-message:not(:empty),.tm-selection{background:var(--tint,#e4f6f2);color:var(--active,#006b64);padding:12px 15px;border-radius:10px;font-size:13px;line-height:1.55}
+ .st .tm-message:not(:empty){margin-top:12px}
+ .st .tm-box .tm-actions button.tm-block{background:#a93e2e;border-color:#a93e2e;color:white}
+ .st .tm-right{display:flex;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+ .st .tm-right input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:#00766e;margin:2px 0}
+ .st .tm-right small{margin:2px 0 0}
+ .st .tm-error:not(:empty),.st .tm-message.tm-error{color:var(--bad);font-weight:550}
+ .st .tm-log{padding:11px 0;border-bottom:1px solid var(--line);font-size:13px}
+ .st .tm-copy textarea{min-height:114px;padding:10px;overflow-wrap:anywhere}
+ .tm-selection{margin-bottom:14px;border:1px solid #b1dbd6}
+ .tm-selection strong{overflow-wrap:anywhere}
+ .tm-selection[hidden]{display:none}
+}
+@media screen and (max-width:580px){
+ .st .tm-list{grid-template-columns:minmax(0,1fr)}
+ .st .tm-person{padding:12px}
+ .st .tm-tools>button{width:100%}
+ .st .tm-tools :is(input,select){flex-basis:100%}
+ .st .tm-actions button{flex:1 1 100px;padding-inline:8px}
+ .st .tm-person .tm-actions button{flex-basis:90px}
+ .st .tm-heading button{font-size:12px}
+}
