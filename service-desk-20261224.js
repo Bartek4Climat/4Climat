@@ -122,6 +122,7 @@ const ServiceDesk=(()=>{
    soon:data.filter(r=>r.cycle.phase==='soon').length,expires:data.filter(r=>r.expires).length}
  }
  async function connect(db,request,pages){
+  db.reviewDesk=(p_action='list',p_system=null,p_data={})=>request('/rest/v1/rpc/crm_review_desk','POST',{p_action,p_system,p_data})
   let epoch=0
   db.loadService=async()=>{
    const ver=++epoch
@@ -221,7 +222,7 @@ const ServiceDesk=(()=>{
    const label=['late','soon','none','booked'].includes(group)?'reviews':group==='expires'?'all':group
    const add=scope&&!jobs.some(j=>j.id===scope)?'':jobs.length?btn('new','+ Dodaj system','cx-main'):button('Przejdź do inwestycji','page','Inwestycje','cx-main')
    const filterValues=group==='visits'?[['','Wszystkie wizyty'],['planned','Zaplanowane'],['done','Wykonane'],['cancelled','Odwołane']]:[['','Wszystkie rodzaje'],...categories]
-   view.innerHTML='<div class="sv-flex sv-heading"><div><h1>Serwis</h1><p>Urządzenia, przeglądy i historia wizyt</p></div><div class="sv-actions">'+btn('refresh','Odśwież')+add+'</div></div>'+
+   view.innerHTML='<div class="sv-flex sv-heading"><div><h1>Serwis</h1><p>Urządzenia, przeglądy i historia wizyt</p></div><div class="sv-actions">'+button('Przypomnienia e-mail','reminders',scope?'job:'+scope:'')+btn('refresh','Odśwież')+add+'</div></div>'+
     '<div class="sv-summary">'+metrics.map(([k,t,n,desc])=>'<button data-sv="group:'+k+'" aria-pressed="'+(k===group)+'" class="'+k+'"><span>'+e(t)+'</span><b>'+n+'</b><small>'+e(desc)+'</small></button>').join('')+'</div>'+
     '<div class="sv-tabs">'+tabs.map(([k,t])=>'<button data-sv="group:'+k+'" aria-pressed="'+(label===k)+'">'+e(t)+'</button>').join('')+'</div>'+
     (scope&&projects.has(scope)?'<div class="sv-flex sv-scope"><b>'+e(jobName(projects.get(scope)))+'</b>'+button('Karta klienta','client',projects.get(scope).client_id)+btn('clearScope','Wszystkie inwestycje')+'</div>':'')+
@@ -267,7 +268,7 @@ const ServiceDesk=(()=>{
    const visits=[...list].sort((a,b)=>(a.status==='planned'?0:1)-(b.status==='planned'?0:1)||(a.status==='planned'?1:-1)*(Date.parse(a.completed_at||a.scheduled_at)-Date.parse(b.completed_at||b.scheduled_at)))
    const add=!s.archived?btn('visit:'+s.id,'+ Umów wizytę','cx-main')+btn('log:'+s.id,'Wpisz wykonaną usługę'):''
    const disc=cycle.booked&&cycle.due&&day(cycle.booked.scheduled_at)>cycle.due
-   view.innerHTML='<div class="sv-flex sv-heading"><div class="sv-actions">'+btn('back','← Lista systemów')+button('Karta klienta','client',c.id)+button('Inwestycja','pick',x.id)+'</div>'+btn('refresh','Odśwież')+'</div>'+
+   view.innerHTML='<div class="sv-flex sv-heading"><div class="sv-actions">'+btn('back','← Lista systemów')+button('Karta klienta','client',c.id)+button('Inwestycja','pick',x.id)+button('Przypomnienia e-mail','reminders','system:'+s.id)+'</div>'+btn('refresh','Odśwież')+'</div>'+
     '<article class="sv-hero"><div class="sv-flex"><div>'+badge(s.archived?'Archiwum':s.category)+'<h2>'+e(systemName(s))+'</h2></div>'+dueInfo(r)+'</div>'+
     '<div class="sv-flex sv-client">'+contact(r)+'<div class="sv-actions">'+add+'</div></div></article>'+
     '<div class="sv-detail"><div><article><div class="sv-flex"><h2>Urządzenia · '+s.units.length+'</h2>'+(!s.archived?btn('edit','Edytuj system'):'')+'</div>'+
@@ -562,7 +563,7 @@ const ServiceDesk=(()=>{
    const warranty=full&&s.warranty_until?note('Gwarancja na sprzęt do '+date(s.warranty_until)):''
    const info=units+warranty+(s.archived?'':note(next))
    return row(s.archived?'Archiwum · '+s.category:s.category,name(s),info,
-    controls(s)+(s.archived?'':button('+ Wizyta','serviceVisit',s.id,'cx-main')))
+    controls(s)+button('Przypomnienia','reminders','system:'+s.id)+(s.archived?'':button('+ Wizyta','serviceVisit',s.id,'cx-main')))
   }
   function page(tab){
    const full=tab==='Urządzenia'

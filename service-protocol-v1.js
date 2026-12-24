@@ -248,7 +248,7 @@ const ServiceProtocol=(()=>{
   to=to.trim();subject=subject.trim();body=body.trim()
   if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(to)||to.length>254||to.includes('..'))throw Error('recipient')
   if(!subject||/[\r\n]/.test(subject)||!body)throw Error('fields')
-  const content={images:[],sender:'Serwis 4Climat',html:'<div style="font:15px/1.6 Arial,sans-serif;color:#12334a">'+esc(body).replace(/\r?\n/g,'<br>')+'</div>'}
+  const content=typeof serviceLetter==='function'?serviceLetter(body,quoteAssets['logo.jpg'],data.no):{images:[],sender:'Serwis 4Climat',html:'<div style="font:15px/1.6 Arial,sans-serif;color:#12334a">'+esc(body).replace(/\r?\n/g,'<br>')+'</div>'}
   const files=[{name:data.file+'.pdf',data:bytes64(bytes)}]
   if(desktop)return JSON.stringify({to,subject,...mailDesktop(content,files)})
   return mailFile(to,subject,content,files)
