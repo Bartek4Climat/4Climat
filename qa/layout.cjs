@@ -10,8 +10,30 @@ const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset
 assert(!local.includes('supabase.co/'))
 async function tests(){
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
+ const shell=[]
+ const inspectShell=(scope,s)=>{
+  const items=[...document.querySelectorAll(s)].filter(b=>b.getBoundingClientRect().width>0)
+  if(!items.length||document.documentElement.scrollWidth>innerWidth+2)shell.push(scope+' empty or overflowing')
+  for(const b of items){
+   const rect=b.getBoundingClientRect()
+   if(rect.left< -2||rect.right>innerWidth+2||b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+3)shell.push(scope+' '+(b.textContent||b.name)+' clip')
+   for(const a of items){
+    if(a===b)continue
+    const box=a.getBoundingClientRect()
+    if(Math.min(rect.right,box.right)>Math.max(rect.left,box.left)+1&&Math.min(rect.bottom,box.bottom)>Math.max(rect.top,box.top)+1)shell.push(scope+' overlap')
+   }
+  }
+  return items.length
+ }
+ const login=inspectShell('login','#sign-in button,#sign-in input')
+ if(login!==3)shell.push('login controls')
  document.body.classList.add('online')
  document.querySelector('#notice').textContent='Zespół 4Climat'
+ const nav=document.querySelector('.mobile-nav')
+ if(innerWidth<=850)nav.click()
+ const navCount=inspectShell('navigation','body>nav button,body>header button,body>.mobile-nav')
+ if(navCount!==(innerWidth<=850?13:12))shell.push('navigation count '+navCount)
+ if(innerWidth<=850)nav.click()
  const ago='2026-03-16T10:00:00Z', later='2027-03-16T10:00:00Z'
  const clients=['A','B','C'].map(id=>({id,name:'Firma '+id,owner_id:'op',client_type:'company',email:'kontakt-'+id+'@example.invalid',created_at:ago}))
  const investments=['A1','A2','B1'].map(id=>({id,client_id:id[0],title:'Obiekt '+id,address:'Przykładowa 12, 50-000 Wrocław',scope:['Split'],stage:'Zaakceptowana',created_at:ago}))
@@ -28,7 +50,7 @@ async function tests(){
  await db.loadService()
  const work=caseWorkspace(root,db),tick=()=>new Promise(r=>setTimeout(r,0))
  const cmd=async(c,k)=>{const target=q('[data-cmd="'+c+'"][data-key="'+k+'"]');if(!target)throw Error('Missing button '+c);await root.onclick({target,detail:1});await tick()}
- const results={width:innerWidth,views:0,controls:0,failures:[],review:[]}
+ const results={width:innerWidth,views:2,controls:login+navCount,failures:shell,review:[]}
  const rect=x=>x.getBoundingClientRect(),yes=x=>x&&rect(x).height>0&&rect(x).width>0
  const inspect=async(name,f)=>{
   try{
@@ -67,6 +89,14 @@ async function tests(){
     if(buttons.length!==5||getComputedStyle(box).display!=='grid')fail('quote grid')
     const rate=rect(q('[data-rate]')),price=rect(q('[data-field=install]'))
     if(Math.abs(rate.left-price.left)>2&&Math.abs(rate.top-price.top)>1)fail('fields do not align')
+    const rowSums=new Map()
+    for(const b of buttons){
+     const key=rect(b).top
+     rowSums.set(key,(rowSums.get(key)||0)+1)
+    }
+    const expected=rect(box).width>=740?'5':rect(box).width>=480?'3+2':'1+2+2'
+    if([...rowSums.values()].join('+')!==expected)fail('row counts')
+    if(price.width<110||rate.width<150)fail('small installation fields')
     results.quote=[Math.round(rect(box).width),new Set([...buttons].map(b=>rect(b).top)).size,Math.round(price.top-rate.top)]
    }
    results.views++
@@ -96,4 +126,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===28&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===30&&!r.review.length&&r.controls>150))
