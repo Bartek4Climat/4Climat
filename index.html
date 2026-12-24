@@ -1519,9 +1519,70 @@ nav{overflow-y:auto}
 .cx .crew-actions [role=alert]{margin:0 0 8px;color:#9c3122;font-weight:600}
 .crew-actions [role=alert]:empty{display:none}
 @media(max-width:540px){.crew-fields{grid-template-columns:1fr}.crew-actions .cx-buttons button{flex:1}}
+
+.cd-open{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:12px}
+.crew-grid .cd-open [data-edit]{margin:0;align-self:stretch}
+.crew-grid .cd-open button{font-size:13px;min-height:38px}
+.cx .cd-preview{padding:10px 12px;border:1px solid #abdcd8;border-radius:10px;background:#effaf8;margin:6px 0;overflow-wrap:anywhere}
+.cd-preview small,.cd-line small,.cd-stats small,.cd-head small{display:block;color:#546e81;font-size:12px;line-height:1.55}
+.cd-preview button{margin-top:7px}
+.cx dialog .crew-fields .cd-nip{display:flex;gap:8px;align-items:center}
+.cx dialog .crew-fields .cd-nip button{white-space:nowrap;min-height:38px;padding:8px 11px}
+.cx.ops dialog.cd-dialog{width:min(820px,95vw);max-width:95vw;max-height:92dvh;background:#f6fafc;padding:0;border:none;border-radius:16px;color:#14354e;overflow:auto;box-shadow:0 12px 60px #08264338}
+.cd-dialog .cd-head,.cd-dialog .cd-row,.cd-dialog .cd-tabs,.cd-dialog .cd-choose{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cd-dialog .cd-head{background:#fff;padding:19px 22px 14px;flex-wrap:nowrap}
+.cd-head small{letter-spacing:.1em;color:#007771;font-weight:700}
+.cd-dialog .cd-head h2{margin:4px 0 0;font-size:21px;overflow-wrap:anywhere}
+.cd-dialog .cd-head>div{min-width:0}
+.cd-dialog .cd-tabs{background:white;border-bottom:1px solid #d5e4ec;justify-content:flex-start;padding:0 20px;gap:5px}
+.cx .cd-dialog button{font-size:13px;padding:8px 12px;min-height:36px;border-radius:9px}
+.cx .cd-dialog .cd-tabs button{border:0;border-bottom:3px solid transparent;background:white;border-radius:0;color:#586e7e;padding:11px 8px}
+.cx .cd-dialog .cd-tabs button[aria-pressed=true]{border-color:#00847c;color:#006963}
+.cx .cd-dialog .cd-tabs button:last-child{margin-left:auto}
+.cd-tabs span{font-size:12px;padding:2px 6px;background:#eef5f8;border-radius:6px}
+.cd-dialog .cd-content{padding:18px 22px;line-height:1.5;overflow-wrap:anywhere}
+.cd-dialog .cd-stats,.cd-dialog .cd-pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.cd-dialog .cd-stats>div,.cd-dialog .cd-line,.cd-dialog .cd-edit,.cd-dialog .cd-choose{background:white;border:1px solid #dbe7ed;border-radius:12px;padding:14px}
+.cd-dialog .cd-stats b{color:#006e68;font-size:19px;font-variant-numeric:tabular-nums}
+.cd-dialog .cd-over b,.cd-dialog .cd-error{color:#a53621}
+.cd-dialog .cd-line,.cd-dialog .cd-choose{margin-top:10px}
+.cd-dialog .cd-choose{align-items:flex-end}
+.cd-dialog .cd-choose label{flex:1;min-width:170px;margin:0}
+.cd-dialog .cd-choose select{max-width:100%}
+.cd-dialog .cd-pair{grid-template-columns:repeat(2,minmax(0,1fr));margin:0}
+.cd-dialog .cd-pair label{min-width:0}
+.cd-dialog .cd-row.cd-end{justify-content:flex-end;margin-top:12px}
+.cd-dialog .cd-row.cd-filter{justify-content:flex-start}
+.cx .cd-dialog .cd-filter button.cd-selected,.cd-dialog .cd-badge.ok{background:#e2f6f2;color:#00645e;border-color:#96ccc6}
+.cd-badge{font-size:12px;font-weight:650;color:#385976;background:#edf4fa;border-radius:7px;padding:4px 8px}
+.cd-dialog .cd-badge.late{color:#9e3327;background:#fbe8e4}
+.cd-dialog .cd-badge.soon,.cd-dialog .cd-warn{color:#895401;background:#fff2d6}
+.cd-dialog .cd-warn,.cd-dialog .cd-empty{padding:14px;border-radius:10px}
+.cd-dialog .cd-empty{border:1px dashed #b6cedb;background:white;text-align:center}
+.cd-dialog .cd-notice:not(:empty){position:sticky;bottom:0;background:#fff;padding:12px 20px;font-size:14px;border-top:1px solid #dbe7ee}
+.cd-dialog .cd-edit input[type=file]{padding:7px;min-width:0;max-width:100%}
+@media(max-width:600px){
+ .cd-dialog .cd-content,.cd-dialog .cd-head{padding:13px}
+ .cd-dialog .cd-tabs{padding:0 10px}
+ .cd-dialog .cd-tabs span{display:none}
+ .cd-dialog .cd-stats,.cd-dialog .cd-pair{grid-template-columns:1fr;gap:6px}
+ .cd-dialog .cd-stats>div{padding:8px 11px;display:flex;justify-content:space-between;align-items:center;gap:5px}
+ .cd-dialog .cd-stats b{font-size:16px}
+ .cd-dialog .cd-choose label{min-width:100%}
+ .cx .cd-dialog .cd-tabs button{padding:9px 5px}
+ .cx dialog .crew-fields .cd-nip{flex-wrap:wrap}
+}
+
+.cx .cd-flags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.cx .cd-flags button{padding:5px 8px;min-height:31px;font-size:12px}
+.cx .cd-flags .late{background:#fff0eb;border-color:#efc0b7;color:#9e3327}
+.cx .cd-flags .soon{background:#fff6e3;border-color:#f1d8a2;color:#805007}
+.cd-flags button:hover{text-decoration:underline}
+.cx .cd-dialog .cd-line small{overflow-wrap:anywhere}
+.cd-dialog .cd-row strong{min-width:0}
 </style><body><div id="access"><div><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><form id="sign-in"><small>4CLIMAT　 /　 ZESPÓŁ</small><h1>Logowanie do CRM</h1>
  <label>Adres e-mail<input name="email" type="email" autocomplete="username" required></label><label>Hasło<input name="password" type="password" autocomplete="current-password" required></label><button>Zaloguj się</button><p role="status" id="auth-status"></p><p>Dostęp dla pracowników 4Climat. Zamknięcie lub przeładowanie strony zakończy sesję w tej karcie.</p></form></div></div>
- <nav><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><small>ZESPÓŁ　·　 CRM</small><button>Pulpit</button><button>Klienci</button><button>Inwestycje</button><button>Lejek sprzedaży</button><button>Kalendarz</button><button>Podwykonawcy</button><button>Zadania</button><button>Oferty</button><button>Katalog produktów</button></nav><header><span id="notice"></span><button id="reload">Odśwież dane</button><button id="logout">Wyloguj</button></header><main></main><script>const Parts=(()=>{
+ <nav><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><small>ZESPÓŁ　·　 CRM</small><button>Pulpit</button><button>Klienci</button><button>Inwestycje</button><button>Lejek sprzedaży</button><button>Kalendarz</button><button>Podwykonawcy</button><button>Zadania</button><button>Oferty</button><button>Katalog produktów</button></nav><header><span id="notice"></span><button id="reload">Odśwież dane</button><button id="logout">Wyloguj</button></header><main></main><script src="./crew-desk-20261224.js"></script><script>const Parts=(()=>{
  const groups={pompa_jedn_zew:'Jednostki zewnętrzne',pompa_jedn_wew:'Jednostki wewnętrzne',zasobnik_cwu:'Zasobniki CWU',bufor_co:'Bufory CO',sterowanie:'Sterowanie',hydraulika:'Hydraulika',osprzet_montazowy:'Osprzęt montażowy',klimakonwektor:'Klimakonwektory i osprzęt',solar:'Układy solarne',inne:'Pozostałe'}
  const rows=db=>db.components||(typeof partDemo==='undefined'?[]:partDemo)
  const options='<option value="">Wszystkie grupy</option>'+Object.entries(groups).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')
@@ -2774,7 +2835,7 @@ const JobResult=(()=>{
   if(base.no_crew)base.crew_plan=0
   return {base,info:a.title+' · '+v.name+' · sprzedaż netto za urządzenia '+Quote.money(t.equipment)+', montaż '+Quote.money(t.mounting)+', pozostałe prace '+Quote.money(t.work)}
  }
- async function open(db,x,root,esc){
+ async function open(db,x,root,esc,preferredCrew){
   if(!db.settle||!x)return
   const dlg=document.createElement('dialog')
   dlg.className='result-dialog'
@@ -2836,12 +2897,12 @@ const JobResult=(()=>{
    get('[data-saved]').textContent=dirty?'Niezapisane zmiany':data.result?'Zapisano rozliczenie':'Plan do zatwierdzenia'
   }
   function register(){
-   get('[data-register]').innerHTML=data.bills.map((b,i)=>'<div class="fin-bill"><b>'+esc(b.number)+' · '+esc(crewName(b.contractor))+'</b><small>'+esc(b.issued)+' · '+(b.voided?'Anulowana':b.paid?'Opłacona':'Do zapłaty')+'</small><div class="cx-row"><span>'+M(b.shares[x.id])+' z '+M(b.total)+' · inwestycje ('+Object.keys(b.shares).length+')</span><div class="cx-buttons">'+(b.has_pdf?button('pdf-'+i,'Pobierz PDF'):'')+(b.voided?'':button('edit-'+i,'Edytuj'))+'</div></div></div>').join('')||'<p>Brak faktur przypisanych do tej inwestycji.</p>'
+   get('[data-register]').innerHTML=data.bills.map((b,i)=>'<div class="fin-bill"><b>'+esc(b.number)+' · '+esc(crewName(b.contractor))+'</b><small>'+esc(b.issued)+(b.due_on?' · Termin '+esc(b.due_on):'')+' · '+(b.voided?'Anulowana':b.paid?'Opłacona':'Do zapłaty')+'</small><div class="cx-row"><span>'+M(b.shares[x.id])+' z '+M(b.total)+' · inwestycje ('+Object.keys(b.shares).length+')</span><div class="cx-buttons">'+(b.has_pdf?button('pdf-'+i,'Pobierz PDF'):'')+(b.voided?'':button('edit-'+i,'Edytuj'))+'</div></div></div>').join('')||'<p>Brak faktur przypisanych do tej inwestycji.</p>'
    balance()
   }
   function renderInvoice(b){
    editing=b||{}
-   const selected=b?.contractor||db.plans.find(p=>p.id===x.id)?.contractor_id
+   const selected=b?.contractor||preferredCrew||db.plans.find(p=>p.id===x.id)?.contractor_id
    const crews=db.contractors.filter(c=>c.active||c.id===selected)
    if(!crews.length)return report('Najpierw dodaj firmę w module Podwykonawcy.',true)
    get('[data-home]').hidden=true
@@ -2849,6 +2910,7 @@ const JobResult=(()=>{
    editor.hidden=false
    editor.innerHTML='<form data-invoice autocomplete="off"><h3>'+(b?'Edytuj fakturę':'Nowa faktura')+'</h3><div class="fin-fields"><label>Podwykonawca<select name="contractor" required><option value="">Wybierz firmę</option>'+crews.map(c=>'<option value="'+esc(c.id)+'" '+(c.id===selected?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label>'+
     '<label>Numer faktury<input name="number" maxlength="100" required value="'+esc(b?.number||'')+'"></label><label>Data wystawienia<input name="issued" type="date" required value="'+esc(b?.issued||'')+'"></label>'+
+    '<label>Termin płatności<input name="due_on" type="date" value="'+esc(b?.due_on||'')+'"></label>'+
     field('total','Cała faktura netto',b?.total,'required')+'</div><label><input name="paid" type="checkbox" '+(b?.paid?'checked':'')+'> Faktura opłacona</label>'+
     '<label>'+(b?.has_pdf?'Zastąp załączony PDF':'PDF faktury (opcjonalnie)')+' · do 5 MB<input type="file" accept=".pdf,application/pdf" name="attachment"></label>'+
     '<h3>Podział między inwestycje</h3><div data-rows></div>'+button('split','+ Dodaj inwestycję')+'<p data-left aria-live="polite"></p>'+
@@ -2951,7 +3013,8 @@ const JobResult=(()=>{
    const shares=allocation(rows,total)
    if(!number||!shares)return report('Sprawdź numer, różne inwestycje, dodatnie części oraz sumę kwot netto.',true)
    if((rows.length>1||Object.keys(editing.shares||{}).length>1)&&!confirm('Zatwierdzić podział faktury we wszystkich wskazanych inwestycjach?'))return
-   return send('bill',{id:editing.id,revision:editing.revision,number,contractor:fields.contractor.value,issued:fields.issued.value,paid:fields.paid.checked,total,shares})
+   if(fields.due_on.value&&fields.due_on.value<fields.issued.value)return report('Termin płatności nie może poprzedzać wystawienia faktury.',true)
+   return send('bill',{due_on:fields.due_on.value||null,id:editing.id,revision:editing.revision,number,contractor:fields.contractor.value,issued:fields.issued.value,paid:fields.paid.checked,total,shares})
   }
   register()
  }
@@ -3120,134 +3183,8 @@ function operationsPage(page,ctx){
  }
  const empty='<p class="cx-empty">Brak wyników dla wybranych filtrów.</p>'
  if(page==='Podwykonawcy'){
-  const can=!db.team||db.manageCrews
-  const view=base(page,'<input type="search" aria-label="Szukaj podwykonawcy" placeholder="Firma, kontakt, e-mail, adres lub usługi…">'+select('Wszystkie firmy',['Aktywne','Nieaktywne'])+(can?'<button class="cx-main" data-create>+ Dodaj firmę</button>':''))
-  const query=root.querySelector('input'),active=root.querySelector('select')
-  function show(message=''){
-   const list=(db.contractors||[]).filter(c=>(!active.value||c.active===(active.value==='Aktywne'))&&search([c.name,c.contact,c.phone,c.email,crewEmailText(c.email),c.registered_address?.replace(/\s+/g,' '),c.services,c.area],query.value)).sort((a,b)=>a.name.localeCompare(b.name,'pl'))
-   view.innerHTML='<div class="crew-notice" role="status">'+esc(typeof message==='string'?message:'')+'</div><div class="crew-grid">'+list.map(c=>
-    '<article><div class="cx-row"><h2>'+esc(c.name)+'</h2><em>'+(c.active?'Aktywna':'Nieaktywna')+'</em></div><p>'+esc(c.services||'Brak zakresu usług')+'</p>'+
-    '<dl class="crew-details"><dt>Adres siedziby</dt><dd>'+esc(c.registered_address||'—')+'</dd>'+
-    '<dt>Obszar działania</dt><dd>'+esc(c.area||'—')+'</dd>'+
-    '<dt>Kontakt</dt><dd>'+esc([c.contact,c.phone].filter(Boolean).join(' · ')||'—')+'</dd>'+
-    '<dt>E-mail</dt><dd>'+crewEmailHtml(c.email,esc)+'</dd>'+
-    '<dt>Stawki orientacyjne</dt><dd>'+esc(c.rates||'Nie ustalono')+'</dd></dl>'+
-    (can?'<button data-edit="'+esc(c.id)+'">Edytuj dane</button>':'')+'</article>').join('')+'</div>'+(list.length?'':db.contractors?.length?empty:'<article>Dodaj pierwszą firmę, aby wybrać ją przy planowaniu montażu.</article>')
-   view.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>editor(list.find(c=>c.id===b.dataset.edit)))
-  }
-  function editor(c){
-   const dlg=root.querySelector('dialog')
-   const input=(key,label,extra='',wide=false)=>'<label'+(wide?' class="crew-wide"':'')+'>'+label+'<input type="'+(key==='phone'?'tel':'text')+'" name="'+key+'" maxlength="150" value="'+esc(c?.[key])+'" '+extra+'></label>'
-   const area=(key,label,max,extra='',hint='')=>'<label class="crew-wide">'+label+'<textarea name="'+key+'" maxlength="'+max+'" rows="2" '+extra+'>'+esc(c?.[key])+'</textarea>'+(hint?'<small>'+hint+'</small>':'')+'</label>'
-   dlg.innerHTML='<form class="crew-form" autocomplete="off"><h2>'+(c?'Edytuj podwykonawcę':'Nowy podwykonawca')+'</h2><div class="crew-fields">'+
-    input('name','Nazwa firmy','required',true)+input('contact','Osoba kontaktowa')+input('phone','Telefon')+
-    area('email','E-mail',1500,'inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="biuro@firma.pl"','Kolejne adresy oddziel przecinkiem, średnikiem lub nową linią.')+
-    '<div class="crew-wide crew-domains" data-domains aria-live="polite" hidden></div>'+
-    area('registered_address','Adres siedziby',500,'placeholder="Ulica, numer, kod pocztowy i miejscowość"')+
-    input('area','Obszar działania','placeholder="np. Wrocław i okolice"')+
-    '<label>Wybór przy nowych montażach<select name="active"><option value="yes">Aktywna</option><option value="no" '+(c?.active===false?'selected':'')+'>Nieaktywna</option></select></label>'+
-    area('services','Zakres usług',1500)+area('rates','Stawki orientacyjne · podaj netto lub brutto',1500)+'</div>'+
-    '<div class="crew-actions"><p role="alert"></p><div class="cx-buttons">'+button('Anuluj','cancel')+' <button type="submit" class="cx-main">Zapisz firmę</button></div></div></form>'
-   const form=dlg.querySelector('form'),alert=form.querySelector('[role=alert]'),submit=form.querySelector('[type=submit]')
-   const tell=(message,key)=>{alert.textContent=message;if(key){const field=form.elements.namedItem(key);field.setAttribute('aria-invalid','true');field.focus()}}
-   let saving=false
-   const mail=form.elements.namedItem('email'),review=form.querySelector('[data-domains]')
-   mail.value=crewEmailText(c?.email)
-   const previous=mail.value.split(', ')
-   let reviewed=''
-   function checkDomains(){
-    let list=[]
-    try{list=crewEmails(mail.value)}catch{}
-    const changes=crewMailReview(list,previous)
-    reviewed=list.join(', ')
-    review.replaceChildren()
-    review.hidden=!changes.length
-    if(!changes.length)return
-    review.textContent='Sprawdź pisownię domeny. Adresy z polskimi znakami i bez nich mogą prowadzić do różnych skrzynek.'
-    for(const {email,index,alternative} of changes){
-     const line=document.createElement('div')
-     line.textContent=email
-     if(alternative){
-      const use=document.createElement('button')
-      use.type='button'
-      use.textContent='Użyj '+alternative
-      use.onclick=()=>{
-       list[index]=alternative
-       mail.value=list.join(', ')
-       mail.dispatchEvent(new Event('input',{bubbles:true}))
-       mail.focus()
-      }
-      line.append(use)
-     }
-     review.append(line)
-    }
-    const label=document.createElement('label')
-    label.innerHTML='<input type="checkbox" required> Potwierdzam pisownię domeny w polu e-mail'
-    review.append(label)
-   }
-   mail.oninput=checkDomains
-   checkDomains()
-   dlg.onclose=null
-   dlg.oncancel=e=>{if(saving)e.preventDefault()}
-   form.oninput=e=>{alert.textContent='';e.target.removeAttribute('aria-invalid')}
-   form.onsubmit=async e=>{
-    e.preventDefault()
-    if(saving)return
-    const row=Object.fromEntries(new FormData(form))
-    for(const k of Object.keys(row))row[k]=row[k].trim()
-    row.active=row.active==='yes'
-    if(!row.name)return tell('Wpisz nazwę firmy.','name')
-    if(db.contractors?.some(t=>t.id!==c?.id&&t.name.trim().toLowerCase()===row.name.toLowerCase()))return tell('Taka firma już istnieje. Otwórz jej kartę i wybierz „Edytuj dane”.','name')
-    try{row.email=crewEmails(row.email).join(', ')}catch{return tell('Sprawdź adres e-mail. Każdy adres wpisz w formacie biuro@firma.pl.','email')}
-    if(row.email!==reviewed)checkDomains()
-    if(!review.hidden&&!review.querySelector('input').checked)return tell('Sprawdź domenę i potwierdź jej pisownię.','email')
-    row.revision=crypto.randomUUID()
-    if(!c)row.id=crypto.randomUUID()
-    saving=true;form.inert=true;submit.textContent='Zapisywanie…';alert.textContent=''
-    try{
-     if(db.saveCrew)await db.saveCrew(c,row)
-     else if(c)await db.update('contractors',c,row)
-     else await db.create('contractors',row)
-     dlg.close();query.value=active.value='';show('Zapisano dane firmy '+row.name+'.')
-    }catch(error){
-     if(error.message==='crew-conflict'&&db.readCrews)dlg.onclose=refreshCrews
-     const errors={
-      'crew-duplicate':'Ta nazwa firmy jest już w CRM. Otwórz istniejącą kartę, aby uzupełnić dane.',
-      'crew-access':'Brak uprawnień do zapisu. Sprawdź konto i sesję CRM.',
-      'crew-schema':'CRM nie wczytał jeszcze pola adresu siedziby. Spróbuj zapisać ponownie za chwilę.',
-      'crew-conflict':'Ktoś zmienił tę kartę. Skopiuj swoje zmiany i kliknij „Anuluj”. CRM pobierze aktualne dane firmy.',
-      'crew-mismatch':'Dane odczytane z CRM różnią się od formularza. Skopiuj wpisane dane i odśwież kartę.'
-     }
-     tell(errors[error.message]||'Nie udało się potwierdzić zapisu. Sprawdź połączenie i kartę firmy przed ponowną próbą. Wpisane dane są nadal w formularzu.')
-    }finally{form.inert=false;saving=false;submit.textContent='Zapisz firmę'}
-   }
-   dlg.showModal()
-  }
-  let fetching=false
-  async function refreshCrews(){
-   if(!db.readCrews){show();return}
-   if(fetching)return
-   fetching=true
-   const create=root.querySelector('[data-create]')
-   if(create)create.disabled=true
-   view.innerHTML='<div class="crew-notice" role="status">Pobieranie danych podwykonawców…</div>'
-   try{
-    const current=await db.readCrews()
-    if(!root.contains(view))return
-    db.contractors=current
-    show()
-   }catch{
-    if(!root.contains(view))return
-    view.innerHTML='<p role="alert">Nie udało się pobrać aktualnych danych firm.</p><button type="button" data-retry>Pobierz ponownie</button>'
-    view.querySelector('[data-retry]').onclick=refreshCrews
-   }finally{
-    fetching=false
-    if(create)create.disabled=!!view.querySelector('[data-retry]')
-   }
-  }
-  if(can)root.querySelector('[data-create]').onclick=()=>editor()
-  query.oninput=active.onchange=()=>{if(!fetching&&!view.querySelector('[data-retry]'))show()}
-  refreshCrews();return
+  if(typeof CrewDesk==='undefined'){base(page,'').textContent='Nie udało się wczytać modułu. Odśwież stronę.';return}
+  return CrewDesk.mount(page,ctx,base,select,search,empty)
  }
  if(page==='Lejek sprzedaży')return salesBoard(ctx,base,select,empty)
  return planPage(page,ctx,base)
@@ -6914,14 +6851,18 @@ function renew(){
 async function request(path,method='GET',data){
  if(session.expires_at*1000<Date.now()+60000)await renew()
  const headers={apikey:publicKey,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'}
- if(method!=='GET')headers.Prefer='return=representation'
+ if(method!=='GET'&&path.startsWith('/rest/v1/'))headers.Prefer='return=representation'
  const res=await fetch(project+path,{method:method==='PATCH_STRICT'?'PATCH':method,headers,cache:'no-store',body:data===undefined?undefined:JSON.stringify(data)})
- if(res.status===401)logout()
+ if(res.status===401&&path!=='/functions/v1/crew-registry')logout()
  if(!res.ok&&path.split('?')[0]==='/rest/v1/crm_contractors'){
   const failure=await res.json().catch(()=>({}))
   if(failure.code==='23505')throw Error('crew-duplicate')
   if(res.status===401||res.status===403||failure.code==='42501')throw Error('crew-access')
   if(failure.code==='PGRST204')throw Error('crew-schema')
+ }
+ if(!res.ok&&path==='/rest/v1/rpc/crm_crew_desk'){
+  const err=await res.json().catch(()=>({}))
+  throw Error(err.code==='23505'?'duplicate':err.code==='42501'?'access':err.message==='stale'?'stale':'desk')
  }
  if(!res.ok&&path==='/rest/v1/rpc/crm_settle'){
   const failure=await res.json().catch(()=>({}))
@@ -6978,7 +6919,13 @@ async function loadTeam(){
   await persistCrew(request,db,c,row)
   notice.textContent='Zapisano w CRM · '+new Date().toLocaleTimeString('pl-PL')
  }
- db.plans=await pages('installation_plans?select=*&order=id')
+ db.crewPlans=()=>pages('installation_plans?select=*&order=id')
+ db.plans=await db.crewPlans()
+ if(db.manageCrews){
+  db.crewAttention=()=>request('/rest/v1/rpc/crm_crew_attention','POST',{})
+  db.crewLookup=nip=>request('/functions/v1/crew-registry','POST',{nip})
+  db.crewDesk=(p_company,p_action,p_data={})=>request('/rest/v1/rpc/crm_crew_desk','POST',{p_company,p_action,p_data})
+ }
  db.savePlan=async(row,changes,revision)=>{
   const path='/rest/v1/installation_plans'+(revision?'?id=eq.'+encodeURIComponent(row.id)+'&revision=eq.'+encodeURIComponent(revision):'')
   const rows=await request(path,revision?'PATCH_STRICT':'POST',revision?changes:row)
