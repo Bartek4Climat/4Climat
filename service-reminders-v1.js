@@ -18,6 +18,13 @@ function serviceLetter(text,logo,protocol=''){
  const center=raw.split(/\n{2,}/).filter(Boolean).map((part,i)=>{
    let out=e(part).replace(/\n/g,'<br>')
    if(due)out=out.replace(due,'<b style="color:#006e69">'+due+'</b>')
+   if(!protocol&&(part.startsWith('Koszt przeglądu ')||part.startsWith('Przegląd jest bezpłatny.'))){
+    const labels=part.split('\n'),amount=labels[0].match(/^Koszt przeglądu wynosi ([\d ,]+ zł brutto) \(w tym 23% VAT\)\.$/)
+    const cost=amount?'<b style="font-size:18px;color:#103450">'+e(amount[1])+'</b><br><span style="font-size:13px;color:#456079">w tym 23% VAT</span>':e(labels[0])
+    const price=cell('<b style="color:#006e69;font-size:13px">Koszt przeglądu</b><br>'+cost,'padding:10px 12px;line-height:21px','width="44%"')
+    const payment=labels[1]?cell('<b style="color:#006e69;font-size:13px">Forma płatności</b><br>'+e(labels[1].replace(/^Płatność przelewem/,'Przelew').replace(/\.$/,'')),'padding:10px 12px;line-height:21px;border-left:2px solid #fff','width="56%"'):''
+    return block(table(row(price,payment)),'padding:0;border-bottom:10px solid white','bgcolor="#f1f5f9" data-section="payment"')
+   }
    if(!protocol&&part.startsWith('Prosimy o odpowiedź'))return block('<b style="color:#006e69">Jak umówić wizytę?</b><br>'+out,'padding:12px','bgcolor="#e8f6f5"')
    if(!protocol&&part.startsWith('Jeśli przegląd'))return block(out,'padding:12px 12px 6px;font-size:13px;line-height:20px;color:#456079')
    return block(out,i===0?'padding-top:16px':'padding:6px 12px 14px')
@@ -93,6 +100,20 @@ const ServiceReminders=(()=>{
    const content=serviceLetter(msg.body,quoteAssets['logo.jpg'])
    return '<div class="rm-copy"><small>Temat · '+e(msg.subject)+'</small>'+content.html+'</div>'
   }
+  function amount(d){
+   return d.gross_cents==null?'Do uzgodnienia':d.gross_cents===0?'Bezpłatnie':(d.gross_cents/100).toLocaleString('pl-PL',{minimumFractionDigits:d.gross_cents%100?2:0})+' zł brutto'
+  }
+  function pricing(d){
+   if(!d.due||d.status==='archive')return ''
+   const custom=!!d.price_revision
+   const locked=d.attempt&&d.attempt!=='queued'
+   const from=custom?'Cena indywidualna dla tego terminu':d.catalog_cents==null?'Brak ceny w cenniku. Ustal kwotę przed wizytą.':'Cennik · '+(d.category==='Multisplit'?'Multi Split '+d.units_in+'+1':e(d.category))
+   const label=d.gross_cents===0?'':(d.gross_cents!=null?' · VAT 23%':'')+' · Przelew na konto'
+   const initial=d.gross_cents==null?'':(d.gross_cents/100).toFixed(2).replace('.',',')
+   return '<div class="rm-line"><div class="rm-flex"><div><b>'+e(amount(d))+'</b><small>'+from+label+'</small></div></div>'+
+     (locked?'':'<details class="rm-fee"><summary>'+(d.gross_cents==null?'Ustal cenę':'Zmień cenę')+'</summary><p>Cena dotyczy tylko przeglądu z terminem '+e(date(d.due))+'. Przy kolejnym terminie CRM ponownie sprawdzi cennik.</p>'+
+      '<div class="rm-flex"><label class="rm-field">Cena brutto w zł (z VAT 23%)<input class="rm-search" type="text" inputmode="decimal" name="rm-price" maxlength="9" value="'+e(initial)+'" placeholder="np. 455,00"></label><div class="rm-actions">'+btn('price','Zapisz cenę',true)+(custom?btn('reset',d.catalog_cents!=null?'Przywróć cennik':'Usuń cenę'):'')+'</div></div><small>Wpisz 0 tylko dla przeglądu bezpłatnego.</small></details>')+'</div>'
+  }
   function detail(d){
    if(!d)return '<div class="rm-box">Dane systemu są niedostępne. Odśwież kartę klienta.</div>'
    const active=d.active&&d.matches&&d.valid&&d.status!=='archive'
@@ -104,6 +125,7 @@ const ServiceReminders=(()=>{
    const history=(d.history||[]).map(h=>'<div class="rm-flex rm-line"><div><b>Przegląd · '+e(date(h.due))+'</b><small>'+e(time(h.at))+'</small></div>'+badge(h.state)+'</div>').join('')
    return '<section class="rm-box"><div class="rm-flex"><div class="rm-info"><h3>'+e(d.name)+'</h3><p>'+e([d.title,d.system].filter(Boolean).join(' · '))+'</p></div>'+badge(d.status)+'</div>'+
     '<div class="rm-grid"><div class="rm-field">Adres z karty klienta<b>'+e(d.email||'Brak adresu')+'</b></div><div class="rm-field">Termin przeglądu<b>'+e(date(d.due))+'</b></div><div class="rm-field">Automatycznie dla systemu<b>'+(active?'Włączone':'Wyłączone')+'</b></div></div>'+
+    pricing(d)+
     (d.booked?'<p>Przegląd jest już umówiony. Po zamknięciu wizyty CRM wyliczy kolejny termin.</p>':'')+
     (d.status==='changed'?'<p class="rm-alert">Zmienił się adres lub powiązanie z kartą. Przed ponownym włączeniem sprawdź odbiorcę.</p>':'')+
     (d.attempt&&!draft?'<p>Ten termin · '+badge(d.attempt)+'</p>':'')+
@@ -149,7 +171,7 @@ const ServiceReminders=(()=>{
     }
     note.textContent=success
    }catch(err){
-    const errors={review_stale:'Dane zmieniły się. Odśwież i sprawdź adres oraz termin.',review_denied:'Brak uprawnień do tej operacji.',review_test:'Sprawdź połączenie i wykonaj test na skrzynkę firmową.',review_wait:'Odczekaj minutę od poprzedniej próby i odśwież status.',review_settings:'Sprawdź termin, adres klienta i ustawienia systemu.',review_reserved:'Ten termin jest już obsługiwany. Odśwież historię.'}
+    const errors={review_price:'Sprawdź kwotę brutto.',review_stale:'Dane zmieniły się. Odśwież i sprawdź adres oraz termin.',review_denied:'Brak uprawnień do tej operacji.',review_test:'Sprawdź połączenie i wykonaj test na skrzynkę firmową.',review_wait:'Odczekaj minutę od poprzedniej próby i odśwież status.',review_settings:'Sprawdź termin, adres klienta i ustawienia systemu.',review_reserved:'Ten termin jest już obsługiwany. Odśwież historię.'}
     note.textContent=errors[err.message]||(file?'Nie udało się pobrać szkicu. Odśwież i sprawdź jego status przed ponowną próbą.':'Operacja nie została potwierdzona. Odśwież i sprawdź połączenie z CRM.')
     dlg.scrollTop=0
    }finally{body.inert=false;busy=false}
@@ -188,18 +210,32 @@ const ServiceReminders=(()=>{
    }
    const d=current();if(!d)return
    const data={revision:d.revision,client_id:d.client_id,investment_id:d.investment_id,email:d.email,due:d.due}
+   if(cmd==='price'||cmd==='reset'){
+    const raw=q('[name=rm-price]').value.trim().replace(',','.')
+    const [whole,fraction='']=raw.split('.')
+    if(cmd==='price'&&!/^\d{1,6}(?:\.\d{1,2})?$/.test(raw)){
+     note.textContent='Wpisz cenę brutto w złotych, maksymalnie z dwoma miejscami po przecinku.'
+     dlg.scrollTop=0;return
+    }
+    const gross=cmd==='price'?Number(whole)*100+Number(fraction.padEnd(2,'0')):d.catalog_cents
+    if(!confirm('Zapisać dla terminu '+date(d.due)+' kwotę „'+amount({gross_cents:gross})+'”? Zmiana obejmie również automatyczne przypomnienie.'))return
+    return load('price',d.id,{...data,gross,reset:cmd==='reset',price_revision:d.price_revision,category:d.category,units_in:d.units_in,units_out:d.units_out},'Zaktualizowano cenę i treść wiadomości.')
+   }
+   if((cmd==='eml'||cmd==='desktop'||cmd==='save')&&q('[name=rm-price]')&&q('[name=rm-price]').value!==q('[name=rm-price]').getAttribute('value')){
+    note.textContent='Najpierw zapisz zmienioną cenę lub odśwież formularz.';dlg.scrollTop=0;return
+   }
    if(cmd==='save'||cmd==='off'){
     data.active=cmd==='save'
     data.days=data.active?Number(q('[name=rm-days]').value):d.days
     if(data.active){
-     if(!confirm('Potwierdzasz adres '+d.email+' i zgodę klienta na przypomnienia dla systemu '+d.system+'? Wyprzedzenie wynosi '+data.days+' dni.'))return
+     if(!confirm('Potwierdzasz adres '+d.email+' i zgodę klienta na przypomnienia dla systemu '+d.system+'? Koszt przeglądu · '+amount(d)+'. Wyprzedzenie wynosi '+data.days+' dni.'))return
      data.confirmed=true
     }
     return load('save',d.id,data,data.active?'Zapisano ustawienia systemu.'+(desk.enabled?'':' Wysyłka dla firmy pozostaje wstrzymana.'):'Wyłączono automatyczne przypomnienia dla systemu.')
    }
    if(cmd==='eml'||cmd==='desktop'){
-    if(!d.my_draft&&!confirm('Przygotować ręczny szkic do '+d.email+'? CRM zablokuje automatyczną wysyłkę dla terminu '+date(d.due)+'.'))return
-    data.confirmed=true
+    if(!d.my_draft&&!confirm('Przygotować ręczny szkic do '+d.email+'? Koszt przeglądu · '+amount(d)+'. CRM zablokuje automatyczną wysyłkę dla terminu '+date(d.due)+'.'))return
+    data.confirmed=true;data.expected_gross=d.gross_cents
     return load('draft',d.id,data,'Otwórz pobrany plik. Po wysłaniu wiadomości oznacz ją jako wysłaną.',cmd)
    }
    if(cmd==='manual'&&confirm('Potwierdzasz, że wiadomość na ten termin została już wysłana ręcznie?'))return load(cmd,d.id,data,'Odnotowano ręczną wysyłkę.')
