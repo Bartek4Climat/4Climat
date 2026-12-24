@@ -471,6 +471,10 @@ nav{overflow-y:auto}
 .qp .hp-print:not(.hp-tight) .qp-hero{margin:7px 0}
 .qp .hp-print:not(.hp-tight) .qc-desc{font-size:15px;line-height:1.5}
 .qp .hp-print.hp-tight .qc-desc{font-size:13px;line-height:1.45}
+.qp .hp-print:not(.hp-tight) .qc-desc.hp-narrative{font-size:13px;line-height:1.35}
+.qp .hp-print.hp-tight .qc-desc.hp-narrative{font-size:12px;line-height:1.32}
+.qp .hp-print:has(.hp-narrative) .qp-hero:has(img) img{height:172px;max-height:172px}
+.qp .hp-print.hp-tight:has(.hp-narrative) .qp-hero:has(img) img{height:122px;max-height:122px}
 @media screen and (max-width:620px){.qp .qc-guarantee div>b{grid-column:1;grid-row:auto;border:0;padding:0}}
 
 .qp .hp-print:not(.hp-tight) .qc-grid>div,.qp .hp-print:not(.hp-tight) .hp-params>div{padding:3px 11px}
@@ -1404,7 +1408,7 @@ nav{overflow-y:auto}
  .cb .cb-code{font-variant-numeric:tabular-nums}
  .cb .cb-hero{display:grid;grid-template-columns:minmax(0,33fr) minmax(0,67fr);gap:16px;align-items:center;margin:15px 0}
  .cb .cb-hero img{display:block;width:100%;height:160px;object-fit:contain}
- .cb .cb-hero p{margin:0 0 10px;font-size:14px;line-height:1.55}
+ .cb .cb-hero p{white-space:pre-line;margin:0 0 10px;font-size:14px;line-height:1.55}
  .cb .cb-hero a{font-size:13px;font-weight:600}
  .cb .cb-money{background:#123551;color:#d4e4ee;display:grid;grid-template-columns:1fr .65fr 1fr;border-radius:12px;padding:14px 0;margin:16px 0;font-size:12px;gap:0}
  .cb-money span{padding:0 12px;min-width:0}
@@ -1546,6 +1550,14 @@ nav{overflow-y:auto}
 })()
 
 const Pumps=(()=>{
+ function formatDescription(p,value,esc){
+  const source=String(value||'')
+  const code=String(p.kod||'').replace(/ \+ /g,' / ')
+  const series=(p.seria||'')+(p.specs?.ech2o?' ECH₂O':'')
+  const tokens=[code,series,p.seria,series.replace(/ \(kaskada\)$/,'')].filter(Boolean).map(t=>t.replace(/[.*+?^$|{}()[\]\\]/g,'\\$&'))
+  const marks=new RegExp('('+tokens.concat(['\\b\\d+(?:,\\d+)?(?:–\\d+(?:,\\d+)?)? kW\\b','\\bR(?:32|290)\\b','\\bA\\+{2,3}','−\\d+ °C']).join('|')+')','g')
+  return source.split(marks).map((part,i)=>i%2?'<strong>'+esc(part)+'</strong>':esc(part)).join('')
+ }
  const mount='Montaż pompy ciepła z armaturą'
  const rows=db=>db.pumps||(typeof pumpDemo==='undefined'?[]:pumpDemo)
  const kw=v=>v?String(v).replace('.',',')+' kW':''
@@ -1607,7 +1619,7 @@ const Pumps=(()=>{
   const fields=[['Jednostka zewnętrzna',s.out],['Jednostka wewnętrzna',s.in],['Czynnik',s.czynnik],['Zasilanie',s.faza&&s.faza+' faz.'],['SCOP 35°C',s.scop35],['SCOP 55°C',s.scop55],['Grzałka',kw(s.grzalka_kw)],['Temperatura zasilania',s.t_zasilania&&String(s.t_zasilania).replace(/\s*°?C$/,'')+' °C'],['COP A7/W35',s.cop_a7w35],['Klasa 35°C',s.klasa35],['Klasa 55°C',s.klasa55]]
   return '<div class="mu-facts">'+fields.filter(r=>r[1]).map(([k,v])=>'<div>'+k+'<strong>'+esc(String(v))+'</strong></div>').join('')+'</div>'+
    (s.foto_przyblizone?'<small>Zdjęcie poglądowe serii</small>':'')+
-   (s.opis?'<p>'+esc(print&&s.opis.length>360?s.opis.slice(0,357).replace(/\s+\S*$/,'')+'…':s.opis)+'</p>':'')
+   (s.opis?'<p>'+formatDescription(p,s.opis,esc)+'</p>':'')
  }
  function img(p){return '<img loading="lazy" alt="" src="'+quoteAssets[p.imageKey]+'">'}
  function printCard(p,esc,lines=[],catalog=[],current=false){
@@ -1641,13 +1653,13 @@ const Pumps=(()=>{
   }
   const units=grid(['Elementy zestawu','Model / konfiguracja'],[
    ['Jednostka zewnętrzna',s.out],['Jednostka wewnętrzna',s.in],['Zasobnik zewnętrzny',s.zasobnik_zew],['Bufor CO',s.bufor_zew?.replace(/^bufor CO\s+/i,'')],...extra],'hp-units')
-  const intro=[p.moc_kw?'Moc zestawu · '+kw(p.moc_kw)+(s.punkt_mocy?' ('+s.punkt_mocy+')':''):s.typ,tank,
+  const intro=[p.moc_kw?(s.punkt_mocy?'Moc zestawu · ':'Klasa mocy · ')+kw(p.moc_kw)+(s.punkt_mocy?' ('+s.punkt_mocy+')':''):s.typ,tank,
    p.kod!==s.out&&p.kod!==[s.out,s.in].join(' + ')?p.kod:''].filter(Boolean)
   const external=extra.some(([label])=>label==='Zasobnik CWU')
   const full=(s.opis||'').trim().replace(/bez (?:zasobnika|zbiornika) CWU/gi,'bez wbudowanego zasobnika CWU')
    .replace(/\(zasobnik CWU dobierany osobno[^)]*\)/gi,x=>external?'(z zasobnikiem zewnętrznym podanym w tabeli)':x)
-  const end=full.slice(0,390).lastIndexOf('. ')
-  const desc=full.length<=390?full:end>110?full.slice(0,end+1):full.slice(0,385).replace(/\s+\S*$/,'')+'…'
+  const end=full.slice(0,760).lastIndexOf('. ')
+  const desc=full.length<=760?full:end>110?full.slice(0,end+1):full.slice(0,755).replace(/\s+\S*$/,'')+'…'
   const heading=intro.shift()||p.kod
   if(external&&!s.zbiornik_l){
    if(current&&tank&&intro.includes(tank))intro.splice(intro.indexOf(tank),1)
@@ -1655,9 +1667,9 @@ const Pumps=(()=>{
   }
   return {heading,compact:extra.length>0,title:p.marka+' '+p.seria,hero:intro.map(v=>'<p>'+text(v)+'</p>').join('')+
     (s.foto_przyblizone?'<small>Zdjęcie poglądowe serii</small>':''),
-   body:efficiency+params+units+(desc&&extra.length<4?'<h3>Opis zestawu</h3><div class="qc-desc">'+text(desc)+'</div>':'')}
+   body:efficiency+params+units+(desc?'<h3>Opis zestawu</h3><div class="qc-desc'+(desc.length>390||extra.length>=4?' hp-narrative':'')+'">'+formatDescription(p,desc,text)+'</div>':'')}
  }
- return {mount,rows,name,facts,img,printCard,equipment,partType,included,problem,warning}
+ return {mount,rows,name,facts,img,printCard,formatDescription,equipment,partType,included,problem,warning}
 })()
 
 const Multi=(()=>{
@@ -2255,12 +2267,12 @@ function splitCatalogue(root,db,esc,pick){
   const tech=C.stats(p).filter(([,v])=>v!=null&&v!=='')
   target.innerHTML='<div class="cb-row"><small>'+esc(C.types[t])+(p.archived?' · Archiwum':promo?' · Cena promocyjna':'')+'</small>'+btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione')+'</div>'+
    '<h2>'+esc(C.name(p))+'</h2><span class="cb-code">'+esc(C.code(p))+'</span>'+
-   '<div class="cb-hero"><div>'+photo(p,true)+(p.specs?.foto_przyblizone?'<small>Zdjęcie poglądowe</small>':'')+'</div><div><p>'+esc(p.mailText||C.desc(p)||'Brak opisu produktu')+'</p>'+links+'</div></div>'+
+   '<div class="cb-hero"><div>'+photo(p,true)+(p.specs?.foto_przyblizone?'<small>Zdjęcie poglądowe</small>':'')+'</div><div><p>'+(p.hp&&C.desc(p)?Pumps.formatDescription(p,C.desc(p),esc):esc(p.mailText||C.desc(p)||'Brak opisu produktu'))+'</p>'+links+'</div></div>'+
    price(p)+'<div class="cb-actions">'+(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'+ Do nowej oferty')+'</button>':'')+
    (!p.archived?btn('compare',compare.has(key)?'Usuń z porównania':'+ Porównaj'):'')+(compare.size?btn('showcompare','Porównanie · '+compare.size):'')+'</div>'+
    '<h3>Specyfikacja</h3><dl class="cb-facts">'+tech.map(([a,v])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
    '<div class="cb-support"><b>Gwarancja</b><span>'+esc(term[0]||'Według dokumentacji producenta')+'</span><b>Serwis</b><span>'+esc(term[1]||'Według dokumentacji producenta')+'</span></div>'+
-   (p.mailText&&C.desc(p)?'<details><summary>Pełny opis</summary>'+esc(C.desc(p))+'</details>':'')+
+   (!p.hp&&p.mailText&&C.desc(p)?'<details><summary>Pełny opis</summary>'+esc(C.desc(p))+'</details>':'')+
    '<small>'+(p.checked?'Cena sprawdzona · ':'Aktualizacja źródła · ')+format(r.verified)+'</small>'+(issues.length?'<div class="cb-tags">'+issues.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
    (p.review||colorReview(p)?'<p class="cb-note">'+esc(p.review||colorReview(p))+'</p>':'')+
    (manage?'<div class="cb-actions cb-admin">'+(p.archived?'':'<button type="button" data-edit>Edytuj produkt</button>')+btn('copy','Duplikuj')+btn('archive',p.archived?'Przywróć':'Archiwizuj')+btn('history','Historia zmian')+'</div>':'')
