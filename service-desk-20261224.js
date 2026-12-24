@@ -131,6 +131,14 @@ const ServiceDesk=(()=>{
     db.svcSystems=systems;db.svcVisits=visits;db.svcError=false
    }catch{if(ver===epoch)db.svcError=true}
   }
+  db.verifyProtocol=async({v,snap})=>{
+   const read=(table,id,fields)=>request('/rest/v1/'+table+'?select='+fields+'&id=eq.'+encodeURIComponent(id))
+   const [[visit],[job]]=await Promise.all([read('crm_service_visits',v.id,'id,system_id,revision,status'),read('investments',snap.job_id,'id,address,client_id')])
+   if(!visit||visit.id!==v.id||visit.status!=='done'||visit.system_id!==v.system_id||visit.revision!==v.revision||!job||job.id!==snap.job_id)throw Error('stale')
+   if(job.client_id!==snap.client_id||job.address!==snap.address)return null
+   const [card]=await read('crm_clients',job.client_id,'id,name,email')
+   return card
+  }
   db.writeService=async(kind,prev,changes)=>{
    const system=kind==='system',name=system?'crm_service_systems':'crm_service_visits'
    const id=prev?.id||crypto.randomUUID(),revision=prev?prev.revision+1:0
@@ -148,6 +156,9 @@ const ServiceDesk=(()=>{
  }
 
 
+ function protocolLink(v,button){
+  return v.status==='done'&&v.protocol?.snapshot?button('Protokół PDF','protocol',v.id,'cx-main'):''
+ }
  function mount({root,db,esc:e,button}){
   style()
   const target=db.svcTarget||{}
@@ -194,7 +205,7 @@ const ServiceDesk=(()=>{
     '<small>'+e(cap)+'</small><p>'+e(v.description)+'</p>'+(v.outcome?'<p><b>'+(v.status==='cancelled'?'Powód odwołania':'Wykonane prace')+'</b><br>'+e(v.outcome)+'</p>':'')+
     (v.amount_cents!=null?'<small>Kwota brutto · '+e(money(v.amount_cents))+'</small>':'')+
     (v.next_due?'<small>Następny przegląd · '+e(date(v.next_due))+'</small>':'')+
-    '<div class="sv-actions">'+(!detail?btn('open:'+r.s.id,'Karta systemu'):'')+(r.s.archived?'':v.status==='planned'?btn('finish:'+v.id,'Zakończ wizytę','cx-main')+btn('editVisit:'+v.id,'Edytuj / przełóż')+btn('cancelVisit:'+v.id,'Odwołaj'):v.status==='done'?btn('editVisit:'+v.id,'Edytuj wpis'):'')+'</div></article>'
+    '<div class="sv-actions">'+protocolLink(v,button)+(!detail?btn('open:'+r.s.id,'Karta systemu'):'')+(r.s.archived?'':v.status==='planned'?btn('finish:'+v.id,'Zakończ wizytę','cx-main')+btn('editVisit:'+v.id,'Edytuj / przełóż')+btn('cancelVisit:'+v.id,'Odwołaj'):v.status==='done'?btn('editVisit:'+v.id,'Edytuj wpis'):'')+'</div></article>'
   }
   function importCard(item,i){
    return '<article class="sv-event"><div class="sv-flex"><h3>'+e(systemName(item))+'</h3>'+badge(item.finished?'Zakończony montaż':'Zaakceptowana oferta',item.finished?'ok':'')+'</div><p>'+e(jobName(projects.get(item.investment_id)))+'</p><small>'+e(item.offer)+' · '+e(item.category)+'</small><p>'+e(unitSummary(item))+'</p>'+
@@ -304,6 +315,7 @@ const ServiceDesk=(()=>{
     service_offer:'Oferta uległa zmianie. Odśwież CRM i sprawdź wybrany wariant.',
     service_unique:'Istnieje już taki wpis. Sprawdź zarejestrowane systemy, otwarty przegląd lub termin wizyty.',
     service_access:'Brak dostępu do tej inwestycji. Sprawdź konto i odśwież CRM.',
+    service_protocol:'Sprawdź listę czynności i długość opisów protokołu.',
     service_bad:'Sprawdź formularz i kolejność dat.'
    })[err.message]||'Nie potwierdzono zapisu. Sprawdź połączenie i odśwież kartę przed ponowną próbą.'
   }
@@ -334,7 +346,7 @@ const ServiceDesk=(()=>{
      system=kind==='system'?saved.id:saved.system_id
      if(kind==='visit'&&saved.status==='planned')slot=''
      dirty=false;dlg.close()
-     draw(kind==='system'?'Zapisano kartę systemu.':saved.status==='cancelled'?'Odwołano wizytę.':saved.status==='done'?'Zapisano wykonaną usługę.':'Wizyta jest w kalendarzu.')
+     draw(kind==='system'?'Zapisano kartę systemu.':saved.status==='cancelled'?'Odwołano wizytę.':saved.status==='done'?(saved.protocol?.snapshot?'Zapisano wizytę. Protokół PDF jest dostępny przy wpisie.':'Zapisano wizytę bez protokołu. Odśwież CRM i sprawdź wpis.'):'Wizyta jest w kalendarzu.')
      window.scrollTo(0,0)
     }catch(error){tell(fail(error))}
     finally{busy=false;f.inert=false}
@@ -402,6 +414,7 @@ const ServiceDesk=(()=>{
 
   function visit(r,mode,old){
    const {s,cycle}=r,v=old||{},done=mode==='log'||mode==='finish'||v.status==='done',off=mode==='cancelVisit'
+   if(done&&typeof ServiceProtocol==='undefined')return draw('Nie wczytano protokołów. Odśwież stronę przed zamknięciem wizyty.',true)
    const kind=v.kind||(mode==='review'||!cycle.booked?'Przegląd':'Naprawa')
    const dateValue=old?local(v.completed_at||v.scheduled_at):done?local(Date.now()):slot|| (kind==='Przegląd'&&cycle.due&&cycle.due>day()?cycle.due+'T09:00':'')
    const firms=(db.contractors||[]).filter(c=>c.active||c.id===v.contractor_id).map(c=>[c.id,c.name])
@@ -415,7 +428,7 @@ const ServiceDesk=(()=>{
     area('description','Zakres prac lub zgłoszenie *',v.description||(kind==='Przegląd'?'Przegląd okresowy':''),1500,'required')+
     '<div class="sv-pair">'+sel('contractor_id','Podwykonawca',[['','Bez podwykonawcy'],...firms],v.contractor_id)+
     input('technician','Serwisant',v.technician,120)+'</div>'+
-    (done?area('outcome','Wykonane prace i zalecenia *',v.outcome,3000,'required')+
+    (done?area('outcome','Wykonane prace *',v.outcome,3000,'required')+ServiceProtocol.fields(v,s.category)+
     input('amount','Kwota usługi brutto (zł)',v.amount_cents==null?'':(v.amount_cents/100).toFixed(2).replace('.',','),14,'inputmode="decimal" placeholder="Opcjonalnie"')+
     '<div data-next>'+calendar('next_due','Następny przegląd',v.next_due)+'<small data-suggest></small></div>':'<small>Po zapisaniu termin pojawi się w kalendarzu i na liście zadań.</small>')
    const f=editor(off?'Odwołaj wizytę':mode==='finish'?'Zakończ wizytę':old?'Edytuj wizytę':done?'Wykonana usługa':'Umów wizytę',text,off?'Odwołaj wizytę':done?'Zapisz wykonanie':'Zapisz termin',(f,tell)=>{
@@ -435,7 +448,7 @@ const ServiceDesk=(()=>{
     if(!a.description.value.trim())return tell('Podaj zakres prac lub zgłoszenie.',a.description)
     if(done&&!a.outcome.value.trim())return tell('Opisz wykonane prace.',a.outcome)
     if(done&&k==='Przegląd'&&cycle.booked&&cycle.booked.id!==v.id&&Date.parse(dateTime)>=Date.parse(cycle.booked.scheduled_at)&&!confirm('Na karcie jest już zaplanowany przegląd. Ten wpis pozostawi go w kalendarzu. Dodać osobną wizytę?'))return
-    return ['visit',old,{system_id:s.id,kind:k,status:done?'done':'planned',scheduled_at:done&&old?v.scheduled_at:dateTime,completed_at:done?dateTime:null,description:a.description.value.trim(),outcome:done?a.outcome.value.trim():'',amount_cents:raw?Math.round(Number(raw)*100):null,unit_label:a.unit_label.value,contractor_id:a.contractor_id.value||null,technician:a.technician.value.trim(),next_due:next}]
+    return ['visit',old,{system_id:s.id,kind:k,status:done?'done':'planned',scheduled_at:done&&old?v.scheduled_at:dateTime,completed_at:done?dateTime:null,description:a.description.value.trim(),outcome:done?a.outcome.value.trim():'',amount_cents:raw?Math.round(Number(raw)*100):null,unit_label:a.unit_label.value,contractor_id:a.contractor_id.value||null,technician:a.technician.value.trim(),next_due:next,...(done?{protocol:ServiceProtocol.read(a)}:{})}]
    })
    if(off)return
    const update=()=>{
@@ -531,9 +544,10 @@ const ServiceDesk=(()=>{
    const by=[v.unit_label,firms.get(v.contractor_id),v.technician].filter(Boolean).join(' · ')
    const body=()=>note(by)+note(v.description)+note(v.outcome&&(v.status==='cancelled'?'Powód odwołania · ':'Wykonane prace · ')+v.outcome)+
     (v.next_due?note('Następny przegląd · '+date(v.next_due)):'')+(v.amount_cents!=null?note('Wartość brutto · '+money(v.amount_cents)):'')
-   const render=()=>row(cap,title,body(),controls(r.s))
+   const links=()=>protocolLink(v,button)+controls(r.s)
+   const render=()=>row(cap,title,body(),links())
    return {kind:'Serwis',client_id:r.c.id,investment_id:r.x.id,serviceSystem:r.s.id,created_at:at,done:v.status!=='planned',v,render,
-    brief:()=>row(cap,title,note(by),controls(r.s))}
+    brief:()=>row(cap,title,note(by),links())}
   })).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
   const chargeRows=history.filter(a=>a.v.status==='done'&&a.v.amount_cents!=null)
   function charges(){
@@ -567,7 +581,11 @@ const ServiceDesk=(()=>{
     heading('Wybierz system, aby umówić wizytę')+sections+
     heading('Historia wizyt ('+past.length+')')+(past.map(a=>a.render()).join('')||'<p>Brak zakończonych lub odwołanych wizyt.</p>')
   }
-  return {page,activity:history,charges,warning:''}
+  function documents(){
+   const reports=history.filter(a=>a.v.status==='done'&&a.v.protocol?.snapshot)
+   return reports.length?heading('Protokoły serwisowe ('+reports.length+')')+reports.map(a=>a.brief()).join(''):''
+  }
+  return {page,activity:history,charges,documents,warning:''}
  }
  function panel(db,x,button,e){
   const scope=new Set([x.id])
