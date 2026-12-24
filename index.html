@@ -1507,6 +1507,9 @@ nav{overflow-y:auto}
 .crew-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}
 .cx dialog .crew-fields label{min-width:0;margin:6px 0}
 .crew-fields .crew-wide{grid-column:1/-1}
+.crew-domains{background:#fff6e3;border-left:3px solid #b07516;color:#674609;padding:10px 12px;border-radius:6px;overflow-wrap:anywhere;line-height:1.45;font-size:13px}
+.crew-domains div{margin:6px 0;font-weight:650}
+.cx dialog .crew-domains button{margin:4px 0 4px 8px;white-space:normal;overflow-wrap:anywhere;max-width:95%;font-size:13px;padding:6px 9px;min-height:32px}
 .cx.ops dialog .crew-fields textarea{min-height:62px;padding:9px 12px;line-height:1.45}
 .cx.ops dialog .crew-fields [name=email]{min-height:46px;height:46px}
 .cx dialog .crew-fields small{display:block;margin:4px 0 0;font-weight:400;font-size:12px;color:#49687d}
@@ -3012,20 +3015,79 @@ function crewEmails(value){
   const wrapper=token.match(/^[^<>@]*<\s*([^<>]+?)\s*>$/)
   if(wrapper)token=wrapper[1]
   token=token.replace(/^mailto:/i,'').trim()
-  const pieces=token.split('@'),local=pieces[0],host=pieces[1]
+  const pieces=token.split('@'),local=pieces[0],host=pieces[1]?.toLowerCase().normalize('NFC')
   if(pieces.length!==2||token.length>254||!local||local.length>64||!host||host.length>253)bad()
   if(!/^[\p{L}\p{N}.!#$%&'*+/=?^_{|}~\x60-]+$/u.test(local)||/^\.|\.$|\.\./.test(local))bad()
   const labels=host.split('.')
   if(labels.length<2||labels.some(v=>!v||v.length>63||!/^[\p{L}\p{N}-]+$/u.test(v)||v.startsWith('-')||v.endsWith('-')))bad()
-  if(!unique.has(token.toLowerCase()))addresses.push(local+'@'+host.toLowerCase())
-  unique.add(token.toLowerCase())
+  const ascii=crewMailHost(host),key=local.toLowerCase()+'@'+ascii
+  if(ascii.length+local.length+1>254||ascii.split('.').some(v=>v.length>63))bad()
+  if(!unique.has(key))addresses.push(local+'@'+labels.map(crewPolishLabel).join('.'))
+  unique.add(key)
  }
  if(!addresses.length&&String(value??'').trim())bad()
  return addresses
 }
+function crewMailHost(host){
+ if(!/[^\x00-\x7f]|(?:^|\.)xn--/.test(host))return host
+ let ascii
+ try{ascii=new URL('https://'+host).hostname}catch{throw Error('crew-email')}
+ if(!/(?:^|\.)xn--/.test(ascii))throw Error('crew-email')
+ return ascii
+}
+// RFC 3492. Display Polish labels only after an exact browser IDNA round trip.
+function crewPolishLabel(label){
+ if(!label.startsWith('xn--'))return label
+ const invalid=()=>{throw Error('crew-email')}
+ const input=label.slice(4),cut=input.lastIndexOf('-'),out=cut<0?[]:[...input.slice(0,cut)]
+ let p=cut+1,n=128,i=0,bias=72
+ while(p<input.length){
+  const start=i
+  for(let k=36,w=1;;k+=36){
+   if(p>=input.length)invalid()
+   const digit='abcdefghijklmnopqrstuvwxyz0123456789'.indexOf(input[p++])
+   if(digit<0)invalid()
+   i+=digit*w
+   if(!Number.isSafeInteger(i))invalid()
+   const t=Math.max(1,Math.min(26,k-bias))
+   if(digit<t)break
+   w*=36-t
+  }
+  const size=out.length+1
+  let d=Math.floor((i-start)/(start?2:700))
+  d+=Math.floor(d/size)
+  bias=0
+  while(d>455){d=Math.floor(d/35);bias+=36}
+  bias+=Math.floor(36*d/(d+38))
+  n+=Math.floor(i/size)
+  if(n<160||n>0x10ffff||(n>=0xd800&&n<=0xdfff))invalid()
+  i%=size
+  out.splice(i++,0,String.fromCodePoint(n))
+ }
+ const shown=out.join('')
+ try{if(new URL('https://'+shown+'.pl').hostname!==label+'.pl')invalid()}catch{invalid()}
+ return /^[a-z0-9ąćęłńóśźż-]+$/.test(shown)?shown:label
+}
+function crewEmailText(value){
+ try{return crewEmails(value).join(', ')}catch{return value||''}
+}
+function crewMailReview(list,previous){
+ const changes=[]
+ list.forEach((email,index)=>{
+  const [local,host]=email.split('@')
+  if(previous.includes(email)||!/[^\x00-\x7f]|(?:^|\.)xn--/.test(host))return
+  const plain=host.replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  const polish=/^[a-z0-9.ąćęłńóśźż-]+$/.test(host)&&!/(?:^|\.)xn--/.test(host)
+  changes.push({email,index,alternative:polish&&host!==plain?local+'@'+plain:''})
+ })
+ return changes
+}
 function crewEmailHtml(value,esc){
  try{
-  return crewEmails(value).map(v=>'<a href="mailto:'+esc(encodeURIComponent(v).replace(/%40/g,'@'))+'">'+esc(v)+'</a>').join('')||'—'
+  return crewEmails(value).map(v=>{
+   const [local,host]=v.split('@')
+   return '<a href="mailto:'+esc(encodeURIComponent(local)+'@'+crewMailHost(host))+'">'+esc(v)+'</a>'
+  }).join('')||'—'
  }catch{return esc(value)}
 }
 async function persistCrew(request,db,c,row){
@@ -3062,7 +3124,7 @@ function operationsPage(page,ctx){
   const view=base(page,'<input type="search" aria-label="Szukaj podwykonawcy" placeholder="Firma, kontakt, e-mail, adres lub usługi…">'+select('Wszystkie firmy',['Aktywne','Nieaktywne'])+(can?'<button class="cx-main" data-create>+ Dodaj firmę</button>':''))
   const query=root.querySelector('input'),active=root.querySelector('select')
   function show(message=''){
-   const list=(db.contractors||[]).filter(c=>(!active.value||c.active===(active.value==='Aktywne'))&&search([c.name,c.contact,c.phone,c.email,c.registered_address?.replace(/\s+/g,' '),c.services,c.area],query.value)).sort((a,b)=>a.name.localeCompare(b.name,'pl'))
+   const list=(db.contractors||[]).filter(c=>(!active.value||c.active===(active.value==='Aktywne'))&&search([c.name,c.contact,c.phone,c.email,crewEmailText(c.email),c.registered_address?.replace(/\s+/g,' '),c.services,c.area],query.value)).sort((a,b)=>a.name.localeCompare(b.name,'pl'))
    view.innerHTML='<div class="crew-notice" role="status">'+esc(typeof message==='string'?message:'')+'</div><div class="crew-grid">'+list.map(c=>
     '<article><div class="cx-row"><h2>'+esc(c.name)+'</h2><em>'+(c.active?'Aktywna':'Nieaktywna')+'</em></div><p>'+esc(c.services||'Brak zakresu usług')+'</p>'+
     '<dl class="crew-details"><dt>Adres siedziby</dt><dd>'+esc(c.registered_address||'—')+'</dd>'+
@@ -3079,7 +3141,8 @@ function operationsPage(page,ctx){
    const area=(key,label,max,extra='',hint='')=>'<label class="crew-wide">'+label+'<textarea name="'+key+'" maxlength="'+max+'" rows="2" '+extra+'>'+esc(c?.[key])+'</textarea>'+(hint?'<small>'+hint+'</small>':'')+'</label>'
    dlg.innerHTML='<form class="crew-form" autocomplete="off"><h2>'+(c?'Edytuj podwykonawcę':'Nowy podwykonawca')+'</h2><div class="crew-fields">'+
     input('name','Nazwa firmy','required',true)+input('contact','Osoba kontaktowa')+input('phone','Telefon')+
-    area('email','E-mail',1500,'inputmode="email" autocapitalize="off" spellcheck="false" placeholder="biuro@firma.pl"','Kolejne adresy oddziel przecinkiem, średnikiem lub nową linią.')+
+    area('email','E-mail',1500,'inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="biuro@firma.pl"','Kolejne adresy oddziel przecinkiem, średnikiem lub nową linią.')+
+    '<div class="crew-wide crew-domains" data-domains aria-live="polite" hidden></div>'+
     area('registered_address','Adres siedziby',500,'placeholder="Ulica, numer, kod pocztowy i miejscowość"')+
     input('area','Obszar działania','placeholder="np. Wrocław i okolice"')+
     '<label>Wybór przy nowych montażach<select name="active"><option value="yes">Aktywna</option><option value="no" '+(c?.active===false?'selected':'')+'>Nieaktywna</option></select></label>'+
@@ -3088,6 +3151,43 @@ function operationsPage(page,ctx){
    const form=dlg.querySelector('form'),alert=form.querySelector('[role=alert]'),submit=form.querySelector('[type=submit]')
    const tell=(message,key)=>{alert.textContent=message;if(key){const field=form.elements.namedItem(key);field.setAttribute('aria-invalid','true');field.focus()}}
    let saving=false
+   const mail=form.elements.namedItem('email'),review=form.querySelector('[data-domains]')
+   mail.value=crewEmailText(c?.email)
+   const previous=mail.value.split(', ')
+   let reviewed=''
+   function checkDomains(){
+    let list=[]
+    try{list=crewEmails(mail.value)}catch{}
+    const changes=crewMailReview(list,previous)
+    reviewed=list.join(', ')
+    review.replaceChildren()
+    review.hidden=!changes.length
+    if(!changes.length)return
+    review.textContent='Sprawdź pisownię domeny. Adresy z polskimi znakami i bez nich mogą prowadzić do różnych skrzynek.'
+    for(const {email,index,alternative} of changes){
+     const line=document.createElement('div')
+     line.textContent=email
+     if(alternative){
+      const use=document.createElement('button')
+      use.type='button'
+      use.textContent='Użyj '+alternative
+      use.onclick=()=>{
+       list[index]=alternative
+       mail.value=list.join(', ')
+       mail.dispatchEvent(new Event('input',{bubbles:true}))
+       mail.focus()
+      }
+      line.append(use)
+     }
+     review.append(line)
+    }
+    const label=document.createElement('label')
+    label.innerHTML='<input type="checkbox" required> Potwierdzam pisownię domeny w polu e-mail'
+    review.append(label)
+   }
+   mail.oninput=checkDomains
+   checkDomains()
+   dlg.onclose=null
    dlg.oncancel=e=>{if(saving)e.preventDefault()}
    form.oninput=e=>{alert.textContent='';e.target.removeAttribute('aria-invalid')}
    form.onsubmit=async e=>{
@@ -3099,6 +3199,8 @@ function operationsPage(page,ctx){
     if(!row.name)return tell('Wpisz nazwę firmy.','name')
     if(db.contractors?.some(t=>t.id!==c?.id&&t.name.trim().toLowerCase()===row.name.toLowerCase()))return tell('Taka firma już istnieje. Otwórz jej kartę i wybierz „Edytuj dane”.','name')
     try{row.email=crewEmails(row.email).join(', ')}catch{return tell('Sprawdź adres e-mail. Każdy adres wpisz w formacie biuro@firma.pl.','email')}
+    if(row.email!==reviewed)checkDomains()
+    if(!review.hidden&&!review.querySelector('input').checked)return tell('Sprawdź domenę i potwierdź jej pisownię.','email')
     row.revision=crypto.randomUUID()
     if(!c)row.id=crypto.randomUUID()
     saving=true;form.inert=true;submit.textContent='Zapisywanie…';alert.textContent=''
@@ -3108,11 +3210,12 @@ function operationsPage(page,ctx){
      else await db.create('contractors',row)
      dlg.close();query.value=active.value='';show('Zapisano dane firmy '+row.name+'.')
     }catch(error){
+     if(error.message==='crew-conflict'&&db.readCrews)dlg.onclose=refreshCrews
      const errors={
       'crew-duplicate':'Ta nazwa firmy jest już w CRM. Otwórz istniejącą kartę, aby uzupełnić dane.',
       'crew-access':'Brak uprawnień do zapisu. Sprawdź konto i sesję CRM.',
       'crew-schema':'CRM nie wczytał jeszcze pola adresu siedziby. Spróbuj zapisać ponownie za chwilę.',
-      'crew-conflict':'Karta zmieniła się od otwarcia. Skopiuj wpisane dane, anuluj i wybierz „Odśwież dane”, a następnie otwórz kartę ponownie.',
+      'crew-conflict':'Ktoś zmienił tę kartę. Skopiuj swoje zmiany i kliknij „Anuluj”. CRM pobierze aktualne dane firmy.',
       'crew-mismatch':'Dane odczytane z CRM różnią się od formularza. Skopiuj wpisane dane i odśwież kartę.'
      }
      tell(errors[error.message]||'Nie udało się potwierdzić zapisu. Sprawdź połączenie i kartę firmy przed ponowną próbą. Wpisane dane są nadal w formularzu.')
@@ -3120,8 +3223,31 @@ function operationsPage(page,ctx){
    }
    dlg.showModal()
   }
+  let fetching=false
+  async function refreshCrews(){
+   if(!db.readCrews){show();return}
+   if(fetching)return
+   fetching=true
+   const create=root.querySelector('[data-create]')
+   if(create)create.disabled=true
+   view.innerHTML='<div class="crew-notice" role="status">Pobieranie danych podwykonawców…</div>'
+   try{
+    const current=await db.readCrews()
+    if(!root.contains(view))return
+    db.contractors=current
+    show()
+   }catch{
+    if(!root.contains(view))return
+    view.innerHTML='<p role="alert">Nie udało się pobrać aktualnych danych firm.</p><button type="button" data-retry>Pobierz ponownie</button>'
+    view.querySelector('[data-retry]').onclick=refreshCrews
+   }finally{
+    fetching=false
+    if(create)create.disabled=!!view.querySelector('[data-retry]')
+   }
+  }
   if(can)root.querySelector('[data-create]').onclick=()=>editor()
-  query.oninput=active.onchange=()=>show();show();return
+  query.oninput=active.onchange=()=>{if(!fetching&&!view.querySelector('[data-retry]'))show()}
+  refreshCrews();return
  }
  if(page==='Lejek sprzedaży')return salesBoard(ctx,base,select,empty)
  return planPage(page,ctx,base)
@@ -6839,7 +6965,8 @@ async function loadTeam(){
 
 
  db.offerStep=data=>request('/rest/v1/rpc/crm_offer_step','POST',data)
- db.contractors=await pages('crm_contractors?select=*&order=id')
+ db.readCrews=()=>pages('crm_contractors?select=*&order=id')
+ db.contractors=await db.readCrews()
  db.manageCrews=role==='lead'||role==='owner'
  if(db.manageCrews)db.readAcRates=async()=>{
   const values=await request('/rest/v1/ac_purchase_rates?select=brand,discount_pct')
