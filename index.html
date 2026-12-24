@@ -992,6 +992,12 @@ nav{overflow-y:auto}
  .cx .client-grid .cx-filter select{flex:1;max-width:85%}
  .cx .client-section{margin:17px 0 10px}
  .cx .client-section h2{margin:0}
+ .cx .case-site{padding:10px 0;border-top:1px solid var(--line);margin-top:14px}
+ .cx .case-site .client-section{margin-top:4px}
+ .cx .case-site h2,.cx .case-record>div{overflow-wrap:anywhere;min-width:0}
+ .cx .case-record>div:first-child{flex-basis:230px}
+ .cx .case-record span{white-space:pre-line}
+ .cx .case-site summary{cursor:pointer;color:var(--teal);font-weight:600;padding:8px 0}
  .cx .client-grid .cx-line{border:1px solid var(--line);border-left:3px solid #84c9c3;padding:11px 13px}
  .cx .client-grid .cx-line:has(.cx-late){border-left-color:#d36051;background:#fffbfa}
  .cx .client-grid .cx-line small{margin:0 0 3px}
@@ -1582,7 +1588,7 @@ nav{overflow-y:auto}
 .cd-dialog .cd-row strong{min-width:0}
 </style><body><div id="access"><div><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><form id="sign-in"><small>4CLIMAT　 /　 ZESPÓŁ</small><h1>Logowanie do CRM</h1>
  <label>Adres e-mail<input name="email" type="email" autocomplete="username" required></label><label>Hasło<input name="password" type="password" autocomplete="current-password" required></label><button>Zaloguj się</button><p role="status" id="auth-status"></p><p>Dostęp dla pracowników 4Climat. Zamknięcie lub przeładowanie strony zakończy sesję w tej karcie.</p></form></div></div>
- <nav><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><small>ZESPÓŁ　·　 CRM</small><button>Pulpit</button><button>Klienci</button><button>Inwestycje</button><button>Lejek sprzedaży</button><button>Kalendarz</button><button>Podwykonawcy</button><button>Serwis</button><button>Zadania</button><button>Oferty</button><button>Katalog produktów</button></nav><header><span id="notice"></span><button id="reload">Odśwież dane</button><button id="logout">Wyloguj</button></header><main></main><script src="./crew-desk-20261224.js"></script><script src="./service-desk-20261224.js"></script><script>const Parts=(()=>{
+ <nav><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDI4NiIgZmlsbD0id2hpdGUiIGFyaWEtbGFiZWw9IjRDbGltYXQiPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik0xNDAgMkgxNjJWMjgzSDEzOVYxOTlIMFYxNzNaTTEzOSAzOSAyOSAxNzZIMTM5WiIvPgo8cGF0aCBkPSJNMjA5IDEzM0ExNDEgMTQxIDAgMCAxIDQ1OSA1N0g0MjlBMTE4IDExOCAwIDAgMCAyMzMgMTIzWk0yMDkgMTUwTDIzMiAxNDRMMjM2IDE2NEwyMTQgMTc0Wk0yMTcgMTgzTDIzOSAxNzNMMjQ4IDE5MkwyMjkgMjA0Wk0yMzUgMjEzTDI1NSAyMDJBMTE4IDExOCAwIDAgMCA0MjkgMjI4SDQ1OUExNDEgMTQxIDAgMCAxIDIzNSAyMTNaIi8+CjxwYXRoIGQ9Ik0xODAgMTY3QzIzMiA3NCAzNTUgMTYzIDQxMCA3MEMzNjYgMTcyIDI1MiAxMDkgMTgwIDE2N1pNMTkyIDIwNUMyNDcgMTAzIDM4MyAxOTYgNDUyIDk0QzM5NSAyMTkgMjY1IDEzMyAxOTIgMjA1Wk0xOTYgMjYwQzI2NiAxMzUgNDM5IDI0OSA1MDYgMTE3QzQ0OSAyNzQgMjkxIDE3NiAxOTYgMjYwWiIvPgo8cGF0aCBkPSJNNTA3IDE1OGgxN3YxMjJoLTE3Wk01NzEgMTU4aDE3djIwaC0xN1pNNTcxIDE5MGgxN3Y5MGgtMTdaTTYyOSAxOTBoMTZ2MTNRNjU1IDE4NyA2ODEgMTg3UTcwOSAxODcgNzE3IDIwNlE3MzAgMTg3IDc1NSAxODdRNzk1IDE4NyA3OTUgMjIwVjI4MEg3NzhWMjIyUTc3OCAyMDEgNzUyIDIwMVE3MjMgMjAxIDcyMyAyMjVWMjgwSDcwNlYyMjRRNzA2IDIwMSA2ODAgMjAxUTY0NiAyMDEgNjQ2IDIyNlYyODBINjI5Wk05ODMgMTY3aDE3djIzaDIydjEzaC0yMnY1MXEwIDE3IDIyIDEzdjE0cS0zOSA2LTM5LTIydi01NmgtMTh2LTEzaDE4WiIvPgo8cGF0aCBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Ik04NDAgMjEyUTg0MyAxODcgODg5IDE4N1E5MzQgMTg3IDkzNCAyMjBWMjgwSDkxOFYyNzBROTA0IDI4NCA4NzQgMjg0UTgzNSAyODQgODM1IDI1NlE4MzUgMjI5IDg3MyAyMjdMOTA1IDIyNFE5MTcgMjIzIDkxNyAyMTVROTE3IDIwMCA4ODcgMjAwUTg2MCAyMDAgODU3IDIxMlpNOTE3IDIzNFE5MDkgMjM3IDg3NiAyNDBRODUyIDI0MSA4NTIgMjU2UTg1MiAyNzEgODc2IDI3MVE5MTcgMjcxIDkxNyAyNDdaIi8+PC9zdmc+Cg==" alt="4Climat"><small>ZESPÓŁ　·　 CRM</small><button>Pulpit</button><button>Klienci</button><button>Inwestycje</button><button>Lejek sprzedaży</button><button>Kalendarz</button><button>Podwykonawcy</button><button>Serwis</button><button>Zadania</button><button>Oferty</button><button>Katalog produktów</button></nav><header><span id="notice"></span><button id="reload">Odśwież dane</button><button id="logout">Wyloguj</button></header><main></main><script src="./crew-desk-20261224.js"></script><script src="./service-desk-20261224.js?v=card-1"></script><script>const Parts=(()=>{
  const groups={pompa_jedn_zew:'Jednostki zewnętrzne',pompa_jedn_wew:'Jednostki wewnętrzne',zasobnik_cwu:'Zasobniki CWU',bufor_co:'Bufory CO',sterowanie:'Sterowanie',hydraulika:'Hydraulika',osprzet_montazowy:'Osprzęt montażowy',klimakonwektor:'Klimakonwektory i osprzęt',solar:'Układy solarne',inne:'Pozostałe'}
  const rows=db=>db.components||(typeof partDemo==='undefined'?[]:partDemo)
  const options='<option value="">Wszystkie grupy</option>'+Object.entries(groups).map(([v,n])=>'<option value="'+v+'">'+n+'</option>').join('')
@@ -6353,7 +6359,48 @@ function caseWorkspace(root,db){
   return `<button class="cx-project" data-cmd="pick" data-key="${esc(x.id)}"><span class="cx-row"><b>${esc(x.title)}</b><em>${esc(x.stage)}</em></span>
    <span class="cx-sub">${esc(x.address)}</span><span class="cx-row"><span>${x.scope.map(s=>'<i>'+esc(s)+'</i>').join(' ')}</span><strong>${Quote.price(offer)}　›</strong></span></button>`
  }
+ // Zakres karty jest wyznaczany przez identyfikatory klienta i inwestycji.
+ function linkedRecords(cards){
+  const valid=cards.filter(i=>i.client_id===client.id)
+  const service=typeof ServiceDesk!=='undefined'&&ServiceDesk.clientView
+   ?ServiceDesk.clientView(db,client,valid,button,esc):null
+  const warning=service?.warning??'<p role="alert">Nie wczytano serwisu. Odśwież stronę, aby zobaczyć urządzenia i wizyty.</p>'
+  const plans=new Map((db.plans||[]).map(p=>[p.id,p]))
+  const firms=new Map((db.contractors||[]).map(c=>[c.id,c.name]))
+  const jobs=valid.flatMap(i=>{
+   const p=plans.get(i.id)
+   if(!p||!db.actions.some(a=>a.id===p.offer_id&&a.investment_id===i.id&&a.client_id===client.id&&a.accepted_variant!=null&&a.accepted_variant===p.variant&&a.quote))return []
+   const firm=firms.get(p.contractor_id)||p.contractor
+   const ref=[p.basis,p.document_ref].filter(Boolean).join(' · ')
+   const place=[i.title,i.address].filter(Boolean).join(' · ')
+   const view=(label,info)=>'<div class="cx-line case-record"><div><small>'+esc(place)+'</small><b>'+esc(label)+'</b><span>'+esc(info)+'</span></div>'+button('Realizacja','installation',i.id)+'</div>'
+   const state=p.finished?'Montaż zakończony':p.confirmed?'Montaż potwierdzony':'Wstępny termin montażu'
+   const brief=()=>view(state,[p.scheduled_at&&date(p.scheduled_at),firm].filter(Boolean).join(' · '))
+   return [{p,ref,view,brief,investment_id:i.id,client_id:client.id,kind:'Montaż',done:p.finished,created_at:p.scheduled_at}]
+  })
+  const activity=[...(service?.activity||[]),...jobs.filter(j=>j.created_at)]
+  const payments=jobs.filter(j=>j.p.paid_cents>0).map(j=>j.view('Wpłacono na poczet zaliczki · '+money(j.p.paid_cents),j.p.paid_on?.split('-').reverse().join('.')||'')).join('')
+  const documents=jobs.filter(j=>j.ref).map(j=>j.view(j.ref,'Podstawa sprzedaży z realizacji')).join('')
+  return {activity,warning,service,documents,payments}
+ }
+ function showService(cmd,key,slot=''){
+  const direct=['serviceOpen','serviceVisit'].includes(cmd)
+  const system=direct?db.svcSystems?.find(s=>s.id===key):null
+  const job=direct?system?.investment_id:key
+  const x=db.investments.find(i=>i.id===job)
+  if(cmd!=='servicePage'&&(!x||!db.clients.some(c=>c.id===x.client_id)||
+   (page==='Karta'&&(client?.id!==x.client_id||selected&&selected!==x.id)))){
+   error='Nie znaleziono systemu lub inwestycji na tej karcie. Odśwież dane.'
+   render();error='';return
+  }
+  db.svcTarget=cmd==='servicePage'?{group:key}:{
+   job:x.id,system:system?.id,group:cmd==='serviceImport'?'import':'all',
+   intent:cmd==='serviceNew'?'new':['serviceVisit','serviceSchedule'].includes(cmd)?'visit':'',slot
+  }
+  return navigate('Serwis')
+ }
  function line(a){
+   if(typeof a.brief==='function')return a.brief()
    if(!a.investment_id&&db.events?.includes(a))return '<div class="cx-line"><div><small>'+esc(a.kind)+'</small><b>'+esc(a.title)+'</b><span>'+date(a.due_at)+(a.ends_at?' – '+date(a.ends_at):'')+'</span><small>'+esc(a.location)+'</small></div><div class="cx-buttons">'+button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id)+'</div></div>'
    const x=db.investments.find(x=>x.id===a.investment_id)
    if(!x)return ''
@@ -6365,6 +6412,7 @@ function caseWorkspace(root,db){
  }
  function schedule(id,kind,day){
   const x=db.investments.find(t=>t.id===id)
+  if(kind==='Serwis')return showService('serviceSchedule',id,planDefaultTime(day))
   open(x.client_id,id)
   if(kind==='Montaż'&&installationData(db,x)){
    editInstallation(db,x,root.querySelector('dialog'),esc,render)
@@ -6403,6 +6451,8 @@ function caseWorkspace(root,db){
     const allCases=cases(),cards=allCases.filter(i=>!selected||i.id===selected)
     const overview=tab==='Przegląd'
     const hasCases=allCases.length>0
+    const linked=linkedRecords(cards)
+    const timeline=[...items,...linked.activity].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
     const owner=clientOwner(client,db)
     const contact=clientPhone(client,esc),mail=clientEmail(client,esc)
     let details=''
@@ -6423,19 +6473,31 @@ function caseWorkspace(root,db){
       if(!x)details+='<div class="cx-row client-section"><h2>Inwestycje ('+cards.length+')</h2>'+(client.archived_at?'':button('+ Inwestycja','newCase'))+'</div>'+cards.map(project).join('')
       if(x)details+=offerPanel(items)+installationPanel(db,x,esc,date,button)
       if(overview){
-       const history=items.filter(a=>(a.done||!a.due_at)&&(!x||!a.quote)).slice(0,4)
+       const history=timeline.filter(a=>(a.done||!a.due_at&&!a.brief)&&(!x||!a.quote)).slice(0,4)
        details+='<div class="cx-row client-section"><h2>Ostatnie wpisy</h2>'+button('Cała aktywność','tab','Aktywność')+'</div>'+(history.map(line).join('')||empty('Brak wcześniejszych wpisów.'))
       }
     }else if(tab==='Do przypisania'){
       details=unlinked.map(a=>`<div class="cx-line"><div><small>${esc(a.kind)}</small><b>${esc(a.title)}</b></div>${button('Przypisz','link',a.source_key)}</div>`).join('')||empty('Wszystkie wpisy przypisane.')
+    }else if(tab==='Serwis'||tab==='Urządzenia'){
+      const old=items.filter(a=>tabs[tab].includes(a.kind))
+      details=linked.service?.page(tab)||linked.warning
+      if(old.length)details+='<h2>Wcześniejsze wpisy bez przypisania do systemu</h2>'+old.map(line).join('')
     }else{
-      const data=items.filter(a=>tabs[tab].includes(a.kind))
-      const shortcut={Notatki:'Notatka',Dokumenty:'Dokument',Urządzenia:'Urządzenie',Rozliczenia:'Płatność',Serwis:'Serwis'}
+      const data=(tab==='Aktywność'?timeline:items).filter(a=>tabs[tab].includes(a.kind))
+      const shortcut={Notatki:'Notatka',Dokumenty:'Dokument',Rozliczenia:'Płatność'}
       const add=shortcut[tab]
-      details='<div class="cx-row client-section"><h2>'+tab+' <em>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+(data.map(line).join('')||empty('Brak wpisów w tym zakresie.'))
+      const title=tab==='Rozliczenia'?'Ręcznie zarejestrowane wpłaty':tab==='Dokumenty'?'Zarejestrowane dokumenty':tab
+      const extra=tab==='Rozliczenia'?
+       (linked.payments?'<h2>Zaliczki z realizacji</h2>'+linked.payments+'<p>Wpłaty wpisane ręcznie i zaliczki z realizacji są pokazane osobno. Mogą dotyczyć tej samej płatności.</p>':'')+(linked.service?.charges()||''):
+       tab==='Dokumenty'&&linked.documents?'<h2>Umowy i OWS z realizacji</h2>'+linked.documents:''
+      details=(['Aktywność','Rozliczenia'].includes(tab)?linked.warning:'')+extra+
+       '<div class="cx-row client-section"><h2>'+title+' <em>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+
+       (data.map(line).join('')||empty(tab==='Rozliczenia'?'Brak ręcznie zarejestrowanych wpłat.':tab==='Dokumenty'?'Brak dodatkowych dokumentów.':'Brak wpisów w tym zakresie.'))
     }
-    if(!x&&typeof ServiceDesk!=='undefined'&&['Urządzenia','Serwis'].includes(tab)&&allCases.length)details='<div class="ip"><h2>Baza urządzeń</h2>'+allCases.map(i=>'<div class="cx-line"><div><b>'+esc(i.title)+'</b><small>'+esc(i.address)+' · Systemy aktywne '+(db.svcSystems||[]).filter(s=>s.investment_id===i.id&&!s.archived).length+'</small></div>'+button('Otwórz serwis','serviceJob',i.id)+'</div>').join('')+'</div>'+details
-    if(x&&typeof ServiceDesk!=='undefined'&&['Przegląd','Urządzenia','Serwis'].includes(tab))details=ServiceDesk.panel(db,x,button,esc)+details
+    if(hasCases&&overview){
+     if(linked.warning)details=linked.warning+details
+     else if(x)details=ServiceDesk.panel(db,x,button,esc)+details
+    }
     if(db.settle&&x&&['Przegląd','Inwestycje','Rozliczenia'].includes(tab)){
      details='<div class="fin-action">'+button('Wynik inwestycji','jobResult',x.id)+'<small>Koszty i faktury podwykonawców · prywatne</small></div>'+details
     }else if(db.settle&&!x&&tab==='Rozliczenia'&&hasCases)details='<p>Wybierz inwestycję w polu „Zakres”, aby otworzyć jej prywatne koszty.</p>'+details
@@ -6449,9 +6511,9 @@ function caseWorkspace(root,db){
       '<small>Telefon</small>'+(contact||'—')+'<small>E-mail</small>'+(mail||'—')+
       '<small>'+(client.client_type==='company'?'Adres siedziby':'Adres klienta')+'</small>'+(esc(client.address)||'—')+
       (client.notes?'<h2>Informacje o kliencie</h2><div class="client-notes">'+esc(client.notes)+'</div>':'')+
-      (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia',x?'serviceJob':'tab',x?x.id:t==='Serwis'?'Serwis':'Urządzenia'):button(t,'activity',t)).join('')+'</div>':'')+
+      (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia','tab',t==='Serwis'?'Serwis':'Urządzenia'):t==='Montaż'&&x&&installationData(db,x)?button(t,'installation',x.id):button(t,'activity',t)).join('')+'</div>':'')+
       (db.old?button('Poprzednia karta','old'):'')+'</aside>'
-    const back=fromInvestments?button('← Inwestycje','backInvestments'):button('← Lista klientów','backClients')
+    const back=(x?button('Karta klienta','client',client.id):'')+(fromInvestments?button('← Inwestycje','backInvestments'):button('← Lista klientów','backClients'))
     content='<div class="cx-row"><small>'+(x?'Inwestycje　 /　 Karta inwestycji':'Klienci　 /　 Karta klienta')+'</small><div class="cx-buttons">'+back+tools+'</div></div>'+
      '<div class="cx-head client-head"><div class="cx-row"><div><h1>'+esc(client.name)+'</h1><span>'+esc([client.client_type==='company'?'Firma':'Osoba prywatna',owner==='Do przydzielenia'?owner:owner?'Opiekun · '+owner:''].filter(Boolean).join('　·　'))+'</span>'+
      ((contact||mail)?'<div class="client-links">'+[contact,mail].filter(Boolean).map(s=>'<div>'+s+'</div>').join('')+'</div>':'')+'</div><div class="cx-buttons">'+quick+'</div></div></div>'+
@@ -6589,10 +6651,8 @@ function caseWorkspace(root,db){
    Zadanie:['Dodaj zadanie','Co trzeba zrobić?','np. Sprawdzić dostępność urządzenia','Termin wykonania'],
    Wizja:['Umów wizję lokalną','Zakres wizji','np. Pomiar trasy instalacji','Termin wizji'],
    Montaż:['Zaplanuj montaż','Zakres montażu','np. Montaż dwóch jednostek','Termin montażu'],
-   Serwis:['Umów serwis','Zakres serwisu','np. Przegląd gwarancyjny','Termin serwisu'],
    Notatka:['Dodaj notatkę','Treść notatki','np. Klient prosi o biały model'],
    Dokument:['Zarejestruj dokument','Nazwa lub numer dokumentu','np. Umowa UM/015/2026'],
-   Urządzenie:['Zarejestruj urządzenie','Model i numer seryjny','np. Daikin Perfera, nr ABC123'],
    Oferta:['Zarejestruj starszą wycenę','Numer lub nazwa oferty','np. IN/058/12/2026',null,'Cena całego wariantu z VAT (zł)'],
    Płatność:['Zarejestruj wpłatę','Tytuł wpłaty','np. Zaliczka za montaż',null,'Otrzymana kwota (zł)']
   }
@@ -6687,6 +6747,7 @@ function caseWorkspace(root,db){
      const investment_id=read('investment_id')
      if(!cases().some(x=>x.id===investment_id))throw Error('Nieprawidłowa inwestycja.')
      const kind=record?.kind||read('kind')
+     if(!record&&!Object.hasOwn(actionLabels,kind))return fail('Dodaj system lub wizytę w zakładce Serwis.')
      const row={id,client_id:client.id,investment_id,kind,title:record?.title||read('title'),amount_cents:record?record.amount_cents??null:['Oferta','Płatność'].includes(kind)?Math.round(Number(read('amount'))*100):null,due_at:record?.due_at||(read('due_at')?new Date(read('due_at')).toISOString():null),created_at:record?.created_at||new Date().toISOString(),done:record?.done||false,source_key:record?.source_key||null}
      await db.create('actions',row);selected=investment_id
     }
@@ -6736,10 +6797,7 @@ function caseWorkspace(root,db){
    return eventForm(root,db,esc,schedule,day,key=>{db.calendarDay=key;render()},cmd==='newTask',db.events?.find(t=>t.id===key))
   }
   if(cmd==='doneEvent'){const t=db.events.find(t=>t.id===key);return update('events',t,{done:!t.done})}
-  if(['serviceJob','serviceImport','serviceOpen','servicePage'].includes(cmd)){
-   db.svcTarget=cmd==='serviceOpen'?{system:key}:cmd==='servicePage'?{group:key}:{job:key,group:cmd==='serviceImport'?'import':'all'}
-   return navigate('Serwis')
-  }
+  if(['serviceJob','serviceImport','serviceOpen','servicePage','serviceNew','serviceVisit'].includes(cmd))return showService(cmd,key)
   if(cmd==='jobResult'&&db.settle&&current()?.id===key)return JobResult.open(db,current(),root,esc)
   if(cmd==='installation')return editInstallation(db,db.investments.find(x=>x.id===key),root.querySelector('dialog'),esc,render)
   if(cmd==='start')return chooseProject(db.investments,null,true)
