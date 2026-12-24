@@ -1936,7 +1936,7 @@ function airText(p,value,esc){
 function acWarning(p){
  if(p?.marka!=='Gree')return ''
  if(p.seria==='Fairy'&&/^GWH\d{2}AV[CDE]/.test(p.kod))return 'Sprawdź kod przed wyceną. Kod z serii Airy przy modelu Fairy.'
- if(p.seria==='Pular'&&p.color==='biały'&&/^PU\d\dSI$/.test(p.specs?.order_code))return 'Wariant Shiny. Potwierdź wykończenie przed zamówieniem.'
+ if(p.seria==='Pular'&&p.color==='biały'&&/^PU\d\dS$/.test(p.specs?.order_code))return 'Wariant Shiny. Potwierdź wykończenie przed zamówieniem.'
  if(p.seria==='Fairy')return 'Seria z cennika letniego. Potwierdź dostępność przed zamówieniem.'
  if(p.seria==='Clivia'&&p.kod==='GWH09AUCXB-K6DNA1A/I'&&+p.moc_kw>3)return 'Sprawdź kod przed wyceną. Oznaczenie 09 nie odpowiada mocy.'
  return ''
