@@ -1,0 +1,99 @@
+// Isolated layout check. Only sample fixtures and local scripts.
+const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
+const widths=[320,360,390,430,540,640,768,850,860,1024,1100,1120,1280,1366,1440,1536,1920]
+const html=fs.readFileSync('index.html','utf8')
+const cutoff=html.indexOf("const project='https://")
+assert(cutoff>0)
+const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; connect-src \'none\'">')
+.replace(/<script src="\.\/([^"?]+)(?:\?[^"]*)?"><\/script>/g,(_,name)=>'<script>'+fs.readFileSync(name,'utf8')+'</script>')
+.replace(/<link rel="stylesheet" href="\.\/crm-visual-v1\.css" media="screen">/,()=>'<style>'+fs.readFileSync('crm-visual-v1.css','utf8')+'</style>')
+assert(!local.includes('supabase.co/'))
+async function tests(){
+ const root=document.querySelector('main'),q=s=>root.querySelector(s)
+ document.body.classList.add('online')
+ document.querySelector('#notice').textContent='Zespół 4Climat'
+ const ago='2026-03-16T10:00:00Z', later='2027-03-16T10:00:00Z'
+ const clients=['A','B','C'].map(id=>({id,name:'Firma '+id,owner_id:'op',client_type:'company',email:'kontakt-'+id+'@example.invalid',created_at:ago}))
+ const investments=['A1','A2','B1'].map(id=>({id,client_id:id[0],title:'Obiekt '+id,address:'Przykładowa 12, 50-000 Wrocław',scope:['Split'],stage:'Zaakceptowana',created_at:ago}))
+ const actions=investments.flatMap(x=>['Kontakt','Wizja','Zadanie','Dokument','Notatka','Płatność','Oferta'].map((kind,i)=>({
+    id:kind+x.id,client_id:x.client_id,investment_id:x.id,title:kind+'-'+x.id,kind,created_at:ago,due_at:i<3?later:null,done:i>=3,amount_cents:14000,
+    ...(kind==='Oferta'?{accepted_variant:0,quote:{vat:8,version:1,series:'seria'+x.id,variants:[{name:'Pakiet-'+x.id,systems:[{type:'Split',label:'Salon-'+x.id,rate:0,length:3,items:[{qty:1,name:'Mod-'+x.id,brand:'Sprzęt',device:true,price:2000,extra:0,discount:0,card:{specs:{iu_code:'IN-'+x.id,ou_code:'OUT-'+x.id}}}]}]}]}}:{})
+ })))
+ const plans=investments.map(x=>({id:x.id,offer_id:'Oferta'+x.id,variant:0,contractor:'Ekipa-'+x.id,contractor_id:'E'+x.id,confirmed:true,finished:true,scheduled_at:ago,basis:'Umowa',orders:{},paid_cents:145600,paid_on:'2026-01-03'}))
+ const contractors=plans.map(p=>({id:p.contractor_id,name:p.contractor,active:true}))
+ const db=caseStore({clients,investments,actions,plans,contractors,events:[],calendarOwner:'op',advisor:'Doradca',splits:[]},async(t,r,p)=>({...r,...p}))
+ const systems=investments.map(x=>({id:'sys'+x.id,investment_id:x.id,label:'Klimatyzacja-'+x.id,category:'Split',brand:'Test',units:[{role:'Wewnętrzna',room:'Pokój',model:'Model',serial:'SN-'+x.id}],installed_on:'2026-09-10',period_months:12}))
+ const visits=systems.flatMap(s=>['planned','done'].map(status=>({id:status+s.id,kind:'Przegląd',system_id:s.id,description:'Wizyta',status,scheduled_at:status==='planned'?later:ago,completed_at:status==='done'?ago:null,amount_cents:45500})))
+ await ServiceDesk.connect(db,async()=>[],async t=>t.startsWith('crm_service_systems')?systems:visits)
+ await db.loadService()
+ const work=caseWorkspace(root,db),tick=()=>new Promise(r=>setTimeout(r,0))
+ const cmd=async(c,k)=>{const target=q('[data-cmd="'+c+'"][data-key="'+k+'"]');if(!target)throw Error('Missing button '+c);await root.onclick({target,detail:1});await tick()}
+ const results={width:innerWidth,views:0,controls:0,failures:[],review:[]}
+ const rect=x=>x.getBoundingClientRect(),yes=x=>x&&rect(x).height>0&&rect(x).width>0
+ const inspect=async(name,f)=>{
+  try{
+   await f();await tick()
+   const fail=reason=>results.failures.push(name+' '+reason)
+   if(!q('.cx')&&!q('.cb'))fail('empty')
+   const sw=document.documentElement.scrollWidth
+   if(sw>innerWidth+2)fail('page overflow '+sw)
+   for(const b of root.querySelectorAll('button,input,select,textarea')){
+    if(!yes(b))continue
+    results.controls++
+    const a=rect(b),next=b.nextElementSibling
+    let scrolled=false
+    for(let p=b.parentElement;p&&p!==document.body;p=p.parentElement){
+     if(['auto','scroll'].includes(getComputedStyle(p).overflowX)&&p.scrollWidth>p.clientWidth+1&&rect(p).right<=innerWidth+2){scrolled=true;break}
+    }
+    const label=b.matches('button')?b.innerText.trim().slice(0,32):b.tagName
+    if(!scrolled&&(a.left< -2||a.right>innerWidth+2))fail('outside '+label)
+    if(b.matches('button')&&yes(next)&&next.matches('button,input,select')&&Math.min(a.right,rect(next).right)>Math.max(a.left,rect(next).left)+1&&Math.min(a.bottom,rect(next).bottom)>Math.max(a.top,rect(next).top)+1)fail('overlap '+label)
+    if(b.matches('button')&&(b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+3)&&!b.closest('.plan-day'))results.review.push(name+' clip '+label)
+   }
+   for(const a of root.querySelectorAll('.quote-actions,.q-layout article>h2+.cx-buttons,.cx-tabs,.sv-actions,.customer-filters,.cb-cats,.cx-buttons')){
+    const bb=[...a.children].filter(x=>x.matches('button')&&yes(x))
+    if(bb.length<3)continue
+    const map=new Map()
+    for(const b of bb){const k=Math.round(rect(b).top);map.set(k,(map.get(k)||0)+1)}
+    const rows=[...map.values()]
+    if(rows.length>1&&rows.at(-1)===1&&rows.some(x=>x>=2)&&rect(bb.at(-1)).width<rect(a).width*.85){
+     const msg=name+' isolated '+bb.at(-1).innerText.slice(0,30)
+     if(a.matches('.quote-actions,.q-layout article>h2+.cx-buttons'))fail(msg)
+     else results.review.push(msg)
+    }
+   }
+   if(name==='heat'){
+    const box=q('.quote-actions'),buttons=box.querySelectorAll('button')
+    if(buttons.length!==5||getComputedStyle(box).display!=='grid')fail('quote grid')
+    const rate=rect(q('[data-rate]')),price=rect(q('[data-field=install]'))
+    if(Math.abs(rate.left-price.left)>2&&Math.abs(rate.top-price.top)>1)fail('fields do not align')
+    results.quote=[Math.round(rect(box).width),new Set([...buttons].map(b=>rect(b).top)).size,Math.round(price.top-rate.top)]
+   }
+   results.views++
+  }catch(error){results.failures.push(name+' '+error.message.slice(0,80))}
+ }
+ for(const v of ['Pulpit','Klienci','Inwestycje','Lejek sprzedaży','Kalendarz','Podwykonawcy','Serwis','Zadania','Oferty','Katalog produktów'])await inspect(v,()=>work.navigate(v))
+ work.open('A')
+ for(const t of ['Przegląd','Inwestycje','Oferty','Aktywność','Kontakty','Notatki','Dokumenty','Urządzenia','Serwis','Rozliczenia'])await inspect('Karta '+t,()=>cmd('tab',t))
+ await inspect('Inwestycja',async()=>{work.open('A');await cmd('pick','A1')})
+ await inspect('Notatka',async()=>{work.open('A');await cmd('activity','Notatka')})
+ await inspect('System',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceOpen','sysA2')})
+ await inspect('Wizyta',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceVisit','sysA1')})
+ await inspect('Nowy system',async()=>{work.open('A');await cmd('tab','Urządzenia');await cmd('serviceNew','A2')})
+ db.drafts={list:async()=>[]};db.catalogue=[['Pompa ciepła'],['Split'],['Klimatyzacja kanałowa']];db.readAcRates=()=>({})
+ const offer=scope=>openQuote(root,db,clients[0],{...investments[0],scope},null,()=>{},s=>String(s??''))
+ await inspect('heat',()=>offer(['Pompa ciepła']))
+ await inspect('quote',()=>offer(['Split','Pompa ciepła']))
+ await inspect('multi',()=>offer(['Multisplit','Klimatyzacja kanałowa','Rekuperacja','Inne']))
+ parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
+}
+const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
+const wrap='<!doctype html><meta charset="utf-8"><body><script>const sizes='+JSON.stringify(widths)+', results=[];function next(){const f=document.createElement("iframe");f.width=sizes.shift();f.height=920;f.style.border="0";f.srcdoc='+JSON.stringify(doc).replace(/</g,'\\u003c')+';document.body.replaceChildren(f)} window.onmessage=e=>{if(e.source!==document.querySelector("iframe")?.contentWindow)return;results.push(e.data);if(sizes.length)next();else document.body.textContent="MEASUREMENTS="+encodeURIComponent(JSON.stringify(results))+";END"};next()</script>'
+fs.writeFileSync('measure.html',wrap)
+const out=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--virtual-time-budget=90000','--dump-dom','file://'+process.cwd()+'/measure.html'],{encoding:'utf8',timeout:145000,maxBuffer:16000000})
+const data=out.match(/<body>MEASUREMENTS=([^;]+);END/)
+assert(data,'missing measurements')
+const rows=JSON.parse(decodeURIComponent(data[1]))
+for(const r of rows)console.log(JSON.stringify(r))
+assert.deepEqual(rows.map(r=>r.width),widths)
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===28&&r.controls>150))

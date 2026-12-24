@@ -1,0 +1,17 @@
+name: CRM layout check
+on:
+  push:
+    branches:
+      - qa/crm-layout-fd274029
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check CRM modules and quote actions in Chrome
+        run: node qa/layout.cjs
