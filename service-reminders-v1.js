@@ -138,7 +138,8 @@ const ServiceReminders=(()=>{
    if(!d)return '<div class="rm-box">Dane systemu są niedostępne. Odśwież kartę klienta.</div>'
    const active=d.active&&d.matches&&d.valid&&d.status!=='archive'
    const canEnable=d.valid&&d.status!=='archive'
-   const options=[7,14,30].map(n=>'<option value="'+n+'" '+(n===d.days?'selected':'')+'>'+n+' dni przed terminem</option>').join('')
+   const advance=!d.revision&&!active&&db.settings?.service.advance||d.days
+   const options=[7,14,30].map(n=>'<option value="'+n+'" '+(n===advance?'selected':'')+'>'+n+' dni przed terminem</option>').join('')
    const canDraft=canEnable&&d.due&&d.target&&!d.booked&&(!d.attempt||d.my_draft)
    const draft=d.attempt==='draft'
    const paused=draft?'<p class="rm-alert">'+(d.my_draft?'Szkic ręczny. Wysyłka automatyczna dla tego terminu jest zablokowana. Po wysłaniu potwierdź to poniżej.':'Inny pracownik przygotowuje tę wiadomość. Wysyłka automatyczna jest zablokowana.')+'</p>':''
