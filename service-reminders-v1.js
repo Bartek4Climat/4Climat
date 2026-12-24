@@ -1,4 +1,4 @@
-function serviceLetter(text,logo,protocol=''){
+function serviceLetter(text,logo,protocol='',equipment=null){
  const e=s=>String(s??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]))
  const table=rows=>'<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt">'+rows+'</table>'
  const cell=(body,style='',attrs='')=>'<td valign="middle" '+attrs+' style="font-family:Arial,sans-serif;font-size:15px;line-height:22px;color:#183852;overflow-wrap:anywhere;word-break:normal;padding:8px 12px;'+style+'">'+body+'</td>'
@@ -16,12 +16,24 @@ function serviceLetter(text,logo,protocol=''){
  )),'padding:0','bgcolor="#ffffff" data-section="masthead"')+
  block('<b>'+title+'</b>','padding:2px 12px 12px;font-size:23px;line-height:28px;color:#103450;border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
  const center=raw.split(/\n{2,}/).filter(Boolean).map((part,i)=>{
+   if(!protocol&&equipment&&part===equipment.plain&&Array.isArray(equipment.items)&&equipment.items.length){
+    const small='font-size:12px;line-height:17px;color:#456079;font-weight:700;padding:7px 8px;border-bottom:1px solid #d5e4ed'
+    const style='font-size:13px;line-height:18px;padding:8px;word-break:break-word;overflow-wrap:anywhere;border-bottom:1px solid #d5e4ed'
+    const field=v=>v?e(v):'<span style="color:#627489">Nie podano</span>'
+    const rows=equipment.items.map((u,k)=>{
+     const pos='<b>'+(k+1)+'. '+e(u.role||'Jednostka')+'</b>'+(u.room?'<br><span style="color:#456079">'+e(u.room)+'</span>':'')
+     return row(cell(pos,style,'width="39%"'),cell(field(u.model),style,'width="29%"'),cell(field(u.serial),style,'width="32%"'))
+    }).join('')
+    const columns=row(cell('Jednostka',small,'width="39%" bgcolor="#f1f5f9"'),cell('Model',small,'width="29%" bgcolor="#f1f5f9"'),cell('Numer seryjny',small,'width="32%" bgcolor="#f1f5f9"'))
+    return block('<b style="color:#103450;font-size:16px">'+e(equipment.name)+'</b>','padding:1px 12px 8px','data-section="equipment-title"')+
+     block(table(columns+rows),'padding:0 4px 10px','data-section="equipment"')
+   }
    let out=e(part).replace(/\n/g,'<br>')
    if(due)out=out.replace(due,'<b style="color:#006e69">'+due+'</b>')
    if(!protocol&&(part.startsWith('Koszt przeglądu ')||part.startsWith('Przegląd jest bezpłatny.'))){
     const labels=part.split('\n'),amount=labels[0].match(/^Koszt przeglądu wynosi ([\d ,]+ zł brutto) \(w tym 23% VAT\)\.$/)
-    const cost=amount?'<b style="font-size:18px;color:#103450">'+e(amount[1])+'</b><br><span style="font-size:13px;color:#456079">w tym 23% VAT</span>':e(labels[0])
-    const price=cell('<b style="color:#006e69;font-size:13px">Koszt przeglądu</b><br>'+cost,'padding:10px 12px;line-height:21px','width="44%"')
+    const cost=amount?'<b style="font-size:18px;color:#103450">'+e(amount[1]).replace(/(\d)(?=(\d{3})+(?:[, ]|$))/g,'$1 ')+'</b><br><span style="font-size:13px;color:#456079">w tym 23% VAT</span>':e(labels[0])
+    const price=cell('<b style="color:#006e69;font-size:13px">'+(equipment?.multi?'Koszt przeglądu całego systemu':'Koszt przeglądu')+'</b><br>'+cost,'padding:10px 12px;line-height:21px','width="44%"')
     const payment=labels[1]?cell('<b style="color:#006e69;font-size:13px">Forma płatności</b><br>'+e(labels[1].replace(/^Płatność przelewem/,'Przelew').replace(/\.$/,'')),'padding:10px 12px;line-height:21px;border-left:2px solid #fff','width="56%"'):''
     return block(table(row(price,payment)),'padding:0;border-bottom:10px solid white','bgcolor="#f1f5f9" data-section="payment"')
    }
@@ -72,6 +84,14 @@ const ServiceReminders=(()=>{
   const current=()=>rows.find(d=>d.id===selected)
   const setup=()=>!selected&&!job&&!scope
   const pending=()=>['queued','processing'].includes(desk?.probe?.state)
+  const examples=()=>desk?.examples?.length?desk.examples:[desk.sample]
+  let exampleIndex=0
+  function examplePanel(){
+   const list=examples()
+   if(!list[exampleIndex])exampleIndex=0
+   const picker=list.length>1?'<label class="rm-field">Przykładowy system<select name="rm-example">'+list.map((m,i)=>'<option value="'+i+'" '+(i===exampleIndex?'selected':'')+'>'+e(m.equipment?.name||'Split')+'</option>').join('')+'</select></label>':''
+   return '<details><summary>Przykładowe przypomnienie</summary><p>Przykładowe jednostki i numery seryjne. Pobranie wzoru nie uruchamia wysyłki.</p>'+picker+'<div class="rm-example">'+letter(list[exampleIndex])+'</div><div class="rm-actions">'+btn('sample','Pobierz wzór (.eml)')+btn('msample','Wzór do Outlooka (.4climat)')+'</div></details>'
+  }
   function globalSettings(){
    const p=desk.probe
    const tested=desk.can_enable
@@ -87,7 +107,7 @@ const ServiceReminders=(()=>{
     controls+='<div class="rm-actions">'+btn('verify','Sprawdź połączenie',false,pending())+btn('test','Wyślij test do 4Climat',false,pending()||['missing','auth','offline'].includes(p?.state))+(desk.enabled?btn('pause','Wstrzymaj wysyłkę'):btn('enable','Włącz wysyłkę',true,!tested))+'</div>'
     controls+='<p class="rm-tiny">Ostatnia kontrola harmonogramu · '+e(time(desk.last_tick))+'</p>'
    }else if(!desk.enabled)controls='<p>Można zapisać ustawienia systemu. Wysyłkę uruchamia osoba zarządzająca w module Serwis.</p>'
-   if(setup()&&desk.sample)controls+='<details><summary>Przykładowe przypomnienie</summary><p>Wzór dla klimatyzacji. Poniższe pliki mają przykładową datę i adres firmowy. Pobranie nie uruchamia wysyłki.</p>'+letter(desk.sample)+'<div class="rm-actions">'+btn('sample','Pobierz wzór (.eml)')+btn('msample','Wzór do Outlooka (.4climat)')+'</div></details>'
+   if(setup()&&desk.sample)controls+=examplePanel()
    return '<section class="rm-box">'+global+info+controls+'</section>'
   }
   function status(d){return d.attempt||d.status}
@@ -97,7 +117,7 @@ const ServiceReminders=(()=>{
    q('.rm-results').innerHTML=filtered.map(d=>'<div class="rm-line rm-flex"><div class="rm-info"><b>'+e(d.name)+'</b><small>'+e([d.title,d.system].filter(Boolean).join(' · '))+'</small><small>Przegląd · '+e(date(d.due))+'</small></div>'+badge(status(d))+btn('item:'+d.id,'Szczegóły')+'</div>').join('')||'<p>Brak pasujących systemów.</p>'
   }
   function letter(msg){
-   const content=serviceLetter(msg.body,quoteAssets['logo.jpg'])
+   const content=serviceLetter(msg.body,quoteAssets['logo.jpg'],'',msg.equipment)
    return '<div class="rm-copy"><small>Temat · '+e(msg.subject)+'</small>'+content.html+'</div>'
   }
   function amount(d){
@@ -143,11 +163,17 @@ const ServiceReminders=(()=>{
    const list='<section class="rm-box"><h3>Systemy · '+rows.length+'</h3>'+
     (rows.length?'<input type="search" class="rm-search" aria-label="Wyszukaj system" placeholder="Klient, inwestycja, urządzenie lub status" value="'+e(search)+'"><div class="rm-results"></div>':'<p>Nie ma jeszcze systemów. Dodaj urządzenia do inwestycji na karcie klienta, a następnie ustaw termin przeglądu.</p>')+'</section>'
    body.innerHTML=(selected&&!fixed?'<div class="rm-hint">'+btn('back','← Wszystkie systemy')+'</div>':'')+globalSettings()+(selected?detail(current()):list)
+   const picker=q('[name=rm-example]')
+   if(picker)picker.onchange=()=>{
+    exampleIndex=Number(picker.value)
+    q('.rm-example').innerHTML=letter(examples()[exampleIndex])
+    note.textContent=''
+   }
    if(!selected&&rows.length){results();q('.rm-search').oninput=ev=>{search=ev.target.value;results()}}
    dlg.scrollTop=0
   }
   function download(d,desktop){
-   const content=serviceLetter(d.preview.body,quoteAssets['logo.jpg'])
+   const content=serviceLetter(d.preview.body,quoteAssets['logo.jpg'],'',d.preview.equipment)
    const to=d.email,subject=d.preview.subject
    const raw=desktop?JSON.stringify({to,subject,...mailDesktop(content,[])}):mailFile(to,subject,content,[])
    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([raw],{type:desktop?'application/octet-stream':'message/rfc822'}))
@@ -186,7 +212,8 @@ const ServiceReminders=(()=>{
    if(!desk)return
    if(['sample','msample'].includes(cmd)&&setup()&&desk.sample){
     try{
-     download({email:'kontakt@4climat.pl',due:'WZOR',preview:{...desk.sample,subject:'[WZÓR] '+desk.sample.subject}},cmd==='msample')
+     const sample=examples()[exampleIndex]
+     download({email:'kontakt@4climat.pl',due:exampleIndex?'Multi-Split-'+(exampleIndex+1)+'plus1-WZOR':'WZOR',preview:{...sample,subject:'[WZÓR] '+sample.subject}},cmd==='msample')
      note.textContent='Pobrano wzór. Nie wysłano wiadomości.'
     }catch{note.textContent='Nie udało się przygotować wzoru. Odśwież CRM.'}
     return
