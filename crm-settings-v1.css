@@ -147,3 +147,13 @@
  .st .tm-person .tm-actions button{flex-basis:90px}
  .st .tm-heading button{font-size:12px}
 }
+
+@media screen{
+ .cx .cx-buttons:has(>button[data-cmd=assignClient]){gap:7px;flex:1 1 auto;justify-content:flex-end}
+ .cx .cx-buttons:has(>button[data-cmd=assignClient])>button{flex:1 1 auto;min-height:40px}
+}
+@media screen and (max-width:680px){
+ .cx .cx-buttons:has(>button[data-cmd=assignClient]){flex-basis:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .cx .cx-buttons:has(>button[data-cmd=assignClient])>button{width:100%;padding-inline:6px;white-space:normal}
+ .cx .cx-buttons:has(>button[data-cmd=assignClient])>button:last-child:nth-child(odd){grid-column:1/-1}
+}

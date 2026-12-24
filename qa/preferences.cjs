@@ -276,6 +276,12 @@ async function tests(){
  work.open('A')
  for(const t of ['Przegląd','Inwestycje','Oferty','Aktywność','Kontakty','Notatki','Dokumenty','Urządzenia','Serwis','Rozliczenia'])await inspect('Karta '+t,()=>cmd('tab',t))
  await inspect('Inwestycja',async()=>{work.open('A');await cmd('pick','A1')})
+ await inspect('Karta kierownika',async()=>{
+  db.history=async()=>[];db.saveClient=async()=>{};db.manageCard=async()=>{}
+  work.open('A');await cmd('pick','A1')
+  check(q('[data-cmd=assignClient]')&&q('[data-cmd=mergeCards]'),'manager tools')
+ })
+ delete db.history;delete db.saveClient;delete db.manageCard
  await inspect('Notatka',async()=>{work.open('A');await cmd('activity','Notatka')})
  await inspect('System',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceOpen','sysA2')})
  await inspect('Wizyta',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceVisit','sysA1')})
@@ -296,4 +302,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===53&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===54&&!r.review.length&&r.controls>150))
