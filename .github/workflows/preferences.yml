@@ -1,0 +1,17 @@
+name: Test interfejsu 4Climat
+on:
+  push:
+    branches:
+      - qa/interfejs-e36595c9
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/preferences.cjs
+        name: Chrome • menu, wyszukiwanie i powiadomienia na danych testowych

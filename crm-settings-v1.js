@@ -498,7 +498,7 @@ const CrmSettings=(()=>{
    const rm='<button type="button" data-st="remind">Przypomnienia e-mail</button>'
    if(k==='profile')return '<div class="st-preview"></div>'
    if(k==='look')return note('Podgląd działa od razu. Ustawienie systemowe ograniczające ruch ma pierwszeństwo. Motyw nie wpływa na dokumenty ani wiadomości.')
-   if(k==='notifications')return note('Podpowiedź terminu pojawi się przy oznaczaniu oferty jako wysłanej. Zatwierdzony kontakt trafi na kartę klienta i do kalendarza. Istniejący termin ma pierwszeństwo.')+row('Przypomnienia serwisowe','Wysyłka, terminy i zgody klientów.',rm)
+   if(k==='notifications')return '<label class="ui-pop-choice" data-pop-pref><input type="checkbox"><span>Wyskakujące powiadomienia w CRM<small>Ustawienie dla tego urządzenia zapisuje się od razu. Wyłączenie pozostawia licznik pod dzwonkiem.</small></span></label>'+note('Podpowiedź terminu pojawi się przy oznaczaniu oferty jako wysłanej. Zatwierdzony kontakt trafi na kartę klienta i do kalendarza. Istniejący termin ma pierwszeństwo.')+row('Przypomnienia serwisowe','Wysyłka, terminy i zgody klientów.',rm)
    if(k==='company')return note('Zmiana nazwy lub kontaktu nie zmienia konta pocztowego, z którego wysyłasz wiadomości.')
    if(k==='quotes')return note('Numerację prowadzi wspólny licznik CRM. Zaliczka wynosi 50%. VAT za przeglądy pozostaje na poziomie 23%.')
    if(k==='pricing')return note('Cena indywidualna na karcie urządzenia ma pierwszeństwo. Zmiana cennika obejmie także przyszłe przypomnienia dla istniejących systemów bez własnej ceny.')+row('Montaż i prace dodatkowe','Wspólny cennik netto w katalogu produktów.',btn('work','Otwórz cennik'))+row('Rabaty i promocje','Reguły cen sprzedaży dla produktów.',btn('rules','Reguły cen'))
@@ -550,6 +550,8 @@ const CrmSettings=(()=>{
    box.unsaved=()=>dirty||busy||!!q('[data-team-host]')?.changes?.()
    box.prepareLeave=leave
    box.onclick=click
+   const popChoice=q('[data-pop-pref]')
+   if(popChoice&&typeof CrmNotifications!=='undefined')CrmNotifications.preference?.(popChoice,db.calendarOwner)
    const teamArea=q('[data-team-host]')
    if(teamArea){
     if(typeof CrmTeam==='undefined')teamArea.textContent='Nie wczytano panelu pracowników. Odśwież CRM.'
