@@ -73,6 +73,7 @@
  #ui-account summary .ui-avatar{display:grid;place-items:center;border-radius:50%;background:#102e48;color:#f5fdff;font-weight:650;font-size:13px;height:35px;width:35px}
  body.pref-dark #ui-account summary .ui-avatar{background:#264b67}
  #ui-account[open] summary svg{rotate:180deg}
+ #ui-account:not([open]) .ui-profile-menu,.ui-tools:not([open])>div{display:none}
  .ui-profile-menu,.ui-tools>div{
   position:absolute;right:0;top:calc(100% + 7px);z-index:12;width:min(270px,86vw);padding:7px;
   background:var(--ui-paper);color:var(--ui-ink);border:1px solid var(--ui-edge);border-radius:14px;
@@ -297,6 +298,12 @@
  #ui-results [role=option]{grid-template-columns:minmax(0,1fr) 18px;gap:4px 8px}
  #ui-results .ui-kind{grid-column:1/-1}
  #nt-pop{right:12px;bottom:max(14px,env(safe-area-inset-bottom));width:calc(100vw - 24px)}
+}
+@media screen and (min-width:851px) and (prefers-reduced-motion:no-preference){
+ body.online.ui-ready:not(.pref-still)>nav#crm-menu{transition:width .22s var(--ui-ease)}
+ body.online.ui-ready:not(.pref-still)>:is(header,main){transition:margin-left .22s var(--ui-ease)}
+ body.online.ui-ready:not(.pref-still):not(.ui-compact)>nav#crm-menu>button span{animation:ui-reveal .23s var(--ui-ease)}
+ @keyframes ui-reveal{from{opacity:0;translate:-6px 0}to{opacity:1;translate:0}}
 }
 @media screen and (prefers-reduced-motion:no-preference){
  .ui-ready:not(.pref-still) :is(#ui-account,.ui-tools)[open]>div,

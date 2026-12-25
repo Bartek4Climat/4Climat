@@ -10,7 +10,7 @@ const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset
  .replace('<link rel="stylesheet" href="./crm-settings-v1.css?v=alerts1" media="screen">',()=>'<style>'+fs.readFileSync('crm-settings-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-collaboration-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-collaboration-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-notifications-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-notifications-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-interface-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-interface-v1.css','utf8')+'</style>')
+ .replace('<link rel="stylesheet" href="./crm-interface-v1.css" media="all">',()=>'<style>'+fs.readFileSync('crm-interface-v1.css','utf8')+'</style>')
 assert(!local.includes('supabase.co/'))
 async function tests(){
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
@@ -140,10 +140,12 @@ async function tests(){
  ClimatUI.bind(db,r=>work.open(r.client,r.job,r.tab))
  const globalFind=document.querySelector('#ui-global'),finder=document.querySelector('#ui-find'),input=finder.querySelector('input')
  await inspect('Menu i karta',async()=>{
-  work.open('A')
+  db.history=async()=>[];db.saveClient=async()=>{}
+  work.open('A');delete db.history;delete db.saveClient
   check(q('.ui-client-avatar')&&document.querySelectorAll('body>nav button').length===11,'navigation')
   if(innerWidth>850){
-   check(yes(document.querySelector('.ui-unit svg')),'unit')
+   const unit=document.querySelector('.ui-unit svg')
+   check(yes(unit)&&rect(unit).bottom<=innerHeight+1,'unit')
    const fold=document.querySelector('#ui-fold')
    fold.click();await new Promise(r=>setTimeout(r,270))
    check(fold.getAttribute('aria-expanded')==='false','collapse')
@@ -152,6 +154,7 @@ async function tests(){
    check(fold.getAttribute('aria-expanded')==='true','expand')
   }
   const account=document.querySelector('#ui-account')
+  check(!yes(document.querySelector('#logout')),'closed profile')
   account.querySelector('summary').click()
   check(account.open&&yes(document.querySelector('#logout')),'profile menu')
   inspectShell('profile','#ui-account button')
