@@ -1,0 +1,17 @@
+name: Test terminów i kart Multi Split
+on:
+  push:
+    branches:
+      - qa/terminy-c1de9b6b
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/dates-print.cjs
+        name: Chrome • terminy i wydruk 16 kart A4

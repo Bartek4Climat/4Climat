@@ -1,0 +1,76 @@
+const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
+const read=path=>fs.readFileSync(path.split('?')[0],'utf8')
+const html=read('index.html'),files=JSON.parse(html.match(/const crmFiles=(.*)/)[1])
+const css=(name,media='all')=>'<style media="'+media+'">'+read(name)+'</style>'
+const js=name=>'<script>'+read(name)+'</script>'
+const local=html.slice(0,html.indexOf('<script>'))
+ .replace('<meta charset="UTF-8">','<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; frame-src \'self\' about:; connect-src \'none\'">')
+ .replace('<style id="crm-base"></style>',()=>css(files.base))
+ .replace('<body>',()=>files.styles.map(([f,m])=>css(f,m)).join('')+'<body class="online ui-ready pref-still">')
+ +files.scripts.concat([files.core,files.extra.print]).map(js).join('')
+async function test(print){
+ const ok=(x,msg)=>{if(!x)throw Error(msg)}
+ const root=document.querySelector('main')
+ const esc=v=>String(v||'')
+ root.innerHTML='<div class="cx"><dialog></dialog></div>'
+ const dialog=root.querySelector('dialog'),saved=[]
+ const db={investments:[],clients:[],create:async(k,r)=>saved.push(r)}
+ eventForm(root,db,esc,null,'2028-02-25',()=>{})
+ const form=dialog.querySelector('form'),el=form.elements
+ const dt=s=>document.querySelector('.crm-dt[open] '+s), click=s=>dt(s).click()
+ el.namedItem('title').value='Test'
+ el.start.click()
+ const box=document.querySelector('.crm-dt[open]')
+ ok(box&&box.scrollWidth<=box.clientWidth+1&&box.offsetWidth<=innerWidth,'picker')
+ click('[data-day="2028-02-29"]');click('[data-hour="14"]');click('[data-step="15"]');click('[type=submit]')
+ ok(el.start.value==='2028-02-29T14:15'&&dialog.open,'leap')
+ el.end.click();click('[type=submit]')
+ ok(el.end.value==='2028-02-29T15:15','suggestion')
+ el.start.click();click('[data-next]');click('[data-day="2028-03-03"]');click('[data-cancel]')
+ ok(el.start.value==='2028-02-29T14:15','cancel')
+ await form.onsubmit({preventDefault(){}})
+ ok(saved[0].due_at===new Date('2028-02-29T14:15').toISOString(),'timestamp')
+ root.innerHTML='<div class="cx quote"><label>Data<input type="date" max="2028-02-28" value="2028-02-27"></label><label>Godzina<input type="time" value="13:14"></label></div>'
+ const [d,t]=root.querySelectorAll('input')
+ d.click();ok(dt('[data-day="2028-02-29"]').disabled,'limit');click('[data-day="2028-02-28"]');click('[type=submit]')
+ t.click();click('[data-step="-15"]');click('[type=submit]')
+ ok(d.value==='2028-02-28'&&t.value==='12:59','date and time')
+ root.innerHTML='<div class="case-editor"><div class="cx quote"></div></div>'
+ const pane=root.querySelector('.quote')
+ let cards=0
+ const pixel='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+ quoteAssets['test']=pixel
+ for(const n of [2,3,4,5])for(const extra of [0,4])for(const details of [true,false]){
+  const item=i=>{const p={kod:'XY-'+i,marka:'Marka',seria:i?'Seria '+i:'',typ:'nascienny',room:i?'Pokój '+i:'',pic:'test',moc_kw:i?2.5:7,noise:'19-39',dim:'772 × 290 × 207',color:'biały',gas:'R32',out:!i,desc:'OPIS PRODUKTU '.repeat(60),link:'https://example.com/karta'}
+   return {name:'Model '+p.kod,multi:p,qty:1,device:true,named:true,unit:'szt.',price:2300,extra:0,discount:0,url:p.link}}
+  const items=Array.from({length:n+1},(_,i)=>item(i))
+  for(let i=0;i<extra;i++)items.push({name:'Praca dodatkowa '+i,named:true,price:150,unit:'m',qty:3,discount:0,extra:0})
+  const rate=n<5?n+1:6
+  const q={author:'Tester',client:{name:'Klient przykładowy',address:'Wrocław, ul. Przykładowa 22',phone:'000 000 000',email:'test@example.com'},title:'System Multi Split',date:'2026-12-25',validity:14,vat:8,hpTerms:2,details,variants:[{name:'Wariant 1',systems:[{...Quote.system('Multisplit'),rate,items,install:2000}]}]}
+  const tmp=document.createElement('template')
+  tmp.innerHTML=quotePages(q,'TEST',esc)
+  const pages=tmp.content.querySelectorAll('section:has(.mu-page)')
+  ok(pages.length===1&&pages[0].querySelectorAll('.ms-device').length===n+1,'card '+n+' '+extra+' '+pages.length)
+  ok(!pages[0].textContent.includes('OPIS PRODUKTU')&&pages[0].querySelectorAll('.qp-row').length===extra+1,'data')
+  if(!pane.firstChild)pane.innerHTML='<div class="qp"></div>'
+  pages[0].id='test-'+(++cards)
+  pane.firstChild.append(pages[0])
+ }
+ if(!print)document.body.textContent='DATES_OK_'+cards
+}
+const base=['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage','--virtual-time-budget=5000']
+function run(width,print=false){
+ fs.writeFileSync('trial.html',local+'<script>('+test.toString()+')('+print+').catch(e=>{document.body.textContent="ERROR: "+e.message+" "+e.stack})</script></body></html>')
+ return execFileSync('google-chrome',[...base,'--window-size='+width+',900',...(print?['--print-to-pdf='+process.cwd()+'/print.pdf','--no-pdf-header-footer']:['--dump-dom']),'file://'+process.cwd()+'/trial.html'],{timeout:40000,maxBuffer:16000000,stdio:['ignore','pipe','ignore']}).toString()
+}
+for(const width of [390,1280]){
+ const page=run(width)
+ const body=page.slice(page.lastIndexOf('<body'),page.lastIndexOf('</body>'))
+ assert(body.endsWith('>DATES_OK_16'),body.slice(0,300))
+ console.log(width,'picker, form and 16 multi layouts OK')
+}
+run(1280,true)
+const pdf=fs.readFileSync('print.pdf').toString('latin1')
+const count=(pdf.match(/\/Type\s*\/Page\b/g)||[]).length
+console.log('16 cards, printed pages:',count)
+assert.equal(count,16)
