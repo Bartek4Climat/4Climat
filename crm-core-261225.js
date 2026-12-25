@@ -1168,6 +1168,10 @@ function splitCatalogue(root,db,esc,pick,productKey){
    return c.toDataURL('image/jpeg',.88)
   }finally{URL.revokeObjectURL(url)}
  }
+ function workAmounts(cents){
+  const cell=(label,n,rate)=>'<div data-tax="'+rate+'"><small>'+label+'</small><b>'+Quote.money(n)+'</b></div>'
+  return '<div class="fee-columns">'+cell('Netto',cents,0)+[8,23].map(rate=>cell('Brutto · VAT '+rate+'%',cents+Math.round(cents*rate/100),rate)).join('')+'</div>'
+ }
  function services(){
   const rows=db.serviceRows,settings=db.settings,available=settings?.pricing&&!settings.offline
   const canEdit=available&&settings.state?.edit===true
@@ -1175,26 +1179,26 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const amount=(value,unit,service=false)=>{
    if(!(value>0))return '<b class="cb-individual">Wycena indywidualna</b>'
    const cents=Math.round(value*100)
-   const gross=service?cents:cents+Math.round(cents*8/100),net=service?Math.round(cents*100/123):cents
-   return '<div class="cb-amount"><b>'+Quote.money(cents)+(service?' brutto':' netto')+'</b><small>'+Quote.money(service?net:gross)+(service?' netto':' brutto')+' / '+esc(unit)+'</small></div>'
+   if(!service)return workAmounts(cents)
+   return '<div class="cb-amount"><b>'+Quote.money(cents)+' brutto</b><small>'+Quote.money(Math.round(cents*100/123))+' netto / '+esc(unit)+'</small></div>'
   }
   const line=(r,i)=>{
    if(!C.workFits(r.family,workFilter)||r.archived&&!manage)return ''
    const note=r.limit?'W cenie do '+r.limit+' m':r.family==='shared'?'Wspólna stawka we wszystkich cennikach':r.family==='acHp'?'Wspólna stawka dla klimatyzacji i pomp ciepła':''
-   return '<div data-price-row="'+esc(r.key)+'"><span>'+esc(r.name)+(r.archived?' · Archiwum':'')+(note?'<small>'+esc(note)+'</small>':'')+'</span>'+
+   return '<div data-price-row="'+esc(r.key)+'"><span>'+esc(r.name)+' · '+esc(r.unit)+(r.archived?' · Archiwum':'')+(note?'<small>'+esc(note)+'</small>':'')+'</span>'+
     amount(r.price,r.unit)+(manage?btn('work'+i,'Edytuj'):'')+'</div>'
   }
   const group=extra=>rows.map((r,i)=>!!r.extra===extra?line(r,i):'').join('')
   const review=available?C.reviews[workFilter].map(([key,title])=>'<div data-review-price="'+key+'"><span>Przegląd · '+title+'</span>'+
    amount(settings.pricing[key]/100,'system',true)+(canEdit?'<button type="button" data-review="'+key+'">Edytuj</button>':'')+'</div>').join(''):'<p role="alert">Nie wczytano stawek przeglądów. Odśwież ustawienia firmy.</p>'
-  const section=(name,vat,content,action='')=>'<section class="cb-fees"><div class="cb-row"><h3>'+name+' <small>VAT '+vat+'%</small></h3>'+action+'</div><div class="cb-table">'+content+'</div></section>'
+  const section=(name,vat,content,action='')=>'<section class="cb-fees"><div class="cb-row"><h3>'+name+' <small>'+(vat===23?'VAT 23%':'VAT 8% i 23%')+'</small></h3>'+action+'</div><div class="cb-table">'+content+'</div></section>'
   panel.innerHTML='<div class="cb-section cb-prices"><h2>Cenniki usług</h2>'+
    '<div class="cb-families" role="group" aria-label="Rodzaj instalacji">'+pick+'</div>'+
-   section('Montaż',8,group(false))+
+   section('Montaż',null,group(false))+
    section('Przeglądy okresowe',23,review)+
    '<p class="cb-price-tip">Cena za cały system. W przypomnieniu pierwszeństwo ma kwota indywidualna z karty urządzenia.</p>'+
-   section('Prace dodatkowe',8,group(true),manage?btn('addwork','+ Nowa praca','cx-main'):'')+
-   '<p class="cb-price-tip">Kwoty brutto dla montażu i prac pokazano przy VAT 8%. W ofercie obowiązuje wybrana dla niej stawka.</p></div>'
+   section('Prace dodatkowe',null,group(true),manage?btn('addwork','+ Nowa praca','cx-main'):'')+
+   '<p class="cb-price-tip">Obie ceny brutto wynikają z tej samej kwoty netto. W ofercie stosowana jest wybrana w niej stawka VAT.</p></div>'
  }
  function editReview(key){
   const settings=db.settings,entry=C.reviews[workFilter].find(([k])=>k===key)
@@ -1220,15 +1224,22 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const families={...C.workGroups,shared:'Wszystkie cenniki'}
   const choice=custom?'<label class="cb-wide">Cennik<select name="family">'+opts(Object.entries(families),row?.family||workFilter)+'</select></label>':''
   const note=row?.family==='shared'?' Wspólna stawka zmieni się we wszystkich cennikach.':row?.family==='acHp'?' Zmiana obejmuje klimatyzację i pompy ciepła.':''
-  modal('Stawka za usługę',box('Montaż i prace',choice+(custom?input('name','Nazwa',row?.name,'required maxlength="165"')+input('unit','Jednostka',row?.unit||'szt.','required maxlength="16"'):'<p class="cb-wide">'+esc(row.name)+' · '+esc(row.unit)+'</p>')+
+  const dlg=modal('Stawka za usługę',box('Montaż i prace',choice+(custom?input('name','Nazwa',row?.name,'required maxlength="165"')+input('unit','Jednostka',row?.unit||'szt.','required maxlength="16"'):'<p class="cb-wide">'+esc(row.name)+' · '+esc(row.unit)+'</p>')+
    input('price','Cena netto (zł)',row?.price??'',currency+(fixed?' required':' placeholder="Wycena indywidualna"'))+
    (row?.custom?'<label class="cb-check"><input name="archived" type="checkbox" '+(row.archived?'checked':'')+'> Archiwum</label>':'')+
+   '<div class="cb-wide fee-preview" aria-live="polite"></div>'+
    '<p class="cb-wide">Zapisane wersje ofert zachowują poprzednie kwoty.'+note+'</p>'),'Zapisz stawkę',d=>{
     const price=C.parseMoney(d.price)
     if(!price&&(fixed||d.price))fail('Podaj dodatnią stawkę z dokładnością do grosza.')
     if(custom&&(!Object.hasOwn(families,d.family)||!d.name.trim()||!d.unit.trim()||db.serviceRows.some(t=>t.key!==key&&C.norm(t.name)===C.norm(d.name)&&(t.family==='shared'||d.family==='shared'||C.workFits(t.family,d.family)))))fail('Podaj jednostkę i unikatową nazwę pracy w tym cenniku.')
     return [C.change(db,key,custom?{name:d.name.trim(),unit:d.unit.trim(),family:d.family,price,archived:!!d.archived}:{price})]
    })
+  const field=dlg.querySelector('[name=price]'),preview=dlg.querySelector('.fee-preview')
+  function recalc(){
+   const value=C.parseMoney(field.value)
+   preview.innerHTML=value?workAmounts(Math.round(value*100)):!fixed&&!field.value.trim()?'Wycena indywidualna':'Wpisz cenę netto, aby porównać kwoty brutto.'
+  }
+  field.addEventListener('input',recalc);recalc()
  }
  let groups=[]
  function rules(){
@@ -2738,6 +2749,149 @@ function investmentContacts(items,line,button){
   '<h2>Historia kontaktów <em>'+past.length+'</em></h2>'+(past.map(line).join('')||'<p class="cx-empty">Nie ma jeszcze zakończonych kontaktów.</p>')
 }
 function investmentNorm(t){return String(t??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('ł','l').replace(/[^a-z0-9]/g,'')}
+// Etapy wykonawcze są częścią konkretnej inwestycji. Nie zmieniają lejka ani wyceny.
+const WorkPlan=(()=>{
+ const status={plan:'Do zaplanowania',scheduled:'Zaplanowany',active:'W trakcie',wait:'Oczekuje na klienta',quote:'Do ponownej wyceny',done:'Wykonany',cancelled:'Anulowany'}
+ const commitment={pending:'Do ustalenia',ordered:'Zamówiony',option:'Do decyzji klienta'}
+ const closed=s=>['done','cancelled'].includes(s.status)
+ const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw'}).format(new Date())
+ const day=v=>v.split('-').reverse().join('.')
+ const stamp=s=>s.author&&s.changed?'<small class="wp-stamp">Ostatnia zmiana · '+s.author+' · '+new Date(s.changed).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw',dateStyle:'short',timeStyle:'short'})+'</small>':''
+ const waiting=s=>s.status==='wait'||s.status==='quote'||s.commitment==='option'
+ const lacksContact=s=>!s.contact&&(waiting(s)||!s.scheduled&&s.status==='plan')
+ const dueText=(v,now)=>v<now?'Kontakt po terminie · '+day(v):v===now?'Kontakt dzisiaj':'Kontakt · '+day(v)
+ function stats(x,now){
+  const steps=x.work_steps||[],live=steps.filter(s=>s.status!=='cancelled')
+  const open=live.filter(s=>!closed(s)),done=live.length-open.length
+  const next=open.find(s=>s.status==='active')||open[0]
+  const calls=open.filter(s=>s.contact).sort((a,b)=>a.contact.localeCompare(b.contact))
+  const call=calls[0],undated=open.find(lacksContact)
+  const dates=open.flatMap(s=>[s.contact,s.status==='scheduled'||s.status==='plan'?s.scheduled:'']).filter(Boolean).sort()
+  const label=!live.length?'Etapy anulowane':!next?'Wszystkie etapy wykonane':done+' z '+live.length+' wykonano'
+  return {steps,live,open,done,next,call,undated,now,label,first:dates[0]||'9999-12-31'}
+ }
+ function timing(s){
+  if(s.status==='done')return 'Wykonano '+day(s.finished)
+  if(s.status==='cancelled')return ''
+  return s.scheduled?'Termin · '+day(s.scheduled):s.window?'Orientacyjnie · '+s.window:'Termin do ustalenia'
+ }
+ function summary(p,esc){
+  if(!p.steps.length)return ''
+  const s=p.next,c=p.call
+  return '<span class="wp-summary">'+esc(p.label)+(s?' · '+esc(s.name)+' · '+esc(status[s.status])+
+   '<span>'+esc([timing(s),commitment[s.commitment]].join(' · '))+'</span>':'')+
+   (c?'<span class="'+(c.contact<=p.now?'wp-attn':'')+'">'+esc(dueText(c.contact,p.now))+(c!==s?' · '+esc(c.name):'')+'</span>':'')+
+   (p.undated?'<span class="wp-attn">Brak daty kontaktu · '+esc(p.undated.name)+'</span>':'')+'</span>'
+ }
+ function panel(x,esc,button,readonly,compact=false){
+  const p=stats(x,today())
+  if(!p.steps.length&&readonly)return ''
+  const edit=readonly?'':button(p.steps.length?'Edytuj etapy':'+ Zaplanuj etapy','workSteps',x.id)
+  const row=(s,i)=>'<li data-progress="'+esc(s.status)+'"><span class="wp-index">'+(i+1)+'</span><div class="wp-copy">'+
+   '<div class="wp-heading"><strong>'+esc(s.name)+'</strong><span class="wp-status">'+esc(status[s.status])+'</span></div>'+
+   (s.status==='cancelled'?'':'<div>'+esc([timing(s),commitment[s.commitment]].join(' · '))+'</div>')+
+   (!closed(s)&&s.contact?'<div class="'+(s.contact<=p.now?'wp-attn':'wp-call')+'">'+esc(dueText(s.contact,p.now))+'</div>':
+    !closed(s)&&lacksContact(s)?'<div class="wp-attn">Ustal termin kontaktu</div>':'')+
+   (s.note?'<div class="wp-note">'+esc(s.note)+'</div>':'')+stamp({...s,author:esc(s.author)})+'</div></li>'
+  return '<section class="wp-panel" data-plan-for="'+esc(x.id)+'"><div class="wp-heading"><div><h2>Przebieg realizacji</h2>'+
+   (compact||!p.steps.length?'':'<small>'+esc(p.label)+'</small>')+'</div>'+edit+'</div>'+
+   (compact?summary(p,esc):p.steps.length?'<ol>'+p.steps.map(row).join('')+'</ol>':'')+'</section>'
+ }
+ function edit(root,x,db,esc,refresh){
+  if(root.querySelector('dialog[open]'))return
+  const dlg=document.createElement('dialog'),now=today(),initial=x.work_steps||[],revision=x.revision,clientId=x.client_id
+  const names=x.scope.length===1&&x.scope.includes('Rekuperacja')?['Rozprowadzenie kanałów','Montaż i uruchomienie centrali']:
+   x.scope.length===1&&x.scope.includes('Pompa ciepła')?['Przygotowanie instalacji','Montaż i uruchomienie pompy ciepła']:
+   ['Wykonanie instalacji','Montaż i uruchomienie urządzeń']
+  dlg.className='wp-dialog'
+  dlg.setAttribute('aria-labelledby','wp-title')
+  dlg.innerHTML='<form><h2 id="wp-title">Przebieg realizacji</h2><p>'+esc(x.title)+' · '+esc(x.address)+'</p>'+
+   '<p>Terminy kontaktu znajdziesz na liście inwestycji. Zapis nie zmienia oferty, etapu sprzedaży ani rozliczeń.</p>'+
+   '<div class="wp-start"><button type="button" class="cx-main" data-pair>Instalacja i urządzenia · 2 etapy</button></div>'+
+   '<div class="wp-list"></div><button type="button" data-more>+ Dodaj etap</button>'+
+   '<div class="wp-foot"><div role="alert"></div><div class="wp-actions"><button type="button" data-close>Anuluj</button><button type="submit" class="cx-main">Zapisz etapy</button></div></div></form>'
+  root.querySelector('.cx').append(dlg)
+  const form=dlg.querySelector('form'),list=form.querySelector('.wp-list'),error=form.querySelector('[role=alert]')
+  const more=form.querySelector('[data-more]'),start=form.querySelector('.wp-start'),save=form.querySelector('[type=submit]')
+  const options=(set,v)=>Object.entries(set).map(([k,label])=>'<option value="'+k+'" '+(v===k?'selected':'')+'>'+label+'</option>').join('')
+  function update(){
+   const size=list.children.length
+   start.hidden=!!size;more.hidden=size>=50;save.disabled=!size
+   Array.from(list.children).forEach((el,i)=>{
+    el.querySelector('strong').textContent='Etap '+(i+1)
+    el.querySelector('[data-up]').disabled=i===0
+    el.querySelector('[data-down]').disabled=i===size-1
+   })
+  }
+  function add(data){
+   const el=document.createElement('fieldset')
+   const s=data.id?data:{id:crypto.randomUUID(),status:'plan',commitment:'pending',...data}
+   el.dataset.id=s.id
+   const input=(key,title,attrs='')=>'<label class="wp-'+key+'">'+title+'<input name="'+key+'" value="'+esc(s[key]||'')+'" '+attrs+'></label>'
+   const date=(key,title,attrs='')=>input(key,title,'type="date" min="1000-01-01" max="'+(key==='finished'?now:'9999-12-31')+'" '+attrs)
+   el.innerHTML='<div class="wp-heading"><strong></strong><div class="wp-actions">'+
+    '<button type="button" data-up aria-label="Przesuń etap wyżej">↑</button><button type="button" data-down aria-label="Przesuń etap niżej">↓</button>'+
+    (!data.id?'<button type="button" data-remove>Usuń</button>':'')+'</div></div>'+
+    '<div class="wp-grid">'+input('name','Nazwa etapu','required maxlength="120" placeholder="np. Montaż urządzeń"')+
+    '<label>Status<select name="status">'+options(status,s.status)+'</select></label>'+
+    '<label>Zamówienie<select name="commitment">'+options(commitment,s.commitment)+'</select></label>'+
+    date('scheduled','Termin prac')+input('window','Orientacyjnie','maxlength="64" placeholder="np. wiosna 2027"')+
+    date('finished','Data wykonania','required')+date('contact','Kolejny kontakt')+
+    '<label class="wp-memo">Ustalenia<textarea name="note" rows="2" maxlength="500" placeholder="np. Zadzwonić po zakończeniu tynków">'+esc(s.note)+'</textarea></label></div>'+
+    '<div class="wp-hint"></div>'
+   list.append(el)
+   const f=el.elements
+   const sync=()=>{
+    const k=f.status.value,finished=k==='done',off=k==='cancelled',fixed=k==='scheduled'
+    if(finished&&!f.finished.value)f.finished.value=now
+    f.scheduled.required=fixed
+    for(const [key,hide] of Object.entries({scheduled:off||finished,window:off||finished||fixed||!!f.scheduled.value,finished:!finished,contact:off||finished})){
+     f[key].disabled=hide;f[key].parentElement.hidden=hide
+    }
+    el.querySelector('.wp-hint').textContent=finished?'Jeśli wrócicie do klienta, dodaj lub uzupełnij kolejny etap.':
+     !off&&!f.contact.value&&waiting({status:k,commitment:f.commitment.value})?'Bez daty kontaktu ten etap pojawi się w filtrze „Bez daty kontaktu”.':''
+   }
+   el.oninput=()=>{f.name.setCustomValidity('');sync()}
+   el.onchange=sync
+   el.querySelector('[data-up]').onclick=()=>{if(el.previousElementSibling)list.insertBefore(el,el.previousElementSibling);update();el.scrollIntoView({block:'nearest'})}
+   el.querySelector('[data-down]').onclick=()=>{if(el.nextElementSibling)list.insertBefore(el.nextElementSibling,el);update();el.scrollIntoView({block:'nearest'})}
+   if(!data.id)el.querySelector('[data-remove]').onclick=()=>{el.remove();update()}
+   sync()
+   return el
+  }
+  start.querySelector('button').onclick=()=>{names.forEach(name=>add({name}));update();list.querySelector('select').focus()}
+  more.onclick=()=>{if(list.children.length<50){const el=add({});update();el.elements.name.focus()}}
+  initial.forEach(add);update()
+  form.querySelector('[data-close]').onclick=()=>dlg.close()
+  dlg.oncancel=e=>{if(form.inert)e.preventDefault()}
+  dlg.onclose=()=>dlg.remove()
+  form.onsubmit=async e=>{
+   e.preventDefault()
+   if(form.inert||!list.children.length)return
+   const work_steps=[]
+   for(const el of list.children){
+    const f=el.elements
+    if(!f.name.value.trim()){f.name.setCustomValidity('Podaj nazwę etapu.');f.name.reportValidity();return}
+    const step={id:el.dataset.id}
+    for(const k of ['name','status','commitment','scheduled','window','finished','contact','note'])step[k]=f[k].value.trim()
+    if(step.scheduled)step.window=''
+    if(step.status!=='done')step.finished=''
+    if(closed(step))step.contact=''
+    work_steps.push(step)
+   }
+   if(work_steps.length===initial.length&&work_steps.every((s,i)=>Object.keys(s).every(k=>s[k]===initial[i][k]))){dlg.close();return}
+   error.textContent='';form.inert=true
+   try{
+    if(x.revision!==revision||x.client_id!==clientId)throw Error('investment_conflict')
+    await db.update('investments',x,{work_steps})
+    if(dlg.isConnected){dlg.close();refresh()}
+   }catch(e){error.textContent=investmentError(e)}
+   finally{form.inert=false}
+  }
+  dlg.showModal()
+ }
+ return {stats,summary,panel,edit,today,waiting}
+})()
 function investmentRows(db,stages){
  const clients=new Map(db.clients.map(c=>[c.id,c]))
  const actions=new Map(db.investments.map(x=>[x.id,[]]))
@@ -2752,6 +2906,7 @@ function investmentRows(db,stages){
   const next=pending.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))[0]
   const active=stages.slice(0,5).includes(x.stage)&&!x.won_at&&a?.accepted_variant==null
   const terms=[c?.name,c?.phone,c?.email,c?.nip,c?.contact_person,c&&clientOwner(c,db),x.title,x.address,x.stage,...x.scope,...items.filter(t=>t.kind==='Oferta').map(t=>t.title)]
+  for(const s of x.work_steps||[])terms.push(s.name,s.window)
   return {x,c,a,prices,next,active,missing:active&&!next,at:next?Date.parse(next.due_at):Infinity,index:terms.map(investmentNorm).join(' ')}
  }).filter(r=>r.c)
 }
@@ -2762,7 +2917,7 @@ function investmentDirectory(stages,scopes,esc,button,state){
  '<select aria-label="Etap sprzedaży" data-invest-stage><option value="">Wszystkie etapy</option>'+opts(stages,state.stage)+'</select>'+
  '<select aria-label="Zakres prac" data-invest-scope><option value="">Wszystkie systemy</option>'+opts(scopes,state.scope)+'</select>'+
  '<select aria-label="Sortowanie" data-invest-sort><option value="date">Najbliższy termin</option><option value="new">Ostatnio dodane</option><option value="price">Najwyższa cena</option><option value="name">Klient A–Z</option></select></div>'+
- '<div class="customer-filters" data-invest-filters></div><div class="cx-row inv-results"><div data-results role="status"></div><button type="button" data-invest-clear>Wyczyść filtry</button></div><div data-projects></div><div class="customer-pages" data-invest-pages></div></article>'
+ '<div data-invest-filters></div><div class="cx-row inv-results"><div data-results role="status"></div><button type="button" data-invest-clear>Wyczyść filtry</button></div><div data-projects></div><div class="customer-pages" data-invest-pages></div></article>'
 }
 function bindInvestments(root,db,stages,esc,button,state){
  const find=s=>root.querySelector(s)
@@ -2770,10 +2925,11 @@ function bindInvestments(root,db,stages,esc,button,state){
  const filter=find('[data-invest-filters]'),pages=find('[data-invest-pages]'),clear=find('[data-invest-clear]')
  const rows=investmentRows(db,stages),size=20
  const labels={all:'Wszystkie',active:'W sprzedaży',late:'Po terminie',today:'Na dziś',missing:'Bez kolejnego kroku',won:'Wygrane',lost:'Utracone'}
- function renderRow({x,c,a,next,late,today,missing}){
+ const groups={unfinished:'Do dokończenia',ordered:'Zamówione etapy',waiting:'Czekają na decyzję lub wycenę',follow:'Kontakt dziś lub zaległy',undated:'Bez daty kontaktu'}
+ function renderRow({x,c,a,next,late,today,missing,progress}){
   const info=a?(a.accepted_variant!=null?'Zaakceptowany wariant':a.sent_at?'Wysłana oferta':'Ostatnia wycena'):''
   const deadline=next?'<b>'+esc(next.kind)+'</b><small>'+(late?'Po terminie · ':today?'Dziś · ':'')+new Date(next.due_at).toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'short'})+'</small><small>'+esc(next.title)+'</small>':missing?'<b>Bez kolejnego kroku</b>':'<small>Brak terminu</small>'
-  return '<section class="inv-row" data-invest-row><div class="inv-id">'+button(x.title,'pick',x.id,'customer-link')+'<b>'+esc(c.name)+'</b><small>'+esc(x.address)+'</small><small>'+esc(x.scope.join(' · '))+'</small></div>'+
+  return '<section class="inv-row" data-invest-row><div class="inv-id">'+button(x.title,'pick',x.id,'customer-link')+'<b>'+esc(c.name)+'</b><small>'+esc(x.address)+'</small><small>'+esc(x.scope.join(' · '))+'</small>'+WorkPlan.summary(progress,esc)+'</div>'+
    '<div class="inv-money"><em>'+esc(x.stage)+'</em><strong>'+esc(Quote.price(a))+'</strong>'+(a?'<small>'+info+' · '+esc(a.title)+'</small>':'')+'</div>'+
    '<div class="inv-next '+(late?'late':missing?'missing':today?'today':'')+'">'+deadline+'</div>'+
    '<div class="cx-buttons">'+button('Otwórz kartę','pick',x.id)+(missing?button('Zaplanuj kontakt','planInvestment',x.id):'')+'</div></section>'
@@ -2782,14 +2938,24 @@ function bindInvestments(root,db,stages,esc,button,state){
   const now=new Date(),tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
   const tokens=state.query.split(/\s+/).map(investmentNorm)
   const pool=rows.filter(r=>(!state.stage||r.x.stage===state.stage)&&(!state.scope||r.x.scope.includes(state.scope))&&tokens.every(w=>r.index.includes(w)))
-  for(const r of pool){
+   const day=WorkPlan.today()
+   for(const r of pool){
+    const p=r.progress=WorkPlan.stats(r.x,day)
+    r.unfinished=!!p.open.length&&!r.c.archived_at
+    r.ordered=r.unfinished&&p.open.some(s=>s.commitment==='ordered')
+    r.waiting=r.unfinished&&p.open.some(WorkPlan.waiting)
+    r.follow=r.unfinished&&!!p.call&&p.call.contact<=day
+    r.undated=r.unfinished&&!!p.undated
    r.late=r.at<now;r.today=!r.late&&r.at<tomorrow
    r.won=['Zaakceptowana','Montaż','Zrealizowana'].includes(r.x.stage);r.lost=r.x.stage==='Utracona'
   }
   const match=(r,k)=>k==='all'||r[k]
-  filter.innerHTML=Object.entries(labels).map(([k,label])=>'<button type="button" data-group="'+k+'" aria-pressed="'+(k===state.group)+'">'+label+' <b>'+pool.filter(r=>match(r,k)).length+'</b></button>').join('')
+   const buttons=set=>Object.entries(set).map(([k,label])=>'<button type="button" data-group="'+k+'" aria-pressed="'+(k===state.group)+'">'+label+' <b>'+pool.filter(r=>match(r,k)).length+'</b></button>').join('')
+   filter.innerHTML='<div class="customer-filters">'+buttons(labels)+'</div><div class="wp-filters"><strong>Realizacja</strong><div class="customer-filters">'+buttons(groups)+'</div></div>'
+   const byWork=Object.hasOwn(groups,state.group)
+   const byDay=r=>state.group==='follow'?r.progress.call.contact:r.progress.first
   const visible=pool.filter(r=>match(r,state.group)).sort((a,b)=>{
-   const diff=state.sort==='date'?a.at-b.at:state.sort==='new'?Date.parse(b.x.created_at)-Date.parse(a.x.created_at):state.sort==='price'?Math.max(-1,...b.prices)-Math.max(-1,...a.prices):0
+   const diff=state.sort==='date'?(byWork?byDay(a).localeCompare(byDay(b)):a.at-b.at):state.sort==='new'?Date.parse(b.x.created_at)-Date.parse(a.x.created_at):state.sort==='price'?Math.max(-1,...b.prices)-Math.max(-1,...a.prices):0
    return diff||a.c.name.localeCompare(b.c.name,'pl')||a.x.title.localeCompare(b.x.title,'pl')
   })
   const max=Math.max(1,Math.ceil(visible.length/size))
@@ -5627,14 +5793,14 @@ function caseWorkspace(root,db){
     }else if(tab==='Kontakty'){
       details=investmentContacts(items,line,button)
     }else if(overview||tab==='Inwestycje'){
-      if(x)details=selectedInvestment(x,items,stages,esc,button)+salesLossInfo(x,esc,button)
+      if(x)details=selectedInvestment(x,items,stages,esc,button)+salesLossInfo(x,esc,button)+WorkPlan.panel(x,esc,button,client.archived_at)
       if(overview){
        const visible=todo.slice(0,3)
        details+='<div class="cx-row client-section"><h2>Najbliższe działania <em>'+todo.length+'</em></h2>'+button('+ Zadanie','activity','Zadanie')+'</div>'+
         (visible.map(line).join('')||empty('Brak zaplanowanych działań.'))+
         (todo.length>3?'<details class="other-tasks"><summary>Pozostałe terminy ('+(todo.length-3)+')</summary>'+todo.slice(3).map(line).join('')+'</details>':'')
       }
-      if(!x)details+='<div class="cx-row client-section"><h2>Inwestycje ('+cards.length+')</h2>'+(client.archived_at?'':button('+ Inwestycja','newCase'))+'</div>'+cards.map(project).join('')
+      if(!x)details+='<div class="cx-row client-section"><h2>Inwestycje ('+cards.length+')</h2>'+(client.archived_at?'':button('+ Inwestycja','newCase'))+'</div>'+cards.map(i=>project(i)+WorkPlan.panel(i,esc,button,client.archived_at,cards.length>1)).join('')
       if(x)details+=offerPanel(items)+installationPanel(db,x,esc,date,button)
       if(overview){
        const history=timeline.filter(a=>(a.done||!a.due_at&&!a.brief)&&(!x||!a.quote)).slice(0,4)
@@ -5970,6 +6136,11 @@ function caseWorkspace(root,db){
   const b=e.target.closest('[data-cmd]');if(!b||busy)return
   const {cmd,key}=b.dataset
   const tools=b.closest('.ui-tools');if(tools)tools.open=false
+  if(cmd==='workSteps'){
+   const job=cases().find(i=>i.id===key&&(!selected||i.id===selected))
+   if(page==='Karta'&&job&&!client?.archived_at&&!client?.merged_into)WorkPlan.edit(root,job,db,esc,()=>render())
+   return
+  }
   if(cmd==='reminders'){
    if(page==='Karta'&&db.share&&!db.manageCrews&&client?.owner_id!==db.calendarOwner)return alert('Przypomnieniami e-mail tego klienta zarządza opiekun lub kierownictwo.')
    if(typeof ServiceReminders==='undefined')return alert('Odśwież CRM, aby wczytać przypomnienia.')
