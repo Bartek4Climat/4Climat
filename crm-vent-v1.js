@@ -9,14 +9,23 @@ const CrmVent=(()=>{
  const conflict=(p,d)=>!!(p.fits?.length&&d&&!matches(p,d))
  const unit=s=>s?.items.find(i=>i.device&&i.vent)?.vent
  const compat=p=>p.compat?'Do '+p.compat:'Dobór wg projektu • potwierdź zgodność przed zamówieniem'
- const old=p=>p.brand==='Thessla Green'?'Cennik z 2025 r. Potwierdź cenę przed ofertą.':''
  const facts=(p,esc)=>p.params.map(f=>'<span>'+esc(f)+'</span>').join('')
- const warning=(p,esc)=>[p.note,old(p)].filter(Boolean).map(v=>'<div class="vn-note">'+esc(v)+'</div>').join('')
+ const warning=(p,esc)=>[p.note].filter(Boolean).map(v=>'<div class="vn-note">'+esc(v)+'</div>').join('')
  function connect(db,pages,request,allowed,keep,current){
-  let photos,products
-  db.ventPhotos=()=>photos??=pages('vent_images?select=key,data&order=key').then(list=>{
-   if(current())list.forEach(keep)
-  }).catch(e=>{photos=null;throw e})
+  let products
+  const pending=new Map()
+  db.ventPhotos=async keys=>{
+   const requested=[...new Set(keys)].filter(k=>/^img-vent-[a-zA-Z0-9_-]+$/.test(k)&&!quoteAssets[k])
+   const missing=requested.filter(k=>!pending.has(k))
+   for(let i=0;i<missing.length;i+=24){
+    const batch=missing.slice(i,i+24)
+    const task=pages('vent_images?select=key,data&key=in.('+batch.join(',')+')&order=key').then(list=>{
+     if(current())list.forEach(keep)
+    }).finally(()=>batch.forEach(k=>pending.delete(k)))
+    batch.forEach(k=>pending.set(k,task))
+   }
+   await Promise.all(new Set(requested.map(k=>pending.get(k))))
+  }
   db.loadVent=()=>products??=pages('vent_catalog?select=product&order=source_id').then(list=>{
    if(!list.length||!current())throw Error('catalog')
    return list.map(r=>r.product).sort((a,b)=>a.brand.localeCompare(b.brand,'pl')||a.name.localeCompare(b.name,'pl',{numeric:true}))
@@ -90,8 +99,8 @@ const CrmVent=(()=>{
   root.classList.add('vn')
   root.innerHTML='<p role="status">Pobieranie katalogu rekuperacji…</p>'
   let all
-  const loading=db.ventPhotos().then(()=>true,()=>false)
-  try{all=await db.loadVent()}catch{
+  const currentDay=datePL()
+  try{all=(await db.loadVent()).filter(p=>!p.validTo||p.validTo>=currentDay)}catch{
    root.innerHTML='<p role="alert">Nie udało się pobrać katalogu.</p><button type="button">Ponów próbę</button>'
    root.querySelector('button').onclick=()=>panel(root,db,esc,pick,system,parts)
    return
@@ -121,9 +130,38 @@ const CrmVent=(()=>{
 
   }
   if(device)fit.value=device.id
-  function picture(p){
+  function picture(p,large=false){
    const src=p.photo&&quoteAssets[p.photo]
-   return src?'<img src="'+src+'" alt="" referrerpolicy="no-referrer">':'<span class="vn-empty">Bez zdjęcia</span>'
+   if(!src)return '<span class="vn-empty">'+(p.photo?'Wczytywanie…':'Bez zdjęcia')+'</span>'
+   const photo='<img src="'+src+'" alt="" decoding="async" referrerpolicy="no-referrer">'
+   return large?'<button type="button" class="vn-enlarge" aria-label="Powiększ zdjęcie" title="Powiększ zdjęcie">'+photo+'<span aria-hidden="true">⤢</span></button>':photo
+  }
+  function enlarge(){
+   const p=chosen,src=p?.photo&&quoteAssets[p.photo]
+   if(!src)return
+   const dlg=document.createElement('dialog')
+   dlg.className='cx vn-zoom'
+   dlg.setAttribute('aria-label','Zdjęcie produktu')
+   dlg.innerHTML='<div class="vn-zoom-head"><strong>'+esc(p.brand+' · '+p.name)+'</strong><button type="button" autofocus>Zamknij</button></div><img alt="'+esc(p.name)+'" src="'+src+'"><small>'+esc(p.code)+' · Zdjęcie poglądowe serii</small>'
+   dlg.onclick=e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()}
+   dlg.onclose=()=>dlg.remove()
+   document.body.append(dlg);dlg.showModal()
+  }
+  card.addEventListener('click',e=>{if(e.target.closest('.vn-enlarge'))enlarge()})
+  let generation=0
+  async function loadPictures(rows){
+   const gen=++generation
+   const keys=rows.map(p=>p.photo).filter(k=>k&&!quoteAssets[k])
+   if(!keys.length)return
+   try{await db.ventPhotos(keys)}catch{}
+   if(gen!==generation||!root.isConnected)return
+   const refresh=(node,p,large=false)=>{
+    if(!node||!p?.photo)return
+    if(quoteAssets[p.photo])node.outerHTML=picture(p,large)
+    else node.textContent='Zdjęcie niedostępne'
+   }
+   for(const b of list.querySelectorAll('[data-product]'))refresh(b.querySelector('.vn-empty'),byId.get(b.dataset.product))
+   refresh(card.querySelector('.vn-empty'),chosen,true)
   }
   function show(p){
    chosen=p
@@ -131,7 +169,7 @@ const CrmVent=(()=>{
    if(!p){card.innerHTML='<p>Brak wyników. Zmień model lub filtry wyszukiwania.</p>';return}
    const mismatch=!p.device&&conflict(p,device),locked=blocked(p)
    card.innerHTML=`<div class="vn-id">${esc(p.brand)}　/　${esc(p.code)}</div><h2>${esc(p.name)}</h2>
-    <div class="vn-picture">${picture(p)}</div>
+    <div class="vn-picture">${picture(p,true)}</div>
     ${p.photo?'<small>Zdjęcie poglądowe serii</small>':''}
     <div class="vn-price"><strong>${money(p.price)} netto</strong></div>
     ${!p.device?'<div class="vn-fit">'+esc(compat(p))+'</div>':''}
@@ -140,8 +178,15 @@ const CrmVent=(()=>{
     ${p.device&&!system?'<button type="button" data-related>Dobierz osprzęt</button>':''}</div>
     <p>${esc(p.desc)}</p><div class="vn-tags">${facts(p,esc)}</div>
     <small>${esc(sources[p.brand])} · str. ${p.pages.join(', ')}${p.ean?' · EAN '+esc(p.ean):''}</small>`
-   get('[data-use]').onclick=()=>{
+   get('[data-use]').onclick=async e=>{
     if(mismatch||blocked(p))return
+    if(system&&p.photo&&!quoteAssets[p.photo]){
+     const b=e.currentTarget
+     b.disabled=true
+     try{await db.ventPhotos([p.photo])}catch{}
+     if(!b.isConnected||chosen!==p||blocked(p))return
+     b.disabled=false
+    }
     const err=pick(p)
     if(typeof err==='string'&&err)alert(err)
    }
@@ -158,6 +203,8 @@ const CrmVent=(()=>{
    get('[data-recovery]').hidden=parts
    const words=search.value.split(/\s+/).map(normalize).filter(Boolean)
    const d=byId.get(fit.value)
+   const today=datePL()
+   if(today!==currentDay)return panel(root,db,esc,pick,system,parts)
    const result=all.filter(p=>{
     if(parts===!!p.device||brand.value&&p.brand!==brand.value)return false
     if(parts&&(section.value&&p.section!==section.value||d&&!matches(p,d)))return false
@@ -165,13 +212,14 @@ const CrmVent=(()=>{
     return words.every(w=>keys.get(p.id).includes(w))
    })
    if(!extend){more=24;list.scrollTop=0}
-   const count=result.length,today=datePL()
+   const count=result.length,visible=result.slice(0,more)
    get('[data-count]').textContent='Wyniki · '+count+(parts&&d?'　/　Dopasowanie wg cennika • wyczyść filtry, aby zobaczyć także elementy do doboru indywidualnego.':'')
-   list.innerHTML=result.slice(0,more).map(p=>`<button type="button" data-product="${esc(p.id)}">${picture(p)}
+   list.innerHTML=visible.map(p=>`<button type="button" data-product="${esc(p.id)}">${picture(p)}
     <span><small>${esc(p.brand)} · ${esc(p.code)}</small><b>${esc(p.name)}</b>
     <small>${esc((p.device?p.params.slice(0,2):[p.params[0],p.fits?'Dedykowany':p.compat?'Do wskazanej serii':'Dobór wg projektu']).filter(Boolean).join(' · '))}</small>
     ${blocked(p,today)?'<em>Do weryfikacji</em>':''}</span><strong>${money(p.price)}</strong></button>`).join('')+(more<count?'<button type="button" data-more>Pokaż kolejne</button>':'')
-   show(result.includes(chosen)?chosen:result[0])
+   show(visible.includes(chosen)?chosen:result[0])
+   return loadPictures(visible)
   }
   function reset(){search.value=brand.value=fit.value=section.value=recovery.value=''}
   list.onclick=e=>{
@@ -187,14 +235,7 @@ const CrmVent=(()=>{
   brand.onchange=()=>{if(brand.value&&brand.value!==byId.get(fit.value)?.brand)fit.value='';render()}
   fit.onchange=()=>{brand.value=byId.get(fit.value)?.brand||'';render()}
   search.oninput=section.onchange=recovery.onchange=()=>render()
-  render()
-  if(await loading){
-   if(root.isConnected){
-    const y=card.scrollTop
-    render(true)
-    card.scrollTop=y
-   }
-  }else if(root.isConnected)get('.vn-head').insertAdjacentHTML('afterend','<small>Nie udało się pobrać zdjęć. Otwórz katalog ponownie.</small>')
+  await render()
  }
  function picker(db,esc,s,parts,changed){
   const dlg=document.createElement('dialog')
@@ -211,5 +252,6 @@ const CrmVent=(()=>{
   },s,parts)
  }
  const has=q=>q?.variants?.some(v=>v.systems?.some(s=>s.items?.some(t=>t.vent)))
- return {connect,panel,picker,add,problem,item,print,has}
+ const photos=q=>q?.variants?.flatMap(v=>v.systems?.flatMap(s=>s.items?.filter(i=>i.vent&&i.photo).map(i=>i.photo)||[])||[])||[]
+ return {connect,panel,picker,add,problem,item,print,has,photos}
 })()

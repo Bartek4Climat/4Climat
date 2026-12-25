@@ -923,7 +923,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const read=k=>{try{const a=JSON.parse(localStorage.getItem(scope+k));return Array.isArray(a)?a:[]}catch{return []}}
  const save=(k,v)=>{try{localStorage.setItem(scope+k,JSON.stringify([...v]))}catch{}}
  const fav=new Set(read('fav')),compare=new Set(),recent=read('recent')
- let f={t:'all'},selected=null,shown=24,results=[],tab='list',workFilter='ac'
+ let f={t:'all'},selected=null,shown=24,results=[],tab='list',workFilter='ac',segment='list'
+ const segmentFor=t=>t==='hp'||t==='parts'?'hp':'list'
+ const segmentRows=()=>db.catalogRows.filter(r=>segmentFor(r.t)===segment)
+ const categoryTabs={list:{all:'Wszystkie',split:C.types.split,in:C.types.in,out:C.types.out},hp:{hp:'Urządzenia',parts:'Osprzęt'}}
+ const segments=[['list','Klimatyzacja','M3 5h18v9H3z M6 11h12 M7 17v2 M12 17v4 M17 17v2'],['hp','Pompy ciepła','M2 5h20v14H2z M16 5v14 M19 9v1 M13 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0'],...(db.loadVent?[['vent','Rekuperacja','M3 8h17l-4-4 M20 8l-4 4 M21 16H4l4 4 M4 16l4-4']]:[])]
  const el=s=>root.querySelector(s)
  const btn=(k,label,cls='')=>'<button type="button" class="'+cls+'" data-ca="'+k+'">'+esc(label)+'</button>'
  const opts=(arr,v)=>arr.map(([k,label])=>'<option value="'+esc(k)+'" '+(String(v)===String(k)?'selected':'')+'>'+esc(label)+'</option>').join('')
@@ -933,7 +937,8 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const format=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('pl-PL'):'brak daty'
  const price=p=>'<div class="cb-money"><span>Katalog netto<b>'+C.money(p.cena_kat)+'</b></span><span>Rabat<b>'+C.num(p.discount)+'%</b></span><span>Sprzedaż netto<b>'+C.sale(p)+'</b></span></div>'
  root.innerHTML='<div class="cx cb"><div class="cb-heading"><div><h1>Katalog produktów</h1><p data-total></p></div><div class="cb-actions"><button data-multi type="button">Dobierz Multi Split</button>'+(manage?btn('new','+ Dodaj produkt','cx-main'):'')+'</div></div>'+
-  '<div class="cb-nav">'+[['list','Produkty'],...(db.loadVent?[['vent','Rekuperacja']]:[]),...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
+  '<div class="cb-segments" role="group" aria-label="Rodzaj instalacji">'+segments.map(([k,label,path])=>'<button type="button" data-tab="'+k+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+path+'"/></svg>'+label+'</button>').join('')+'</div>'+
+  '<div class="cb-nav">'+[...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<p data-status role="status" hidden></p><div data-panel></div><dialog></dialog></div>'
  const app=el('.cb'),panel=el('[data-panel]'),status=el('[data-status]')
  app.addEventListener('error',e=>{
@@ -950,20 +955,26 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function use(r){
   if(!r||r.p.archived||!r.p.cena_kat)return
-  if(db.catalogDay!==C.date()){C.refresh(db);switchTo('list');message('Zmieniła się data. Sprawdź aktualne ceny przed wyceną.');return}
+  if(db.catalogDay!==C.date()){C.refresh(db);switchTo(segmentFor(r.t));message('Zmieniła się data. Sprawdź aktualne ceny przed wyceną.');return}
   remember(r.p)
   if(r.t==='out'||r.t==='in')return Multi.show(root,db,esc,pick,null,r.p)
   pick(r.p)
  }
  el('[data-multi]').onclick=()=>Multi.show(root,db,esc,pick)
  function nav(){
-  el('[data-total]').textContent=tab==='work'?'Montaż i prace dodatkowe · przeglądy okresowe':db.catalogRows.filter(r=>!r.p.archived).length+' aktywnych produktów · ceny netto w PLN'+(db.demo?' · wersja demonstracyjna, zmiany do odświeżenia':'')
+  el('[data-total]').textContent=tab==='work'?'Montaż i prace dodatkowe · przeglądy okresowe':!Object.hasOwn(categoryTabs,tab)?'Klimatyzacja i pompy ciepła':segmentRows().filter(r=>!r.p.archived).length+' aktywnych produktów · ceny netto w PLN'+(db.demo?' · wersja demonstracyjna, zmiany do odświeżenia':'')
   el('[data-tab=compare]').textContent='Porównanie ('+compare.size+')'
   root.querySelectorAll('[data-tab]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.tab===tab)))
  }
- function switchTo(t){
+ function switchTo(t,nextFilters=null){
+  if(Object.hasOwn(categoryTabs,t)&&(t!==segment||nextFilters)){
+   segment=t
+   f=nextFilters||{t:t==='hp'?'hp':'all'}
+   shown=24;selected=null
+  }
   tab=t;nav();message('')
-  el('.cb-actions').hidden=t==='vent'
+  el('.cb-actions').hidden=!Object.hasOwn(categoryTabs,t)
+  el('[data-multi]').hidden=t!=='list'
   if(t==='vent'&&db.loadVent){
    el('[data-total]').textContent='Rekuperacja · centrale i osprzęt'
    panel.innerHTML='<section></section>'
@@ -975,11 +986,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
   if(t==='compare')return comparison()
   if(t==='quality')return quality()
   if(t==='import'&&manage)return imports()
-  panel.innerHTML='<div class="cb-cats">'+Object.entries({all:'Wszystkie',...C.types}).map(([key,v])=>'<button type="button" data-type="'+key+'">'+v+' <span>'+db.catalogRows.filter(r=>!r.p.archived&&(key==='all'||r.t===key)).length+'</span></button>').join('')+'</div>'+
+  panel.innerHTML='<div class="cb-cats">'+Object.entries(categoryTabs[segment]).map(([key,v])=>'<button type="button" data-type="'+key+'">'+v+' <span>'+segmentRows().filter(r=>!r.p.archived&&(key==='all'||r.t===key)).length+'</span></button>').join('')+'</div>'+
    '<div class="sc-layout"><section class="cb-browse"><label class="cb-search">Szukaj w katalogu<input type="search" value="'+esc(f.q)+'" placeholder="Marka, seria, kod lub moc…" autocomplete="off"></label>'+
    '<div class="cb-filters"></div><div class="cb-row"><small data-count aria-live="polite"></small><button type="button" data-reset-filters>Wyczyść filtry</button></div><div class="sc-list"></div></section><section class="sc-card"></section></div>'
   el('.cb-search input').oninput=e=>{f.q=e.target.value;shown=24;renderList()}
-  el('[data-reset-filters]').onclick=()=>{f={t:f.t};shown=24;switchTo('list')}
+  el('[data-reset-filters]').onclick=()=>{switchTo(segment,{t:f.t})}
   el('.cb-filters').onchange=e=>{
    const k=e.target.dataset.f
    if(!k)return
@@ -992,7 +1003,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function filters(){
   root.querySelectorAll('[data-type]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.type===f.t)))
-  const base=db.catalogRows.filter(r=>(f.t==='all'||f.t===r.t)&&(f.status==='archive'?r.p.archived:!r.p.archived))
+  const base=segmentRows().filter(r=>(f.t==='all'||f.t===r.t)&&(f.status==='archive'?r.p.archived:!r.p.archived))
   const select=(k,label,entries)=>{
    if(!entries.some(([v])=>String(v)===String(f[k])))delete f[k]
    return '<select aria-label="'+label+'" data-f="'+k+'">'+opts([['',label],...entries],f[k]||'')+'</select>'
@@ -1007,10 +1018,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function renderList(append=false){
   const list=el('.sc-list')
-  results=C.filter(db.catalogRows,f,fav,recent)
+  const scoped=segmentRows().filter(r=>f.t==='all'||r.t===f.t)
+  results=C.filter(scoped,f,fav,recent)
   if(!results.some(r=>r.key===selected))selected=results[0]?.key
   const toShow=results.slice(0,shown),old=append?list.scrollTop:0
-  el('[data-count]').textContent='Wyniki · '+results.length+' / '+db.catalogRows.length
+  el('[data-count]').textContent='Wyniki · '+results.length+' / '+scoped.filter(r=>!!r.p.archived===(f.status==='archive')).length
   list.innerHTML=toShow.map(({p,key,t,promo},i)=>'<button type="button" data-view="'+i+'" aria-pressed="'+(key===selected)+'" class="'+(key===selected?'chosen':'')+'"><span class="cb-thumb">'+photo(p)+'</span><span><small>'+esc(C.types[t])+(promo?' · Promocja':'')+(fav.has(key)?' · ★':'')+(compare.has(key)?' · Wybrano':'')+'</small><b>'+esc(C.name(p))+'</b><small>'+esc([p.specs?.order_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · '))+'</small><strong>'+C.sale(p)+'</strong></span></button>').join('')+
    (results.length>shown?'<button data-more type="button">Pokaż kolejne '+Math.min(24,results.length-shown)+'</button>':'')
   list.scrollTop=old
@@ -1051,9 +1063,16 @@ function splitCatalogue(root,db,esc,pick,productKey){
     ['Gwarancja','Serwis'].map((k,i)=>line(k,r=>esc(C.terms(r.p,db)[i]||'—'))).join('')+line('Oferta',(r,i)=>r.p.cena_kat?btn('offer'+i,'Wybierz'):'—')+'</tbody></table></div>')+'</div>'
  }
  function quality(){
-  const totals=new Map()
-  for(const r of db.catalogRows.filter(r=>!r.p.archived))for(const issue of r.issues)totals.set(issue,(totals.get(issue)||0)+1)
-  panel.innerHTML='<div class="cb-section"><h2>Do sprawdzenia</h2><p>Wybierz pozycję, aby zobaczyć produkty. Wspólny kod może oznaczać inny kolor lub pojemność. Cena starsza niż 180 dni wymaga weryfikacji. Zdjęcia zewnętrzne zależą od dostępności strony producenta.</p><div class="cb-metrics">'+[...totals].map(([label,n])=>'<button data-issue="'+esc(label)+'"><strong>'+n+'</strong>'+esc(label)+'</button>').join('')+'</div></div>'
+  const summary=(key,title)=>{
+   const totals=new Map()
+   for(const r of db.catalogRows){
+    if(r.p.archived||(key==='all'?segmentFor(r.t)!=='list':r.t!==key))continue
+    for(const issue of r.issues)totals.set(issue,(totals.get(issue)||0)+1)
+   }
+   if(!totals.size)return ''
+   return '<h3>'+title+'</h3><div class="cb-metrics">'+[...totals].map(([label,n])=>'<button data-scope="'+key+'" data-issue="'+esc(label)+'"><strong>'+n+'</strong>'+esc(label)+'</button>').join('')+'</div>'
+  }
+  panel.innerHTML='<div class="cb-section"><h2>Do sprawdzenia</h2><p>Wybierz pozycję, aby zobaczyć produkty. Wspólny kod może oznaczać inny kolor lub pojemność. Cena starsza niż 180 dni wymaga weryfikacji. Zdjęcia zewnętrzne zależą od dostępności strony producenta.</p>'+summary('all','Klimatyzacja')+summary('hp','Pompy ciepła · urządzenia')+summary('parts','Pompy ciepła · osprzęt')+'</div>'
  }
  function modal(title,content,submit,apply){
   const dlg=document.createElement('dialog')
@@ -1073,11 +1092,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
     await C.commit(db,batch)
     if(!dlg.isConnected)return
     dlg.close()
-    if(tab==='list'){
+    if(Object.hasOwn(categoryTabs,tab)){
      if(!batch[0].body.archived){selected=batch[0].key;f={t:selected.split('|')[0],q:C.code(member(selected).p)};shown=24}
      else compare.delete(batch[0].key)
     }
-    switchTo(tab==='import'?'list':tab)
+    switchTo(tab==='import'?segment:tab)
     message(db.demo?'Zmieniono tylko podgląd lokalny.':'Zapisano. Zespół zobaczy zmiany po odświeżeniu CRM.')
    }catch(e){err.textContent=e.user|| (e.message==='stale'?'Ktoś zmienił te dane. Odśwież CRM i sprawdź nową wersję.':'Brak potwierdzenia zapisu. Sprawdź dane, połączenie i uprawnienia.')}
    finally{form.inert=false}
@@ -1093,7 +1112,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  function editProduct(r,copy=false,t=r?.t){
   if(!manage)return
   if(!t){
-   const d=modal('Nowy produkt','<p>Wybierz rodzaj produktu.</p><div class="cb-actions">'+Object.entries(C.types).map(([v,n])=>'<button type="button" data-kind="'+v+'">'+n+'</button>').join('')+'</div>')
+   const d=modal('Nowy produkt','<p>Wybierz rodzaj produktu.</p><div class="cb-actions">'+Object.entries(C.types).filter(([v])=>segmentFor(v)===segment).map(([v,n])=>'<button type="button" data-kind="'+v+'">'+n+'</button>').join('')+'</div>')
    d.querySelectorAll('[data-kind]').forEach(n=>n.onclick=()=>{d.close();editProduct(null,false,n.dataset.kind)})
    return
   }
@@ -1104,7 +1123,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
    parts?{dotyczy:'Zastosowanie'}:multi?{}:{refrigerant:'Czynnik',class_cool:'Klasa chłodzenia',class_heat:'Klasa grzania',seer:'SEER',scop:'SCOP',power_range:'Zakres mocy',dim_in:'Wymiary wewnętrzne',dim_out:'Wymiary zewnętrzne',noise_in:'Hałas wewnętrzny',noise_out:'Hałas zewnętrzny'}
   const specFields=Object.entries(specNames).map(([k,label])=>basic('sp_'+k,label,s[k]??'',k==='faza'?'type="number" min="1" max="3" step="2"':k==='zbiornik_l'?'type="number" min="1" max="9999"':'')).join('')
   const fields=box(C.types[t],
-   basic('marka','Producent',p.marka,'required list="cb-brands" maxlength="70"')+'<datalist id="cb-brands">'+opts([...new Set(db.catalogRows.map(x=>x.p.marka))].map(x=>[x,x]))+'</datalist>'+
+   basic('marka','Producent',p.marka,'required list="cb-brands" maxlength="70"')+'<datalist id="cb-brands">'+opts([...new Set(segmentRows().map(x=>x.p.marka))].map(x=>[x,x]))+'</datalist>'+
    basic('seria','Seria',p.seria,t==='out'?'':'required')+
    basic('kod','Kod katalogowy',r?C.code(p):'','required')+input('cena_kat','Cena katalogowa netto (zł)',p.cena_kat,currency+' required')+
    basic('moc_kw','Moc (kW)',p.moc_kw,'type="number" min="0.01" step="0.01" max="1000" '+(hp||parts?'':'required'))+
@@ -1306,14 +1325,15 @@ function splitCatalogue(root,db,esc,pick,productKey){
   if(!b||db.catalogBusy||b.closest('dialog'))return
   const d=b.dataset,action=d.ca,r=member(selected)
   if(d.tab)return switchTo(d.tab)
+  if(tab==='vent')return
   if(d.workFamily&&Object.hasOwn(C.workGroups,d.workFamily)){
    workFilter=d.workFamily;message('');services()
    el('[data-work-family="'+workFilter+'"]').focus({preventScroll:true})
    return
   }
   if(d.review)return editReview(d.review)
-  if(d.type){f={t:d.type};shown=24;selected=null;return switchTo('list')}
-  if(d.issue){f={t:'all',issue:d.issue};shown=24;selected=null;return switchTo('list')}
+  if(d.type&&Object.hasOwn(categoryTabs[segment],d.type))return switchTo(segment,{t:d.type})
+  if(d.issue)return switchTo(segmentFor(d.scope),{t:d.scope,issue:d.issue})
   if(d.view!=null){
    const v=results[+d.view]
    selected=v.key;remember(v.p)
@@ -1324,7 +1344,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   }
   if(d.more!=null){shown+=24;return renderList(true)}
   if(!action)return
-  if(action==='back')return switchTo('list')
+  if(action==='back')return switchTo(segment)
   if(action==='fav'){if(fav.has(selected))fav.delete(selected);else fav.add(selected);save('fav',fav);return renderList(true)}
   if(action==='variants'){
    if(db.catalogDay!==C.date()){C.refresh(db);switchTo('compare');message('Sprawdź nowe warunki sprzedaży.');return}
@@ -1365,10 +1385,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
    message('Produkt jest niedostępny. Wyszukaj go ponownie.',true)
    return
   }
+  segment=segmentFor(hit.t)
   selected=hit.key
   f={t:hit.t,brand:hit.p.marka,q:C.code(hit.p)||''}
   remember(hit.p)
-  switchTo('list')
+  switchTo(segment)
   return
  }
  switchTo(['work','rules'].includes(target)?target:'list')
@@ -4923,7 +4944,7 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  const ventMedia=db.ventPhotos&&(CrmVent.has(record?.quote)||CrmVent.has(resumed?.payload)||seed?.ventProduct)
  if(db.ensurePhotos||ventMedia||!quoteAssets['raty.jpg']){
   root.innerHTML='<div class="cx" role="status">Przygotowuję ofertę…</div>'
-  try{await Promise.all([db.ensurePhotos?.(),ventMedia&&db.ventPhotos(),quoteAssets['raty.jpg']||crmPrintArt()])}catch{
+  try{await Promise.all([db.ensurePhotos?.(),ventMedia&&db.ventPhotos([...CrmVent.photos(record?.quote),...CrmVent.photos(resumed?.payload),seed?.ventProduct?.photo]),quoteAssets['raty.jpg']||crmPrintArt()])}catch{
    root.innerHTML='<div class="cx">Nie udało się pobrać materiałów do oferty. <button>Ponów próbę</button> <button>Wróć</button></div>'
    root.querySelector('button').onclick=()=>quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory)
    root.querySelector('button:last-child').onclick=back
@@ -4938,7 +4959,7 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  try{
   const rows=await db.drafts.list(x.id)
   if(rows.length){
-   if(rows.some(r=>CrmVent.has(r.payload)))await db.ventPhotos?.()
+   if(rows.some(r=>CrmVent.has(r.payload)))await db.ventPhotos?.(rows.flatMap(r=>CrmVent.photos(r.payload)))
    root.innerHTML='<div class="cx"><article><h2>Twoje szkice · '+esc(x.title)+'</h2>'+rows.map((r,i)=>'<p><button data-load="'+i+'">Wznów · '+esc(r.payload.title)+' · '+esc(new Date(r.updated_at).toLocaleString("pl-PL"))+' · warianty '+r.payload.variants.length+'</button></p>').join('')+'<button class="cx-main" data-start>Nowa oferta</button> <button data-close>Wróć</button></article></div>'
    root.querySelector('[data-close]').onclick=back
    root.querySelector('[data-start]').onclick=()=>openQuote(root,db,c,x,null,back,esc,seed)
@@ -6178,7 +6199,7 @@ function caseWorkspace(root,db){
    b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Wczytuję…'
    try{
     if(protocol)await crmScript(crmFiles.extra.fonts)
-    else await Promise.all([db.ensurePhotos?.(),CrmVent.has(db.actions.find(a=>a.id===key)?.quote)&&db.ventPhotos?.(),crmScript(crmFiles.extra.salon)])
+    else await Promise.all([db.ensurePhotos?.(),db.ventPhotos?.(CrmVent.photos(db.actions.find(a=>a.id===key)?.quote)),crmScript(crmFiles.extra.salon)])
    }catch{
     if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
     return
@@ -6246,7 +6267,7 @@ function caseWorkspace(root,db){
    try{
     let missing=0
     if(db.ensurePhotos||CrmVent.has(a.quote)){
-     await Promise.all([db.ensurePhotos?.(),CrmVent.has(a.quote)&&db.ventPhotos?.()])
+     await Promise.all([db.ensurePhotos?.(),CrmVent.has(a.quote)&&db.ventPhotos?.(CrmVent.photos(a.quote))])
      if(!b.isConnected)return
     }
     const pdf=await automaticOfferPdf(a,esc,Parts.rows(db),()=>b.isConnected,n=>missing=n,undefined,quoteCatalog(db.catalogRows))
