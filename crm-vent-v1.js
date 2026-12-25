@@ -95,35 +95,9 @@ const CrmVent=(()=>{
    })
   }catch{box.textContent='Nie udało się odczytać stawek. Ponów próbę.'}
  }
- const technicalDomains=new Set(['thesslagreen.com','www.viessmann.pl','www.viessmann-projektant.pl','www.zehnder.pl','zehnder.hu','www.zehnder.ee','zehnder.lt','eprel.ec.europa.eu'])
  function details(p,esc){
-  const d=p.detail
-  if(!p.device||d?.version!==1)return `<p>${esc(p.desc)}</p><div class="vn-tags">${facts(p,esc)}</div>`
-  const refs=d.sources.map(([label,href])=>{
-   try{
-    const u=new URL(href)
-    if(u.protocol==='https:'&&technicalDomains.has(u.hostname))return `<a target="_blank" rel="noopener noreferrer" href="${esc(u.href)}">${esc(label)} ↗</a>`
-   }catch{}
-   return ''
-  }).join('')
-  const features=d.highlights.map(([label,body])=>`<li><strong>${esc(label)}</strong><p>${esc(body)}</p></li>`).join('')
-  const groups=d.specs.map(([heading,...rows])=>`<section><h3>${esc(heading)}</h3><dl>${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`).join('')
-  const faq=d.faq.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')
-  return `<div class="vn-profile">
-   <div class="vn-profile-menu" role="group" aria-label="Informacje o urządzeniu">
-    <button type="button" data-profile="overview" aria-pressed="true">Opis</button>
-    <button type="button" data-profile="specs" aria-pressed="false">Dane techniczne</button>
-    <button type="button" data-profile="answers" aria-pressed="false">Pytania</button>
-   </div>
-   <div data-content="overview"><p class="vn-lead">${esc(p.desc)}</p>
-    <div class="vn-highlights">${p.params.slice(0,4).map(v=>`<span>${esc(v)}</span>`).join('')}</div>
-    <h3>Co wyróżnia ten model?</h3><ul>${features}</ul>
-    ${d.opts?`<aside><strong>Przy wycenie</strong><p>${esc(d.opts)}</p></aside>`:''}
-   </div>
-   <div data-content="specs" hidden>${groups}</div>
-   <div data-content="answers" hidden>${faq}</div>
-   <div class="vn-references">${refs}</div>
-  </div>`
+  if(!p.device||p.detail?.version!==1)return '<p>'+esc(p.desc)+'</p><div class="vn-tags">'+facts(p,esc)+'</div>'
+  return CrmProduct.profile(p.detail,esc,{lead:p.desc,tags:p.params.slice(0,4)})
  }
  async function panel(root,db,esc,pick,system=null,parts=false){
   root.classList.add('vn')
@@ -167,29 +141,13 @@ const CrmVent=(()=>{
    const src=p.photo&&quoteAssets[p.photo]
    if(!src)return '<span class="vn-empty">'+(p.photo?'Wczytywanie…':'Bez zdjęcia')+'</span>'
    const photo='<img src="'+src+'" alt="" decoding="async" referrerpolicy="no-referrer">'
-   return large?'<button type="button" class="vn-enlarge" aria-label="Powiększ zdjęcie" title="Powiększ zdjęcie">'+photo+'<span aria-hidden="true">⤢</span></button>':photo
+   return large?CrmProduct.image(photo,'Zdjęcie poglądowe serii'):photo
   }
-  function enlarge(){
-   const p=chosen,src=p?.photo&&quoteAssets[p.photo]
-   if(!src)return
-   const dlg=document.createElement('dialog')
-   dlg.className='cx vn-zoom'
-   dlg.setAttribute('aria-label','Zdjęcie produktu')
-   dlg.innerHTML='<div class="vn-zoom-head"><strong>'+esc(p.brand+' · '+p.name)+'</strong><button type="button" autofocus>Zamknij</button></div><img alt="'+esc(p.name)+'" src="'+src+'"><small>'+esc(p.code)+' · Zdjęcie poglądowe serii</small>'
-   dlg.onclick=e=>{if(e.target===dlg||e.target.closest('button'))dlg.close()}
-   dlg.onclose=()=>dlg.remove()
-   document.body.append(dlg);dlg.showModal()
-  }
-  card.addEventListener('click',e=>{if(e.target.closest('.vn-enlarge'))enlarge()})
   card.addEventListener('click',e=>{
-   const b=e.target.closest('button[data-profile]')
+   const b=e.target.closest('button')
    if(!b)return
-   const menu=b.parentElement
-   const top=menu.parentElement.getBoundingClientRect().top-card.getBoundingClientRect().top
-   card.querySelectorAll('[data-profile]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))
-   card.querySelectorAll('[data-content]').forEach(x=>x.hidden=x.dataset.content!==b.dataset.profile)
-   if(!matchMedia('(max-width:760px)').matches)card.scrollTop=Math.max(0,card.scrollTop+top-16)
-   else if(menu.getBoundingClientRect().top<0)menu.scrollIntoView({block:'start'})
+   if(b.matches('.vn-enlarge')&&chosen)CrmProduct.zoom(b,chosen.brand+' · '+chosen.name,chosen.code+' · Zdjęcie poglądowe serii')
+   if(b.matches('[data-profile]'))CrmProduct.switchPane(b)
   })
   let generation=0
   async function loadPictures(rows){
@@ -213,7 +171,6 @@ const CrmVent=(()=>{
    const mismatch=!p.device&&conflict(p,device),locked=blocked(p)
    card.innerHTML=`<div class="vn-id">${esc(p.brand)}　/　${esc(p.code)}</div><h2>${esc(p.name)}</h2>
     <div class="vn-picture">${picture(p,true)}</div>
-    ${p.photo?'<small>Zdjęcie poglądowe serii</small>':''}
     <div class="vn-price"><strong>${money(p.price)} netto</strong></div>
     ${!p.device?'<div class="vn-fit">'+esc(compat(p))+'</div>':''}
     ${warning(p,esc)}${mismatch?'<div class="vn-note">Osprzęt nie pasuje do centrali w tym systemie.</div>':''}

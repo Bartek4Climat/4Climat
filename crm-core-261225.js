@@ -467,7 +467,7 @@ const Catalog=(()=>{
  const kind=p=>p.component?'parts':p.hp?'hp':typeof p.out==='boolean'?p.out?'out':'in':'split'
  const id=p=>kind(p)+'|'+p.id
  const code=p=>p.specs?.catalog_number&&kind(p)==='split'?p.specs.catalog_number:p.kod
- const name=p=>p.component?p.nazwa:p.hp?Pumps.name(p,true):Quote.productName(typeof p.out==='boolean'?Multi.info(p):p)
+ const name=p=>p.component?p.nazwa:p.hp?Pumps.name(p,true)+(p.specs?.dwustrefowy?' · 2 strefy':''):Quote.productName(typeof p.out==='boolean'?Multi.info(p):p)
  const src=p=>typeof p.out==='boolean'?Multi.picture(p):quoteAssets[catalogPhotoKey(p)]||p.img||''
  const money=n=>n>0?Quote.money(Math.round(n*100)):'Do ustalenia'
  const cents=p=>Math.round(Math.round(Number(p.cena_kat)*100)*(10000-Math.round(p.discount*100))/10000)
@@ -944,7 +944,8 @@ function splitCatalogue(root,db,esc,pick,productKey){
  app.addEventListener('error',e=>{
   if(e.target.matches?.('img.cb-photo')){
    const fallback=document.createElement('span');fallback.className='cb-empty';fallback.textContent='Zdjęcie niedostępne'
-   e.target.replaceWith(fallback)
+   const holder=e.target.closest('.vn-enlarge')||e.target
+   holder.replaceWith(fallback)
   }
  },true)
  const message=(s,bad=false)=>{status.textContent=s;status.hidden=!s;status.classList.toggle('cb-error',bad)}
@@ -989,7 +990,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
   panel.innerHTML='<div class="cb-cats">'+Object.entries(categoryTabs[segment]).map(([key,v])=>'<button type="button" data-type="'+key+'">'+v+' <span>'+segmentRows().filter(r=>!r.p.archived&&(key==='all'||r.t===key)).length+'</span></button>').join('')+'</div>'+
    '<div class="sc-layout"><section class="cb-browse"><label class="cb-search">Szukaj w katalogu<input type="search" value="'+esc(f.q)+'" placeholder="Marka, seria, kod lub moc…" autocomplete="off"></label>'+
    '<div class="cb-filters"></div><div class="cb-row"><small data-count aria-live="polite"></small><button type="button" data-reset-filters>Wyczyść filtry</button></div><div class="sc-list"></div></section><section class="sc-card"></section></div>'
-  el('.cb-search input').oninput=e=>{f.q=e.target.value;shown=24;renderList()}
+  el('.cb-search input').oninput=e=>{
+   f.q=e.target.value;shown=24
+   if(f.t==='hp'&&C.norm(f.q))selected=null
+   renderList()
+  }
   el('[data-reset-filters]').onclick=()=>{switchTo(segment,{t:f.t})}
   el('.cb-filters').onchange=e=>{
    const k=e.target.dataset.f
@@ -1020,6 +1025,11 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const list=el('.sc-list')
   const scoped=segmentRows().filter(r=>f.t==='all'||r.t===f.t)
   results=C.filter(scoped,f,fav,recent)
+  if(f.t==='hp'&&C.norm(f.q)){
+   const query=C.norm(f.q).replace(/[\s-]/g,'')
+   const exact=results.findIndex(r=>C.norm(C.code(r.p)).replace(/[\s-]/g,'')===query)
+   if(exact>0)results.unshift(...results.splice(exact,1))
+  }
   if(!results.some(r=>r.key===selected))selected=results[0]?.key
   const toShow=results.slice(0,shown),old=append?list.scrollTop:0
   el('[data-count]').textContent='Wyniki · '+results.length+' / '+scoped.filter(r=>!!r.p.archived===(f.status==='archive')).length
@@ -1034,12 +1044,16 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const {p,t,promo,key,issues}=r,term=C.terms(p,db)
   const links=[url(p.link,'Strona produktu'),url(p.doc,'Dokumentacja')].filter(Boolean).join('　')
   const tech=C.stats(p).filter(([,v])=>v!=null&&v!=='')
+  const hp=t==='hp'?CrmProduct.pump(p,esc):null
+  const shot=photo(p,true),caption=p.specs?.foto_przyblizone?'Zdjęcie poglądowe':''
+  const media=hp&&C.src(p)?CrmProduct.image(shot,caption):shot+(caption?'<small>'+caption+'</small>':'')
+  target.classList.toggle('cp-pump',!!hp)
   target.innerHTML='<div class="cb-row"><small>'+esc(C.types[t])+(p.archived?' · Archiwum':promo?' · Cena promocyjna':'')+'</small>'+btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione')+'</div>'+
-   '<h2>'+esc(C.name(p))+'</h2><span class="cb-code">'+esc([p.specs?.order_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · '))+'</span>'+
-   '<div class="cb-hero"><div>'+photo(p,true)+(p.specs?.foto_przyblizone?'<small>Zdjęcie poglądowe</small>':'')+'</div><div><p>'+(p.hp&&C.desc(p)?Pumps.formatDescription(p,C.desc(p),esc):!p.component&&!p.hp&&C.desc(p)?airText(p,C.desc(p),esc):esc(p.mailText||C.desc(p)||'Brak opisu produktu'))+'</p>'+links+'</div></div>'+
+   '<h2>'+esc(hp?C.name(p).replace(/(\d) (l|kW)\b/g,'$1\u00a0$2'):C.name(p))+'</h2><span class="cb-code">'+esc([p.specs?.order_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · '))+'</span>'+
+   '<div class="cb-hero"><div>'+media+'</div><div><p>'+(hp?esc(hp.lead):!p.component&&C.desc(p)?airText(p,C.desc(p),esc):esc(p.mailText||C.desc(p)||'Brak opisu produktu'))+'</p>'+links+'</div></div>'+
    (db.materials&&CrmMaterials.matches(p,t).length?'<div data-product-docs></div>':'')+price(p)+'<div class="cb-actions">'+(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'+ Do nowej oferty')+'</button>':'')+
    (!p.archived?btn('compare',compare.has(key)?'Usuń z porównania':'+ Porównaj'):'')+(compare.size?btn('showcompare','Porównanie · '+compare.size):'')+'</div>'+
-   '<h3>Specyfikacja</h3><dl class="cb-facts">'+tech.map(([a,v])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
+   (hp?'<div class="vn-card">'+hp.html+'</div>':'<h3>Specyfikacja</h3><dl class="cb-facts">'+tech.map(([a,v])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>')+
    '<div class="cb-support"><b>Gwarancja</b><span>'+esc(term[0]||'Według dokumentacji producenta')+'</span><b>Serwis</b><span>'+esc(term[1]||'Według dokumentacji producenta')+'</span></div>'+
    (p.component&&p.mailText&&C.desc(p)?'<details><summary>Pełny opis</summary>'+esc(C.desc(p))+'</details>':'')+
    '<small>'+(p.checked?'Cena sprawdzona · ':'Aktualizacja źródła · ')+format(r.verified)+'</small>'+(issues.length?'<div class="cb-tags">'+issues.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
@@ -1326,6 +1340,10 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const d=b.dataset,action=d.ca,r=member(selected)
   if(d.tab)return switchTo(d.tab)
   if(tab==='vent')return
+  if(b.closest('.cp-pump')){
+   if(b.matches('.vn-enlarge')&&r)return CrmProduct.zoom(b,C.name(r.p),C.code(r.p)+(r.p.specs?.foto_przyblizone?' · Zdjęcie poglądowe':''))
+   if(d.profile||d.water)return CrmProduct.switchPane(b)
+  }
   if(d.workFamily&&Object.hasOwn(C.workGroups,d.workFamily)){
    workFilter=d.workFamily;message('');services()
    el('[data-work-family="'+workFilter+'"]').focus({preventScroll:true})
