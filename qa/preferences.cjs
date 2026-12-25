@@ -11,6 +11,7 @@ const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset
  .replace('<link rel="stylesheet" href="./crm-collaboration-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-collaboration-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-notifications-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-notifications-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-interface-v1.css" media="all">',()=>'<style>'+fs.readFileSync('crm-interface-v1.css','utf8')+'</style>')
+ .replace('<link rel="stylesheet" href="./crm-dashboard-v2.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-dashboard-v2.css','utf8')+'</style>')
 assert(!local.includes('supabase.co/'))
 async function tests(){
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
@@ -611,6 +612,128 @@ async function tests(){
  await inspect('heat',()=>offer(['Pompa ciepła']))
  await inspect('quote',()=>offer(['Split','Pompa ciepła']))
  await inspect('multi',()=>offer(['Multisplit','Klimatyzacja kanałowa','Rekuperacja','Inne']))
+ // Scenariusze pulpitu na odrębnych danych, bez sieci ani zapisów poza pamięcią.
+ {
+  const changeTime=(delta,mins)=>new Date(Date.now()+delta*86400000+mins*60000).toISOString()
+  const make=(key,kind,name,when,project='A1')=>({id:key,client_id:project[0],investment_id:project,kind,title:name,done:false,due_at:when,created_at:ago})
+  const call=make('call1','Kontakt','Telefon <img id=unsafe>',changeTime(-1,0))
+  const other=make('visit','Wizja','Ustalenie trasy',changeTime(-2,0),'B1')
+  const later=make('call2','Kontakt','Następny telefon',changeTime(2,0))
+  const quote={...structuredClone(actions.find(a=>a.id==='OfertaA1')),accepted_variant:null,sent_at:changeTime(-4,0)}
+  const service={...systems[0],first_due:'2020-06-01'}
+  const meeting={id:'event',title:'Szkolenie',location:'Biuro',kind:'Spotkanie',due_at:changeTime(0,-10),ends_at:changeTime(0,20),done:false}
+  const orphan=make('orphan','Kontakt','NIEPOWIĄZANE',changeTime(-7,0),'A2')
+  orphan.client_id='C'
+  const stale=make('older','Oferta','Poprzednia oferta',null)
+  Object.assign(stale,{sent_at:changeTime(-9,0),quote:quote.quote,done:true})
+  const data={calendarOwner:'op',advisor:'Doradca',clients:structuredClone(clients),investments:investments.map(x=>({...x,stage:'Oferta wysłana'})),
+   actions:[call,other,later,stale,quote,orphan],events:[meeting],contractors:[],plans:[],svcSystems:[service],svcVisits:[{...visits[0],status:'planned',scheduled_at:changeTime(4,0)}],
+   links:new Map([['B',[{name:'Adrian',mine:true,owner:'Opiekun'}]]]),settings:{notifications:{limit:5},look:{}},splits:[]}
+  data.clients[0].phone='+48 111 222 333'
+  data.clients[1].owner_id='partner'
+  const writes=[]
+  const d=caseStore(data,async (t,row,p)=>{writes.push([t,row.id,p]);return {...row,...p}})
+  const w=caseWorkspace(root,d)
+  const filter=k=>q('.d2-board [data-d2-filter="'+k+'"]').click(),sc=s=>{const sel=q('[data-d2-scope]');sel.value=s;sel.dispatchEvent(new Event('change',{bubbles:true}))}
+  const show=key=>{const row=q('[data-d2-row="'+key+'"]');check(row,'not found '+key);if(!q('#d2-preview')||row.getAttribute('aria-pressed')!=='true')row.click()}
+  const total=k=>Number(q('.d2-tile[data-d2-filter="'+k+'"] b').textContent)
+  const layout=()=>{
+   const area=q('#d2'),list=q('.d2-list')
+   check(area&&list&&area.scrollWidth<=area.clientWidth+2,'dashboard overflow')
+   const panels=[...root.querySelectorAll('#d2 .d2-box, #d2 .d2-tile, #d2 .d2-grid, #d2 .d2-plan-head')]
+   for(const p of panels)if(yes(p))check(p.scrollWidth<=p.clientWidth+2,'panel '+p.className)
+   const tiles=[...root.querySelectorAll('.d2-tile')].map(rect)
+   check(tiles.length===4&&Math.abs(tiles[0].width-tiles[3].width)<2,'metric alignment')
+   if(q('#d2-preview')){
+    const picked=q('[data-d2-row][aria-pressed=true]').parentElement,a=rect(picked),b=rect(q('#d2-preview'))
+    check(a.right<=b.left+1||a.bottom<=b.top+1,'selection overlap')
+   }
+  }
+  await inspect('Pulpit – terminy',async()=>{
+   w.navigate('Pulpit')
+   check(total('late')===2&&total('today')===1&&total('waiting')===1&&total('missing')===1,'counts, open offers or ongoing meeting')
+   check(!q('#d2').textContent.includes('NIEPOWIĄZANE')&&!q('#unsafe'),'foreign or unsafe')
+   show('action:call1')
+   check(q('.d2-active a[href="tel:+48111222333"]')&&q('.d2-active h2').textContent.includes('<img')&&!q('#unsafe'),'safe contact')
+   check(q('.d2-job .d2-price').textContent===Quote.price(quote)&&q('.d2-track .here'),'pricing')
+   layout()
+  })
+  await inspect('Pulpit – przypisanie i udostępnienie',async()=>{
+   sc('mine');check(total('late')===1&&!q('[data-d2-row="action:visit"]')&&total('today')===0,'mine')
+   sc('shared');show('action:visit')
+   check(total('late')===1&&total('waiting')===0&&q('.d2-owner')&&!q('[data-d2-row="action:call1"]'),'shared')
+   layout()
+  })
+  await inspect('Pulpit – właściwa karta',async()=>{
+   await cmd('deskCard','B1')
+   check(q('.client-head h1').textContent===d.clients[1].name&&q('[data-filter]').value==='B1','card')
+  })
+  await inspect('Pulpit – powrót i oferty',async()=>{
+   await cmd('deskBack','');check(q('[data-d2-scope]').value==='shared'&&q('.d2-owner'),'return')
+   sc('all');filter('waiting');show('job:A1')
+   check(q('.d2-active h2').textContent===quote.title&&q('[data-cmd=openQuote]').dataset.key===quote.id,'latest sent')
+   layout()
+  })
+  await inspect('Pulpit – zmiana terminu',async()=>{
+   filter('calls');show('action:call2')
+   await cmd('deskMove','call2')
+   const f=q('dialog[open] .plan-move')
+   check(f&&f.querySelector('b').textContent===later.title,'postpone')
+   f.querySelector('[data-shift-day="7"]').click()
+   f.requestSubmit();await tick()
+   check(writes.length===1&&writes[0][1]==='call2'&&writes[0][2].due_at===later.due_at&&Date.parse(later.due_at)>Date.now()+5*86400000,'saved')
+   layout()
+  })
+  await inspect('Pulpit – wykonanie kontaktu',async()=>{
+   filter('late');show('action:call1');await cmd('done','call1')
+   check(call.done&&call.contacted_at&&writes.length===2&&total('late')===1&&!q('[data-d2-row="action:call1"]'),'done once and synced')
+   layout()
+  })
+  await inspect('Pulpit – współpracownicy',async()=>{
+   filter('today');show('event:event')
+   check(q('[data-cmd=editEvent]')&&q('[data-cmd=doneEvent]')&&!q('.d2-job'),'event')
+   layout()
+  })
+  await inspect('Pulpit – wizyta',async()=>{
+   filter('service');show('visit:'+visits[0].id)
+   check(q('.d2-active [data-cmd=serviceOpen]').dataset.key===service.id&&!q('.d2-active [data-cmd=done]')&&!q('[data-cmd=deskMove]'),'service workflow')
+   check(q('.d2-maint [data-key=late] b').textContent==='1','maintenance')
+   layout()
+  })
+  await inspect('Pulpit – planowanie kontaktu',async()=>{
+   filter('missing');show('job:A2');check(q('[data-cmd=dailyCall]'),'no next step')
+   await cmd('dailyCall','A2')
+   check(q('dialog[open] [name=investment_id]').value==='A2'&&q('[name=kind]').value==='Kontakt','selected client')
+   q('dialog').close()
+  })
+  await inspect('Pulpit – więcej zadań',async()=>{
+   d.actions.push(...Array.from({length:7},(_,i)=>make('next'+i,'Zadanie','Zadanie '+i,changeTime(1,10+i))))
+   w.navigate('Pulpit');filter('future')
+   check(root.querySelectorAll('[data-d2-row]').length===5,'limit')
+   q('[data-d2-more]').click()
+   check(root.querySelectorAll('[data-d2-row]').length===9,'all items')
+   layout()
+  })
+  await inspect('Pulpit – długie nazwy i tryb ciemny',async()=>{
+   d.clients[0].name='Bardzo długa nazwa przedsiębiorstwa '+('z'.repeat(65))
+   d.investments[0].title='Wiele budynków '+('m'.repeat(78))
+   document.body.classList.add('pref-dark','pref-big','pref-still')
+   w.navigate('Pulpit');filter('future');show('action:next0')
+   check(q('.d2-job h3').textContent===d.investments[0].title,'full title')
+   layout()
+  })
+  document.body.classList.remove('pref-dark','pref-big','pref-still')
+  await inspect('Pulpit – bez danych',async()=>{
+   for(const k of ['clients','actions','investments','events','svcSystems','svcVisits'])d[k]=[]
+   w.navigate('Pulpit')
+   check(q('.d2-blank')&&!q('#d2-preview')&&total('today')===0&&total('waiting')===0,'empty')
+   layout()
+  })
+  await inspect('Pulpit – nowy klient',async()=>{
+   await cmd('newClient','');check(q('dialog[open] [name=client_type]'),'client form')
+   q('dialog').close()
+  })
+ }
  parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
 }
 const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
@@ -622,4 +745,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===80&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===93&&!r.review.length&&r.controls>150))
