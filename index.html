@@ -360,17 +360,7 @@ nav{overflow-y:auto}
 .mu-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding-bottom:8px}
 .mu-facts>div{background:#f1f7f9;padding:7px;font-size:11px;color:#41617a}
 .mu-facts strong{display:block;color:#103450;font-size:12px}
-.mu-page article h4{margin:8px 0 3px;padding:5px 10px;color:#006e70;background:#e6f4f3;font-size:13px}
-.mu-page .mu-spec{margin:3px 0;gap:12px}
-.mu-page .mu-spec img{height:83px;width:25%}
-.mu-page .mu-facts>div{padding:3px 6px}
-.mu-page .mu-facts{padding:0}
-.mu-page .mu-spec small{font-size:11px}
-.mu-page .mu-spec b{font-size:14px}
-.mu-page h3{margin:8px 0}
-.mu-page h2{margin:3px 0}
-@media print{.mu-page article{break-inside:avoid}.mu-page .mu-facts>div{font-size:10px}.mu-page .mu-facts strong{font-size:11px}}
-.qp .mu-page article{padding:0;margin:7px 0;border:none;border-radius:0;box-shadow:none}.qp .mu-page article h4{margin:0;padding:4px 10px}.qp .mu-page .mu-facts{gap:2px}.qp .mu-page .mu-spec img{height:82px}@media print{.qp .mu-page .mu-spec img{height:72px}.qp .mu-page article{margin:5px 0}.qp .mu-page .mu-facts>div{padding:2px 6px}}
+
 
 .ms-room input{margin-top:5px}.mu-detail small{font-size:13px}.mu-detail .mu-facts{margin:12px auto}.mu-detail{color:#103450}.mu-detail h3{margin-top:6px}.mu-detail .mu-facts>div{padding:10px}
 
@@ -449,19 +439,8 @@ nav{overflow-y:auto}
 .qp .qc+.qp-end .qp-band{padding:11px 15px}
 @media print{.qp section{min-height:294mm}}
 
-.qp .ms-device{display:flex;align-items:center;gap:26px;margin:6px 0;padding:5px 0;border-bottom:1px solid #dfeaed;font-size:12px;line-height:1.55}
-.ms-device img{width:32%;height:100px;object-fit:contain;background:#fff}
-.qp .ms-device>div{min-width:0;overflow-wrap:anywhere}
-.qp .ms-device .ms-detail{margin:5px 0 0;font-size:12px;line-height:1.35;color:#214158;text-align:left}
-.ms-device strong{color:#007777;display:block;text-transform:uppercase;letter-spacing:.6px}
-.ms-device b{display:block;font-size:17px}
-.ms-device a{display:inline-block;margin-top:4px}
-.qp .qc.mu-page .qc-grid>div{grid-template-columns:31% 36% 33%;padding:4px 11px}
 .qp .qe.mixed h3{margin:7px 0 3px}
 .qp .qe.mixed ul{line-height:1.38}
-
-.qp .mu-page .ms-device img{height:88px}
-.qp .mu-page+.qp-end .qc-guarantee{line-height:1.55}
 
 .qp .qc-guarantee{display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 10px;line-height:1.55}
 .qp .qc-guarantee>div{display:contents}
@@ -1512,8 +1491,69 @@ nav{overflow-y:auto}
  #sign-in button{color:white;background:#007773;border:0;cursor:pointer;font-weight:bold;margin:24px 0 0}
  #access p{font-size:13px;line-height:1.5;color:#48647c;margin-bottom:0}
  #auth-status:empty{display:none}header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
- .qp .ms-device .ms-detail strong{display:inline;color:inherit;text-transform:none;letter-spacing:normal;font-size:inherit}
-.qp .ms-device .ms-detail.ac-narrative{white-space:pre-line;line-height:1.28}
+/* Karta Multi Split. Taki sam wymiar kolumn i zdjęć w podglądzie, na wydruku i w PDF. */
+.qp section:has(>.mu-page){padding:7mm 12mm;color:#103450;font:13px/1.35 "Segoe UI",Arial,sans-serif}
+.qp section:has(>.mu-page)>.qc-top{height:48px;line-height:1.45}
+.qp section:has(>.mu-page)>.qc-top img{width:109px;height:40px;object-fit:contain;object-position:left center}
+.qp section:has(>.mu-page)>.qc-client{padding:9px 13px;gap:2px 20px;margin:6px 0 12px}
+.qp section:has(>.mu-page)>.qc-client div:empty{display:none}
+.qp .mu-page{container:ms-card / inline-size;font:13px/1.35 "Segoe UI",Arial,sans-serif;color:#103450}
+.qp .mu-page .ms-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0 10px;border-bottom:2px solid #0b817a}
+.qp .mu-page .ms-head h2{color:#103450;font:700 24px/1.18 "Segoe UI",Arial,sans-serif;margin:3px 0 0;letter-spacing:-.25px}
+.qp .mu-page .ms-head small,.qp .mu-page .ms-works{display:block;color:#076d6c;font:700 11.5px/1.3 "Segoe UI",Arial,sans-serif;letter-spacing:.55px;text-transform:uppercase}
+.qp .mu-page .ms-count{color:#33556a;text-align:right;font-size:12px;flex-shrink:0}
+.qp .mu-page .ms-count b{display:block;font-size:13px;color:#103450}
+.qp .mu-page .ms-device{display:grid;grid-template-columns:142px minmax(0,1fr);align-items:center;column-gap:17px;border-bottom:1px solid #cbdee3;padding:13px 0;break-inside:avoid}
+.qp .mu-page .ms-visual{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:5px;text-align:center;min-width:0}
+.qp .mu-page .ms-visual img{display:block;width:100%;height:93px;object-fit:contain;object-position:center}
+.qp .mu-page .ms-visual a{font-size:11.5px;line-height:1.4;border-bottom:1px solid #88c8c0}
+.qp .mu-page .ms-visual .ms-fallback{display:none}
+.qp .mu-page .ms-visual:not(:has(img)) .ms-fallback{display:block;font-size:13px;color:#087069;padding:9px;background:#eff8f7;border-radius:5px;max-width:100%}
+.qp .mu-page .ms-copy{min-width:0;overflow-wrap:anywhere}
+.qp .mu-page .ms-heading,.qp .mu-page .ms-specs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+.qp .mu-page .ms-heading{font-size:17px;line-height:1.22}
+.qp .mu-page .ms-heading>b:nth-child(2){flex:1;min-width:120px}
+.qp .mu-page .ms-room{box-sizing:border-box;width:162px;font-size:14px;line-height:1.35;background:#e4f5f2;color:#006962;border-radius:4px;padding:3px 8px;max-width:100%}
+.qp .mu-page .ms-output{display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px;margin-left:auto;font-size:12px;color:#345268}
+.qp .mu-page .ms-output b{color:#006d68;font-size:15px}
+.qp .mu-page .ms-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 9px;color:#3d5d72;font-size:12.5px;line-height:1.35;margin-top:4px}
+.qp .mu-page .ms-meta b,.qp .mu-page .ms-specs b{color:#103450}
+.qp .mu-page .ms-detail,.qp .mu-page .ms-detail.ac-narrative{color:#214158;font-size:13px;line-height:1.37;margin:6px 0 0;white-space:normal;text-align:left}
+.qp .mu-page .ms-specs{color:#405f71;font-size:12px;line-height:1.35;column-gap:17px;margin-top:7px}
+.qp .mu-page .ms-specs b{margin-left:3px}
+.qp .mu-page .ms-specs span:first-child:not(:only-child){min-width:221px}
+.qp .mu-page .ms-works{padding:11px 0 2px}
+.qp .mu-page .qp-row{font-size:13px;line-height:1.35;padding:6px 0}
+.qp .mu-page .qp-row b{flex-shrink:0;max-width:47%;text-align:right}
+.qp .mu-page.ms-dense .ms-device{padding:8px 0}
+.qp .mu-page.ms-dense .ms-detail{margin-top:4px;font-size:12.5px;line-height:1.31}
+.qp .mu-page.ms-dense .ms-visual img{height:78px}
+.qp .mu-page.ms-dense .ms-specs{margin-top:4px}
+.qp .mu-page+.qp-end .qc-guarantee{font-size:12px;line-height:1.35;margin:10px 0 7px;padding:8px 12px}
+.qp .mu-page+.qp-end .qp-band{font-size:14px;line-height:1.35;padding:10px 13px;margin:7px 0}
+.qp .mu-page+.qp-end .qc-nav{line-height:1.4}
+.qp .mu-page+.qp-end .qc-nav a:last-child:not(:only-child){text-align:right}
+.qp section:has(>.mu-page)>footer{margin-top:8px;padding-top:7px;line-height:1.35}
+@container ms-card (max-width:565px){
+ .qp .mu-page .ms-head,.qp .mu-page .ms-heading{align-items:flex-start;flex-direction:column;gap:5px}
+ .qp .mu-page .ms-count{text-align:left}
+ .qp .mu-page .ms-room{width:auto}
+ .qp .mu-page .ms-heading>b:nth-child(2),.qp .mu-page .ms-specs span:first-child:not(:only-child){min-width:0}
+ .qp .mu-page .ms-output{margin:0}
+ .qp .mu-page .ms-device{grid-template-columns:110px minmax(0,1fr);gap:10px}
+ .qp .mu-page .ms-specs b{display:block;margin-left:0}
+}
+@container ms-card (max-width:410px){
+ .qp .mu-page .ms-device{grid-template-columns:minmax(0,1fr)}
+ .qp .mu-page .ms-visual{grid-row:2}
+ .qp .mu-page .ms-visual img{width:155px;height:80px}
+ .qp .mu-page .ms-visual:not(:has(img,a)){display:none}
+}
+@media screen and (max-width:720px){
+ .qp section:has(>.mu-page){padding:12px}
+ .qp section:has(>.mu-page)>.qc-top img{max-width:32%}
+ .qp .mu-page+.qp-end .qp-band{flex-wrap:wrap}
+}
 .qp .qc:not(.hp-print) .qc-desc.ac-narrative{font-size:13px;line-height:1.35}
 .qp .qc:not(.hp-print):has(.ac-narrative) .qp-hero:has(img) img{height:170px;max-height:170px;object-fit:contain}
 .cb .cb-hero p strong{display:inline;font-size:inherit;letter-spacing:normal}
@@ -4812,18 +4852,79 @@ function pumpWarranty(brand){
  const years={daikin:5,viessmann:3,panasonic:0}[String(brand).trim().toLowerCase()]
  return typeof years==='number'?'5 lat'+(years?' z możliwością odpłatnego przedłużenia o '+(years===5?'5 lat':'3 lata'):''):''
 }
-function multiSheet(batch,esc,cost,offset){
- const units=batch.map((t,k)=>{
-  const p=t.multi
-  const name=p.out?'Agregat zewnętrzny':p.room||'Jednostka wewnętrzna '+(offset+k)
-  const url=Quote.productUrl(t.url||p.link)
-  const label=[Multi.info(p).kind,p.marka,p.seria].filter(Boolean).join(' ')
-  const unit=(v,u)=>v?String(v).replace(/(mm|dB\(A\)|kW)$/i,'').trim().replace('.',',')+' '+u:'—'
-  return {name,hero:'<div class="ms-device">'+Multi.photo(p,esc)+'<div><strong>'+esc(name)+cost(t)+'</strong><b>'+esc(label)+'</b><div>'+esc([p.kod,p.color||p.finish,p.gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean).join(' · '))+'</div>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>':'')+(p.desc?.trim()?'<p class="ms-detail'+(p.desc.includes('\n')?' ac-narrative':'')+'">'+airText(p,p.desc,esc)+'</p>':'')+'</div></div>',
-   power:[unit(p.moc_kw,'kW'),unit(p.heat,'kW')],size:[unit(p.dim,'mm'),unit(p.soundPower||p.noise,'dB(A)')+(p.soundPower?' (moc)':p.noise?' (ciśnienie)':'')]}
- })
- const grid=(a,b,c,key)=>'<div class="qc-grid"><div><span>'+a+'</span><span>'+b+'</span><span>'+c+'</span></div>'+units.map(u=>'<div>'+[u.name,...u[key]].map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>').join('')+'</div>'
- return units.length?units.map(u=>u.hero).join('')+grid('Parametry zestawu','Chłodzenie','Grzanie','power')+grid('Jednostka','Szer. × wys. × gł.','Głośność','size'):''
+function multiDevice(t,index,esc,price){
+ const p=t.multi,room=p.out?'Agregat zewnętrzny':p.room?.trim()||'Jednostka wewnętrzna '+index
+ const model=[p.marka||t.brand,p.seria].filter(Boolean).join(' ')
+ const url=Quote.productUrl(t.url||p.link)
+ const unit=(value,suffix)=>{
+  const raw=String(value??'').trim().replace(/\s*(mm|dB\(A\)|kW)$/i,'').trim()
+  return !raw||/^[-–—]$/.test(raw)?'':raw.replace('.',',')+' '+suffix
+ }
+ const power=(label,value)=>value?'<span>'+label+' <b>'+esc(value)+'</b></span>':''
+ const meta=[p.out?'':Multi.info(p).kind,p.color||p.finish,p.gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean)
+ const sound=unit(p.soundPower||p.noise,'dB(A)'),dim=unit(p.dim,'mm')
+ const desc=p.desc?.trim()
+ return '<div class="ms-device"><div class="ms-visual">'+Multi.photo(p,esc)+
+  '<b class="ms-fallback">'+esc(p.kod||model)+'</b>'+
+  (url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Karta producenta ↗</a>':'')+
+  '</div><div class="ms-copy"><div class="ms-heading"><b class="ms-room">'+esc(room)+'</b><b>'+esc(model)+'</b>'+
+  '<div class="ms-output">'+power('Chłodzenie',unit(p.moc_kw,'kW'))+power('Grzanie',unit(p.heat,'kW'))+'</div></div>'+
+  '<div class="ms-meta"><span><b>'+esc(p.kod)+'</b>'+esc(meta.map(v=>' · '+v).join(''))+'</span>'+(price?'<b>'+esc(price)+'</b>':'')+'</div>'+
+  (desc?'<p class="ms-detail">'+airText(p,desc,esc)+'</p>':'')+
+  (dim||sound?'<div class="ms-specs">'+(dim?'<span>Szer. × wys. × gł. <b>'+esc(dim)+'</b></span>':'')+
+   (sound?'<span>'+(p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne')+' <b>'+esc(sound)+'</b></span>':'')+'</div>':'')+
+  '</div></div>'
+}
+function offerPrintCss(){
+ return Array.from(document.querySelectorAll('head style,html>style'),s=>s.textContent).join('\n').replace(/@media\s+print\s*\{/g,'@media all {').replace(/@media\s*\(max-width/g,'@media not all and (max-width')
+}
+// Zmierz w układzie druku, niezależnie od szerokości ekranu. Zdjęcia mają stałe pola,
+// więc do pomiaru nie trzeba ponownie pobierać plików ani czekać na dekodowanie.
+function multiLayout(top,body,footer){
+ const frame=document.createElement('iframe')
+ frame.setAttribute('aria-hidden','true')
+ frame.style.cssText='position:fixed;left:-5000px;top:0;width:794px;height:1122px;visibility:hidden;border:0;pointer-events:none'
+ document.body.append(frame)
+ try{
+  const doc=frame.contentDocument,style=doc.createElement('style'),template=doc.createElement('template')
+  style.textContent=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:0!important;margin:0!important;box-sizing:border-box}'
+  doc.head.append(style)
+  template.innerHTML='<div class="qp"><section>'+top+body+footer+'</section></div>'
+  for(const image of template.content.querySelectorAll('img'))image.removeAttribute('src')
+  doc.body.append(template.content)
+  const page=doc.querySelector('.qp>section'),content=page.querySelector('.mu-page')
+  const rows=[...content.querySelectorAll('.ms-device,.qp-row')],work=content.querySelector('.ms-works')
+  const devices=content.querySelectorAll('.ms-device').length
+  const height=el=>el?.getBoundingClientRect().height||0
+  function plan(dense){
+   content.classList.toggle('ms-dense',dense)
+   const sizes=rows.map(height),title=height(work)
+   // Margines na różnice metryk czcionek i zaokrąglenia w druku przeglądarki.
+   const space=1104-height(page)+sizes.reduce((a,b)=>a+b,0)+title
+   // Najpierw najmniej stron. Przy remisie wyrównaj ich wypełnienie
+   // i zachowaj montaż razem z pracami, jeśli to możliwe.
+   const best=[]
+   best[rows.length]={pages:0,loss:0}
+   for(let a=rows.length-1;a>=0;a--){
+    let used=0
+    for(let b=a+1;b<=rows.length;b++){
+     used+=sizes[b-1]
+     const left=space-used-(b>devices?title:0)
+     if(left<0&&b>a+1)break
+     const tail=best[b],pages=1+tail.pages
+     const loss=tail.loss+(left/Math.max(1,space))**2+(b>devices&&b<rows.length?1:0)+(b===1&&devices>1?1:0)
+     if(!best[a]||pages<best[a].pages||pages===best[a].pages&&loss<best[a].loss)best[a]={pages,loss,end:b}
+    }
+   }
+   const ranges=[]
+   for(let a=0;a<rows.length;a=best[a].end)ranges.push([a,best[a].end])
+   return {dense,ranges}
+  }
+  const normal=plan(false)
+  if(normal.ranges.length<=1)return normal
+  const compact=plan(true)
+  return compact.ranges.length<normal.ranges.length?compact:normal
+ }finally{frame.remove()}
 }
 function quotePages(q,no,esc,components=[],catalog){
  q=withQuoteDescriptions(q,catalog)
@@ -4832,6 +4933,10 @@ function quotePages(q,no,esc,components=[],catalog){
  const issued=days.toLocaleDateString('pl-PL')
  days.setDate(days.getDate()+Number(q.validity))
  const until=days.toLocaleDateString('pl-PL')
+ const policy=q.preferences,co=policy?.company,personCard=policy&&q.authorContact?.name===q.author?q.authorContact:null
+ const top=`<div class="qc-top"><img referrerpolicy="no-referrer" width="125" src="${quoteAssets['logo.jpg']}"><span><b>${esc(no)}</b><br>Wystawiono ${issued}　 ·　 Ważna do ${until}</span></div>
+ <div class="qc-client"><small>OFERTA DLA</small><small>ADRES INWESTYCJI</small><strong>${esc(client.name)}</strong><strong>${esc(client.address)}</strong><div>${esc([client.nip&&'NIP '+client.nip,client.contact,client.phone,client.email].filter(Boolean).join('　·　'))}</div></div>`
+ const offerFooter=(i,n)=>`<footer><span><b>${esc(co?.name||'4Climat')}</b>　　　 NIP ${esc(co?.nip||'897-000-12-40')}　　　 www.4climat.pl</span>${i?'<a href="#page-1">Spis treści</a>':""}<b>${String(i+1).padStart(2,"0")}　 /　 ${String(n).padStart(2,"0")}</b></footer>`
  const sheets=[],cards=[],destinations=[]
  const band=(l,r)=>`<div class="qp-band"><b>${esc(l)}</b><strong>${esc(r)}</strong></div>`
  const all=q.variants.flatMap(v=>v.systems)
@@ -4885,27 +4990,32 @@ function quotePages(q,no,esc,components=[],catalog){
    const installation=s.rate<=2?'Montaż podstawowy z instalacją chłodniczą do '+(s.tariff||Q.rates[s.rate])[2]+' m.':s.rate===7?'Bez montażu.':'Montaż zgodnie z zakresem wariantu.'
    if(product.multi){
     const {multiWarranty,multiService}=multiTerms(s)
-    const units=s.items.filter(t=>t.multi)
-    const extras=lines.filter(t=>!t.multi)
-    const pages=[]
-    const longest=Math.max(0,...units.map(t=>t.multi.desc?.trim().length||0))
-    const perPage=longest>650?1:longest?2:3
-    for(let n=0;n<units.length;n+=perPage)pages.push(units.slice(n,n+perPage))
-    if(pages.at(-1).length===perPage&&extras.length>2)pages.push([])
-    const extraPages=[]
-    for(let j=0;j<extras.length;j+=10)extraPages.push(extras.slice(j,j+10))
-    if(extraPages.length&&extraPages[0].length>5&&pages.at(-1).length)pages.push([])
-    const start=pages.length-1
-    while(pages.length<start+extraPages.length)pages.push([])
-    pages.forEach((batch,j)=>{
-     destinations.push({name:room||'Multi Split',next:j+1<pages.length?{label:pages[j+1][0]?.multi.room||'Dalsza część zestawu'}:v.systems[i+1]})
-     const more=extraPages[j-start]||[]
-     const cost=t=>q.details?' · '+M(Math.round(t.amount/t.qty))+' netto':''
-     cards.push('<div class="qc mu-page"><h3>System '+(i+1)+' z '+v.systems.length+'　 /　 Multi Split'+(pages.length>1?'　/　'+(j+1)+' z '+pages.length:'')+'</h3><h2>'+esc(room||'Multi Split '+product.brand)+'</h2>'+
-      '<div class="qc-note">'+range+'　·　'+installation+'</div>'+
-      multiSheet(batch,esc,t=>cost(lines.filter(r=>r.multi)[units.indexOf(t)]),j*perPage)+
-      (more.length?'<h3>Montaż i pozostałe pozycje</h3>':'')+more.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+t.qty+' '+esc(t.unit)+cost(t)+'</b></div>').join('')+
-      '</div><div class="qp-end">'+guaranteeBox(s,esc(multiWarranty),esc(multiService))+band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')+'<div class="qc-nav"><a href="#page-'+back+'">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>')
+    const units=lines.filter(t=>t.multi),extras=lines.filter(t=>!t.multi)
+    const price=t=>q.details?M(Math.round(t.amount/t.qty))+' netto':''
+    let rooms=0
+    const blocks=units.map(t=>multiDevice(t,t.multi.out?0:++rooms,esc,price(t)))
+    const count='1 agregat + '+rooms+(rooms===1?' jednostka wewnętrzna':rooms<=4?' jednostki wewnętrzne':' jednostek wewnętrznych')
+    const jobs=extras.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+esc(String(t.qty))+' '+esc(t.unit)+(q.details?' × '+price(t):'')+'</b></div>')
+    const workTitle=jobs.length>1?'<div class="ms-works">'+(s.rate===7?'Pozostałe pozycje':'Montaż i pozostałe pozycje')+'</div>':''
+    const title=room||['Multi Split',product.multi.marka||product.brand].filter(Boolean).join(' ')
+    const amounts=single?band(v.name,M(total.gross)+' brutto'):band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')
+    const end='</div><div class="qp-end">'+guaranteeBox(s,esc(multiWarranty),esc(multiService))+amounts+
+     '<div class="qc-nav"><a href="#page-'+back+'">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>'
+    function card(a,b,num,pages,dense){
+     const more=jobs.slice(Math.max(0,a-units.length),Math.max(0,b-units.length))
+     return '<div class="qc mu-page'+(dense?' ms-dense':'')+'"><div class="ms-head"><div><small>System '+(i+1)+' z '+v.systems.length+
+      '　·　'+range+(pages>1?'　·　Karta '+num+' z '+pages:'')+'</small><h2>'+esc(title)+'</h2></div>'+
+      '<div class="ms-count"><b>'+count+'</b>'+(s.rate===7?'Bez montażu':room?'Multi Split':'')+'</div></div>'+
+      blocks.slice(a,b).join('')+(more.length?workTitle+more.join(''):'')+end
+    }
+    const nextSystem=v.systems[i+1]
+    const nav=nextSystem?.label||nextSystem?.type||'Dalsza część systemu'
+    const probe=card(0,lines.length,99,99,false).replace('__NEXT_CARD__',()=>'<a>'+esc(nav)+'　·　str. 99　›</a>')
+    const {dense,ranges}=multiLayout(top,probe,offerFooter(1,99))
+    ranges.forEach(([a,b],j)=>{
+     const next=j+1<ranges.length?{label:b<blocks.length?'Dalsza część systemu':'Pozostałe pozycje'}:nextSystem
+     destinations.push({name:title,next})
+     cards.push(card(a,b,j+1,ranges.length,dense))
     })
     return
    }
@@ -4944,7 +5054,6 @@ function quotePages(q,no,esc,components=[],catalog){
  count+=weight
  })
  sheets.push(summary)
- const policy=q.preferences,co=policy?.company,personCard=policy&&q.authorContact?.name===q.author?q.authorContact:null
  const bartek=q.author.trim()==='Bartosz Przybylski'
  sheets.forEach((sheet,i)=>{sheets[i]=sheet.replace(/<i data-sheet="(\d+)"><\/i>/g,(_,n)=>String(1+sheets.length+Number(n)).padStart(2,"0"))})
  const termsPage=2+sheets.length+cards.length
@@ -5003,9 +5112,7 @@ function quotePages(q,no,esc,components=[],catalog){
   const next=destinations[k].next
   cards[k]=card.replace('__NEXT_CARD__',()=>next?`<a href="#card-${k+2}">${esc(next.label||next.type)}　·　str. ${k+3+sheets.length}　›</a>`:'')
  })
- const top=`<div class="qc-top"><img referrerpolicy="no-referrer" width="125" src="${quoteAssets['logo.jpg']}"><span><b>${esc(no)}</b><br>Wystawiono ${issued}　 ·　 Ważna do ${until}</span></div>
- <div class="qc-client"><small>OFERTA DLA</small><small>ADRES INWESTYCJI</small><strong>${esc(client.name)}</strong><strong>${esc(client.address)}</strong><div>${esc([client.nip&&'NIP '+client.nip,client.contact,client.phone,client.email].filter(Boolean).join('　·　'))}</div></div>`
- return '<div class="qp">'+[cover,...sheets,...cards,terms,order].map((body,i,arr)=>`<section id="${i>sheets.length&&i<=sheets.length+cards.length?'card-'+(i-sheets.length):'page-'+(i+1)}" class="${i>arr.length-3?'qp-info':''}">${top}${body}<footer><span><b>${esc(co?.name||'4Climat')}</b>　　　 NIP ${esc(co?.nip||'897-000-12-40')}　　　 www.4climat.pl</span>${i?'<a href="#page-1">Spis treści</a>':""}<b>${String(i+1).padStart(2,"0")}　 /　 ${String(arr.length).padStart(2,"0")}</b></footer></section>`).join('')+'</div>'
+ return '<div class="qp">'+[cover,...sheets,...cards,terms,order].map((body,i,arr)=>`<section id="${i>sheets.length&&i<=sheets.length+cards.length?'card-'+(i-sheets.length):'page-'+(i+1)}" class="${i>arr.length-3?'qp-info':''}">${top}${body}${offerFooter(i,arr.length)}</section>`).join('')+'</div>'
 }
 function quoteFeatures(photo,esc){
  if(photo==='pump.jpg')return '<h3>Pompa powietrze–woda</h3><p>4 kW przy A7/W35 · zasobnik 180 l · R290 · 230 V</p>'
@@ -5057,7 +5164,7 @@ async function automaticOfferPdf(record,esc,components,alive,warn=()=>{},sources
  document.body.append(frame)
  try{
   const doc=frame.contentDocument
-  const css=Array.from(document.querySelectorAll('head style,html>style'),s=>s.textContent).join('\n').replace(/@media\s+print\s*\{/g,'@media all {').replace(/@media\s*\(max-width/g,'@media not all and (max-width')+'\nbody{margin:0}.qp section{width:794px!important;min-height:1122px!important;margin:0!important;box-sizing:border-box}'
+  const css=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:1122px!important;margin:0!important;box-sizing:border-box}'
   const style=doc.createElement('style')
   style.textContent=css
   doc.head.append(style)
@@ -5943,7 +6050,10 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    <p>${db.demo?'Podgląd lokalny. Sprawdź aktualność cen. ':''}Rabaty liczone od ceny katalogowej netto. Sprawdź klasę montażu i VAT przed zapisem.</p>
    ${db.demo?btn('Zapisz szkic lokalnie','draft'):''}<p data-feedback></p></aside></form>`}
   </div>`
-  if(preview)schedule()
+  if(preview){
+   for(const img of root.querySelectorAll(".mu-page .ms-visual img"))img.addEventListener("error",()=>img.remove(),{once:true})
+   schedule()
+  }
   if(!preview){root.querySelector('form').onsubmit=e=>e.preventDefault();recalc()}
  }
  function warn(msg){const p=root.querySelector('[role=alert]');p.textContent=msg;p.scrollIntoView({block:'center'})}
