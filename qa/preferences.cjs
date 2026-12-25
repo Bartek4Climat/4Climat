@@ -1122,6 +1122,61 @@ async function tests(){
        results.seriesPdf=pdf.size
        const info=await pdf.text()
        check(pdf.size>150000&&info.includes('/Count 5 /Kids')&&info.split('/Subtype /Link').length>10,'series generated PDF')
+       check(info.includes('/DCTDecode'),'working native JPEG')
+       const original=HTMLCanvasElement.prototype.toBlob, zip=window.CompressionStream,oldOpen=window.open,oldUrl=URL.createObjectURL
+       const dialog=document.createElement('dialog')
+       const verify=async f=>{
+        const text=await f.text()
+        check(f.type==='application/pdf'&&f.size<15*1024*1024&&text.startsWith('%PDF-')&&text.endsWith('%%EOF'),'PDF signature/size')
+        check(text.includes('/Count 5 /Kids')&&text.split('/Filter /FlateDecode').length===6&&!text.includes('/DCTDecode')&&text.split('/Subtype /Link').length>10,'fallback images and links')
+       }
+       try{
+        const blank=document.createElement('canvas'),probe=document.createElement('canvas')
+        probe.width=96;probe.height=136
+        blank.getContext('2d').fillStyle='#fff'
+        blank.getContext('2d').fillRect(0,0,blank.width,blank.height)
+        check(!offerPageVisible(blank,probe.getContext('2d')),'blank page accepted')
+        const raw=[]
+        for(let i=0;i<256;i++)raw.push(i)
+        for(let i=3;i<275;i++){
+         raw.push(0,1,2)
+         for(let j=0;j<i;j++)raw.push(j%3)
+         raw.push(251,252,253)
+        }
+        const back=new Uint8Array(await new Response(new Blob([offerRgbDeflate(new Uint8Array(raw))]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
+        check(back.length===raw.length&&back.every((n,i)=>n===raw[i]),'fallback round trip')
+        HTMLCanvasElement.prototype.toBlob=function(cb){cb(null)}
+        const fixtureCopy=structuredClone(example)
+        fixtureCopy.client.email='test@example.com'
+        fixtureCopy.author='Tester CRM'
+        document.body.append(dialog)
+        composeQuote(dialog,{title:'TEST-AUTO',quote:fixtureCopy},esc)
+        const status=dialog.querySelector('[data-pdf]')
+        for(let n=0;n<750&&status.textContent.startsWith('Przygotowuję');n++)await new Promise(r=>setTimeout(r,20))
+        const btn=dialog.querySelector('[data-files] [data-openpdf]')
+        check(btn&&status.textContent.includes('Oferta dołączona')&&dialog.querySelectorAll('.mail-file').length===1,'mail attachment '+status.textContent)
+        let attached
+        window.open=()=>null
+        URL.createObjectURL=f=>{attached=f;return 'blob:test-only'}
+        btn.click()
+        await verify(attached)
+        results.attachedPdf=attached.size
+        const url=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result);reader.onerror=no;reader.readAsDataURL(attached)})
+        const base64=url.split(',')[1]
+        const draft=mailFile('test@example.com','Test',{html:'<p>Test</p>',images:[]},[{name:attached.name,data:base64}])
+        check(draft.startsWith('X-Unsent: 1')&&draft.includes('Content-Type: application/pdf')&&draft.replace(/\r\n/g,'').includes(base64),'PDF in eml')
+        dialog.close();dialog.remove()
+        window.CompressionStream=undefined
+        HTMLCanvasElement.prototype.toBlob=()=>{throw Error('JPEG unavailable')}
+        const legacy=await automaticOfferPdf({title:'TEST-LEGACY',quote:example},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
+        await verify(legacy)
+        results.legacyPdf=legacy.size
+       }finally{
+        HTMLCanvasElement.prototype.toBlob=original;window.CompressionStream=zip
+        window.open=oldOpen;URL.createObjectURL=oldUrl
+        if(dialog.open)dialog.close()
+        dialog.remove()
+       }
       }
      }
     }
@@ -1183,6 +1238,7 @@ assert(rows.find(t=>t.width===1280)?.testPdf>150000)
 assert(rows.find(t=>t.width===1280)?.multiPdf>150000)
 assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
 assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
+assert(rows.find(t=>t.width===1280)?.legacyPdf>0&&rows.find(t=>t.width===1280)?.attachedPdf>0)
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }
