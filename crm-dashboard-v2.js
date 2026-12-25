@@ -181,7 +181,7 @@ const CrmDashboard=(()=>{
     '<div class="d2-nav"><div>'+tabs+'</div>'+btn('Kalendarz','page','Kalendarz','date','d2-plain')+'</div>'+
     (pin?'<div class="d2-hint">'+e(hints[filter])+ '<button type="button" data-d2-filter="day" aria-label="Wróć do planu dnia">'+icon('close',16)+'</button></div>':fallback?'<div class="d2-hint">'+empty.day+'</div>':'')+'</div>'
    const info=(state.scope==='shared'&&db.shareOffline?'Nie udało się sprawdzić współpracy. Odśwież dane.':filter==='service'&&db.svcError?'Brak połączenia z serwisem.':empty[filter])
-   const blank='<div class="d2-blank">'+drawing([])+'<h3>'+e(info)+'</h3>'+
+   const blank='<div class="d2-blank"><h3>'+e(info)+'</h3>'+
     (state.scope!=='all'?'<button type="button" data-d2-all>Wszystkie sprawy</button>':filter==='day'?(lists.waiting.length?'<button type="button" data-d2-filter="waiting">Oferty bez decyzji ('+lists.waiting.length+')</button>':btn('Dodaj zadanie','newTask','','plus')):'<button type="button" data-d2-filter="day">Wróć do planu dnia</button>')+'</div>'
    const tail=rows.length>visible.length?'<button type="button" class="d2-more d2-after" data-d2-more>Pokaż więcej ('+(rows.length-visible.length)+')</button>':''
    const focus=expanded?'<div id="d2-preview" role="region" aria-label="Szczegóły sprawy">'+detail(current)+'</div>':''

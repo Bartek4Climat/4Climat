@@ -656,6 +656,7 @@ async function tests(){
    show('action:call1')
    check(q('.d2-active a[href="tel:+48111222333"]')&&q('.d2-active h2').textContent.includes('<img')&&!q('#unsafe'),'safe contact')
    check(q('.d2-job .d2-price').textContent===Quote.price(quote)&&q('.d2-track .here'),'pricing')
+   check(q('.d2-job .d2-art')&&document.querySelector('#crm-menu .ui-unit svg'),'other illustrations retained')
    layout()
   })
   await inspect('Pulpit – przypisanie i udostępnienie',async()=>{
@@ -736,6 +737,8 @@ async function tests(){
    for(const k of ['clients','actions','investments','events','svcSystems','svcVisits'])d[k]=[]
    w.navigate('Pulpit')
    check(q('.d2-blank')&&!q('#d2-preview')&&total('today')===0&&total('waiting')===0,'empty')
+   check(!q('.d2-blank .d2-art, .d2-blank img')&&q('.d2-blank h3').textContent==='Brak zaległości i zadań na dziś.','empty plan without illustration')
+   check(yes(q('.d2-blank [data-cmd="newTask"]'))&&q('.d2-blank [data-cmd="newTask"]').textContent==='Dodaj zadanie','add task retained')
    layout()
   })
   await inspect('Pulpit – nowy klient',async()=>{
