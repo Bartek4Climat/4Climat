@@ -325,7 +325,9 @@ const CrmSettings=(()=>{
     99999999
    ],
    60000
-  ]
+  ],
+  "duct":["Klimatyzacja kanałowa","money",[1,99999999],null],
+  "vent":["Rekuperacja","money",[1,99999999],null]
  },
  "service": {
   "acCycle": [
@@ -427,6 +429,17 @@ const CrmSettings=(()=>{
   try{assign(db,await request(rpc,'POST',{}))}catch{s.offline=true}
   return s
  }
+ async function setReviewPrice(db,key,cents,revision){
+  const s=db.settings
+  if(s?.offline||!s?.state?.edit||!Object.hasOwn(fields.pricing,key))throw Error('access')
+  if(s.state.orgRev!==revision)throw Error('stale')
+  const [,type,range,initial]=fields.pricing[key]
+  if(type!=='money'||(cents===null?initial!==null:!Number.isInteger(cents)||cents<range[0]||cents>range[1]))throw Error('price')
+  const res=await s.request(rpc,'POST',{p_section:'pricing',p_values:{[key]:cents},p_revision:revision})
+  if(res?.error==='stale')throw Error('stale')
+  if(!res?.org?.pricing||res.org.pricing[key]!==cents)throw Error('unconfirmed')
+  assign(db,res)
+ }
  function contact(db){
   const s=db.settings, p=s?.profile||{}, c=s?.company||{}
   return {role:p.position||localRole(db)||'Doradca techniczno-handlowy',phone:p.phone||c.office||'+48 500 191 918',email:p.email||(/^[\w.+-]+@4climat\.pl$/i.test(db.staffEmail||'')?db.staffEmail:c.contact||'kontakt@4climat.pl')}
@@ -456,6 +469,7 @@ const CrmSettings=(()=>{
    return v
   }
   let t=String(raw??'').trim().replace(/\r\n?/g,'\n')
+  if(type==='money'&&df===null&&!t)return null
   if(type==='int'||type==='money'){
    if(!(type==='int'?/^\d+$/:/^\d{1,6}([.,]\d{1,2})?$/).test(t))bad()
    const v=type==='money'?Math.round(Number(t.replace(',','.'))*100):Number(t)
@@ -489,9 +503,9 @@ const CrmSettings=(()=>{
    const [label,type,rule,df]=fields[k][n],v=s[k][n]
    if(type==='toggle')return '<label class="nt-choice"><input type="checkbox" name="'+n+'" '+(v?'checked':'')+'><span>'+esc(label)+'</span></label>'
    const locked=!editable()||n==='bank'&&role()!=='owner'
-   const a=' name="'+n+'" '+(locked?'disabled ':'')+(df!==''?'required ':'')
-   const hints={email:'Adres w domenie @4climat.pl. Puste pole używa służbowego adresu konta.',phone:'Bez numeru użyjemy telefonu firmy.',position:'Bez wpisu użyjemy dotychczasowego stanowiska.',bank:'Tylko właściciel. Pozostaw puste, aby pominąć rachunek na PDF.',intro:'Pola automatyczne {inwestycja}, {numer} i {tytul}.',subject:'Użyj {numer} i {tytul}, aby odwołać się do zapisanej oferty.',advance:'Tylko przed pierwszym zapisem ustawienia na urządzeniu.'}
-   const input=type==='select'?'<select'+a+'>'+rule.map(x=>'<option value="'+esc(x)+'" '+(v===x?'selected':'')+'>'+esc(option(n,x))+'</option>').join('')+'</select>':type==='area'?'<textarea rows="4"'+a+' maxlength="'+rule+'">'+esc(v)+'</textarea>':'<input'+a+(type==='int'?'type="number" step="1" min="'+rule[0]+'" max="'+rule[1]+'"':type==='money'?'type="text" inputmode="decimal" maxlength="9"':'type="'+(type==='mail'?'email':type==='phone'?'tel':'text')+'" maxlength="'+rule+'"')+' value="'+esc(type==='money'?money(v):v)+'">'
+   const a=' name="'+n+'" '+(locked?'disabled ':'')+(df!=null&&df!==''?'required ':'')
+   const hints={duct:'Puste pole oznacza wycenę indywidualną.',vent:'Puste pole oznacza wycenę indywidualną.',email:'Adres w domenie @4climat.pl. Puste pole używa służbowego adresu konta.',phone:'Bez numeru użyjemy telefonu firmy.',position:'Bez wpisu użyjemy dotychczasowego stanowiska.',bank:'Tylko właściciel. Pozostaw puste, aby pominąć rachunek na PDF.',intro:'Pola automatyczne {inwestycja}, {numer} i {tytul}.',subject:'Użyj {numer} i {tytul}, aby odwołać się do zapisanej oferty.',advance:'Tylko przed pierwszym zapisem ustawienia na urządzeniu.'}
+   const input=type==='select'?'<select'+a+'>'+rule.map(x=>'<option value="'+esc(x)+'" '+(v===x?'selected':'')+'>'+esc(option(n,x))+'</option>').join('')+'</select>':type==='area'?'<textarea rows="4"'+a+' maxlength="'+rule+'">'+esc(v)+'</textarea>':'<input'+a+(type==='int'?'type="number" step="1" min="'+rule[0]+'" max="'+rule[1]+'"':type==='money'?'type="text" inputmode="decimal" maxlength="9"':'type="'+(type==='mail'?'email':type==='phone'?'tel':'text')+'" maxlength="'+rule+'"')+' value="'+esc(type==='money'&&v!=null?money(v):v)+'">'
    return '<label class="'+(['intro','bank','subject','reviewReply','reviewSubject','home','access','address','email','mark','format','follow'].includes(n)?'st-wide':'')+'">'+esc(label)+(type==='money'?' (zł)':'')+input+(hints[n]?'<small>'+esc(hints[n])+'</small>':'')+'</label>'
   }
   function extras(){
@@ -501,7 +515,7 @@ const CrmSettings=(()=>{
    if(k==='notifications')return '<label class="ui-pop-choice" data-pop-pref><input type="checkbox"><span>Wyskakujące powiadomienia w CRM<small>Ustawienie dla tego urządzenia zapisuje się od razu. Wyłączenie pozostawia licznik pod dzwonkiem.</small></span></label>'+note('Podpowiedź terminu pojawi się przy oznaczaniu oferty jako wysłanej. Zatwierdzony kontakt trafi na kartę klienta i do kalendarza. Istniejący termin ma pierwszeństwo.')+row('Przypomnienia serwisowe','Wysyłka, terminy i zgody klientów.',rm)
    if(k==='company')return note('Zmiana nazwy lub kontaktu nie zmienia konta pocztowego, z którego wysyłasz wiadomości.')
    if(k==='quotes')return note('Numerację prowadzi wspólny licznik CRM. Zaliczka wynosi 50%. VAT za przeglądy pozostaje na poziomie 23%.')
-   if(k==='pricing')return note('Cena indywidualna na karcie urządzenia ma pierwszeństwo. Zmiana cennika obejmie także przyszłe przypomnienia dla istniejących systemów bez własnej ceny.')+row('Montaż i prace dodatkowe','Wspólny cennik netto w katalogu produktów.',btn('work','Otwórz cennik'))+row('Rabaty i promocje','Reguły cen sprzedaży dla produktów.',btn('rules','Reguły cen'))
+   if(k==='pricing')return note('Cena indywidualna na karcie urządzenia ma pierwszeństwo. Zmiana cennika obejmie także przyszłe przypomnienia dla istniejących systemów bez własnej ceny.')+row('Montaż, serwis i prace dodatkowe','Cenniki klimatyzacji, pomp ciepła i rekuperacji w katalogu produktów.',btn('work','Otwórz cennik'))+row('Rabaty i promocje','Reguły cen sprzedaży dla produktów.',btn('rules','Reguły cen'))
    if(k==='letters')return '<div class="st-toggle">'+btn('offer','Oferta',mode==='offer'?'cx-main':'')+btn('review','Przegląd',mode==='review'?'cx-main':'')+'</div><div class="st-preview"></div>'+note('Podgląd fragmentu na danych przykładowych. Pełen układ obejmuje też wybrany sprzęt i szczegóły oferty lub przeglądu.')
    if(k==='service')return note('Wpisz 0, jeśli cykl ma być ustalany indywidualnie. Zmiana nie przelicza zapisanych terminów i nie uruchamia wysyłki.')+row('Harmonogram i wysyłka','Sprawdź podgląd, stan wysyłki i ustawienia poszczególnych urządzeń.',rm)
    if(k==='staff')return '<div data-team-host>Wczytywanie zespołu…</div>'
@@ -668,5 +682,5 @@ const CrmSettings=(()=>{
   }
   draw()
  }
- return {show,connect,snapshot,contact,next,expand,swatches}
+ return {show,connect,snapshot,contact,next,expand,swatches,setReviewPrice}
 })()

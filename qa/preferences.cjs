@@ -815,6 +815,124 @@ async function tests(){
    check(q('.sc-card .cb-code')?.textContent==='NEW-22','new card')
   })
  }
+ {
+  const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+  const d=caseStore({advisor:'Tester',clients:[clients[0]],investments:[investments[0]],actions:[],plans:[],contractors:[],events:[],splits:[],multi:[],pumps:[],components:[],calendarOwner:'op'},async()=>{})
+  const pref={role:'owner',edit:true,meRev:1,orgRev:7,me:{},org:{pricing:{split:54321,m2:12345,pump:65000}},history:[],staff:[]}
+  const writes=[]
+  const request=async(url,method,args)=>{
+   check(url.endsWith('/crm_preferences'),'prefs endpoint')
+   if(args.p_section){
+    check(args.p_section==='pricing'&&args.p_revision===pref.orgRev,'optimistic lock')
+    Object.assign(pref.org.pricing,args.p_values);pref.orgRev++
+   }
+   return structuredClone(pref)
+  }
+  d.writeCatalog=async batch=>batch.map(b=>{writes.push(b);return {key:b.key,revision:'r'+writes.length}})
+  await CrmSettings.connect(d,request,'owner')
+  const w=caseWorkspace(root,d)
+  const rates=()=>{w.navigate('Katalog produktów');q('[data-tab=work]').click()}
+  const family=k=>q('[data-work-family="'+k+'"]').click()
+  const fee=k=>q('[data-review-price="'+k+'"]')
+  const line=k=>q('[data-price-row="work|'+k+'"]')
+  const money=(el,n)=>el.textContent.includes(Quote.money(n))
+  const edit=async(button,values)=>{
+   button.click()
+   const form=q('.cb-modal[open] form')
+   check(form,'modal')
+   for(const [k,v] of Object.entries(values))form.elements.namedItem(k).value=v
+   form.requestSubmit();await tick()
+   check(!q('.cb-modal[open]'),'save work '+(q('.cb-modal[open] [role=alert]')?.textContent||''))
+  }
+  await inspect('Cennik AC',async()=>{
+   rates()
+   check(line('m0')&&line('m5')&&!line('hp')&&!line('vent')&&line('e8')&&line('e12'),'install rates')
+   check(money(fee('split'),54321)&&money(fee('m2'),12345)&&fee('m5')&&fee('duct')&&!fee('pump')&&!fee('vent'),'AC service')
+   check(money(line('m0'),Math.round(Quote.rates[0][1]*108))&&money(fee('split'),Math.round(54321*100/123)),'VAT')
+   check(q('.cb-prices').textContent.includes('VAT 23%')&&q('.cb-prices').textContent.includes('VAT 8%'),'rates shown')
+  })
+  await inspect('Cennik pompy',async()=>{
+   family('hp')
+   check(line('hp')&&!line('m0')&&!line('e8')&&!line('vent')&&money(fee('pump'),65000)&&!fee('split'),'hp')
+   await edit(line('hp').querySelector('button'),{price:'5100.50'})
+   check(Quote.system('Pompa ciepła').install===5100.5&&writes.at(-1).key==='work|hp','hp installation edited')
+   await edit(q('[data-ca=addwork]'),{name:'Hydraulika testowa',unit:'kpl.',price:'178.30'})
+   check(writes.at(-1).body.family==='hp'&&q('.cb-prices').textContent.includes('Hydraulika testowa'),'family persisted')
+  })
+  await inspect('Cennik rekuperacji',async()=>{
+   family('vent')
+   check(!line('hp')&&!line('e0')&&!line('e8')&&!line('e12')&&!fee('pump')&&!q('.cb-prices').textContent.includes('Hydraulika testowa'),'vent own rates')
+   check(line('vent').textContent.includes('indywidualna')&&fee('vent').textContent.includes('indywidualna')&&Quote.system('Rekuperacja').install===0,'no guessed fees')
+   await edit(line('vent').querySelector('button'),{price:'1760.75'})
+   check(Quote.system('Rekuperacja').install===1760.75&&money(line('vent'),190161),'vent installation')
+   await edit(fee('vent').querySelector('button'),{gross:'345,67'})
+   check(d.settings.pricing.vent===34567&&money(fee('vent'),34567)&&pref.org.pricing.pump===65000,'prefs sync')
+   await edit(fee('vent').querySelector('button'),{gross:''})
+   check(d.settings.pricing.vent===null&&fee('vent').textContent.includes('indywidualna'),'individual review')
+   await edit(q('[data-ca=addwork]'),{name:'Montaż anemostatu',unit:'szt.',price:'33.20'})
+   check(writes.at(-1).body.family==='vent','vent scope')
+  })
+  await inspect('Cennik dla doradcy',async()=>{
+   delete d.writeCatalog;pref.role='advisor';pref.edit=false
+   await CrmSettings.connect(d,request,'advisor')
+   rates()
+   for(const k of ['ac','hp','vent']){
+    family(k)
+    check(!q('.cb-prices [data-ca],.cb-prices [data-review]')&&q('.cb-prices [data-review-price]'),'read only '+k)
+   }
+  })
+  await inspect('Rekuperacja w wycenie',async()=>{
+   const job={...investments[0],scope:['Rekuperacja']}
+   d.settings.quotes.vat=23
+   openQuote(root,d,clients[0],job,null,()=>{},esc)
+   check(+q('[data-vat]').value===8&&+q('[data-field=install]').value===1760.75,'vent preset')
+   q('[data-op=services]').click()
+   const dlg=q('dialog.work-select[open]'),rows=dlg.querySelector('.work-rows')
+   check(rows.textContent.includes('Montaż anemostatu')&&!rows.textContent.includes('Hydraulika testowa')&&!rows.textContent.includes('Demontaż klimatyzacji'),'filtered picker')
+   const count=Array.from(rows.querySelectorAll('label')).find(x=>x.textContent.includes('anemostatu')).querySelector('[data-work]')
+   count.value='2';dlg.querySelector('form').requestSubmit();await tick()
+   check(+q('[data-field=price]').value===33.2&&+q('[data-field=qty]').value===2&&money(q('[data-total]'),197332),'actual summed extras')
+  })
+  const item=(field,id,extra={})=>({name:'Model '+id,device:true,named:true,brand:'Marka',price:3456.7,qty:1,discount:5,extra:0,unit:'szt.',[field]:{id,marka:'Marka',kod:'Kod-'+id,seria:'Seria',moc_kw:'3.5',typ:'nascienny',specs:{catalog_number:'Kod-'+id},...extra}})
+  const split=item('card','split',{opis:null}),pump=item('pump','hp',{hp:true,specs:{typ:'Split',opis:'Stara treść pompy'}})
+  const outdoor=item('multi','out',{out:true,ports:2,desc:'Stary opis agregatu'}),indoor=item('multi','in',{out:false,room:'Salon',desc:'Stara jednostka'})
+  const rows=[split,pump,outdoor,indoor].map(it=>{
+   const p=structuredClone(it.card||it.pump||it.multi)
+   p.cena_kat=99999;p.discount=77
+   if(it.card)p.opis='Aktualny opis Split <img id=unsafe>\nWi-Fi i wydajne chłodzenie. '+('Praca w trybie nocnym. '.repeat(24))
+   if(it.multi)p.desc=it.multi.out?'Aktualny opis agregatu':'Aktualna jednostka wewnętrzna'
+   if(it.pump)p.specs.opis='Aktualna pompa ciepła R290. '+('Regulacja temperatury zasilania. '.repeat(18))
+   return {key:p.id+'|'+p.id,p}
+  })
+  const catalog=quoteCatalog(rows),quote={author:'Tester',client:{name:'Przykład',address:'Adres'},title:'Oferta testowa',date:'2026-12-25',validity:14,vat:8,hpTerms:2,version:1,series:'test',discounts:{},variants:[{name:'Próba',systems:[['Split',[split]],['Pompa ciepła',[pump]],['Multisplit',[outdoor,indoor]]].map(([type,items])=>({...Quote.system(type),items,rate:7}))}]}
+  const frozen=JSON.stringify(quote),total=Quote.total(quote.variants[0],quote.vat).gross
+  await inspect('Opisy aktualne w PDF i edytorze',async()=>{
+   const show=withQuoteDescriptions(quote,catalog)
+   check(Quote.total(show.variants[0],show.vat).gross===total&&JSON.stringify(quote)===frozen,'immutable terms')
+   const test=document.createElement('div')
+   test.innerHTML=quotePages(quote,'Test',esc,[],catalog)
+   const correct=area=>area.textContent.includes('Aktualny opis Split')&&area.textContent.includes('Aktualna pompa')&&area.textContent.includes('Aktualny opis agregatu')&&area.textContent.includes('Aktualna jednostka')&&!area.textContent.includes('Stara treść')&&!area.querySelector('#unsafe')
+   check(correct(test)&&test.querySelectorAll('.ms-detail').length===2&&test.querySelectorAll('.qc-desc').length===2,'current descriptions')
+   const warnings=new Set()
+   check(mailDescription(mailCatalogItem(split,catalog,warnings)).includes('Aktualny opis Split'),'same mail content')
+   const unsafe=structuredClone(quote);unsafe.variants[0].systems[0].items[0].card.kod='inny'
+   check(!withQuoteDescriptions(unsafe,catalog).variants[0].systems[0].items[0].card.opis,'wrong SKU')
+   const old=structuredClone(split);delete old.card.id
+   const other=new Map(catalog);other.set('split|conflict',{...rows[0].p,id:'conflict'})
+   check(!catalogOfferItem(old,other,{descriptionOnly:true}).card.opis,'ambiguous model')
+   d.catalogRows=rows
+   const saved={title:'Test',quote}
+   openQuote(root,d,clients[0],investments[0],saved,()=>{},esc)
+   check(correct(q('.qp'))&&JSON.stringify(quote)===frozen,'preview from saved offer')
+   if(innerWidth===1280){
+    const pdf=await automaticOfferPdf(saved,esc,[],()=>true,()=>{},new Map(),catalog)
+    check(pdf.type==='application/pdf'&&pdf.size>150000&&(await pdf.slice(0,5).text())==='%PDF-','valid PDF')
+    results.testPdf=pdf.size
+   }
+   check(JSON.stringify(quote)===frozen,'after rendering')
+   w.navigate('Katalog produktów')
+  })
+ }
  parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
 }
 const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
@@ -826,4 +944,5 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===104&&!r.review.length&&r.controls>150))
+assert(rows.find(t=>t.width===1280)?.testPdf>150000)
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
