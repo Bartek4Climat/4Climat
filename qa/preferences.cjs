@@ -13,7 +13,23 @@ const local=html.slice(0,html.indexOf('<script>'))
  +files.scripts.concat([files.core,...Object.values(files.extra)]).map(script).join('')
  +'<script>crmNavigation=setupCrmNavigation();document.querySelector("#ac-submit").disabled=false;'
 assert(!local.includes('supabase.co/'))
-async function tests(){
+async function tests(){ 
+ async function paperFixture(){
+  let current=true,corrupt=false,calls=0
+  const body='%PDF-1.4\n4Climat test\n%%EOF'
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body))
+  const fingerprint=[...new Uint8Array(hash)].map(t=>t.toString(16).padStart(2,'0')).join('')
+  const fake=(id,title,kind='card',area='ac',brand='Daikin')=>({id,title,brand,area,kind,pages:2,parts:2,bytes:body.length,fingerprint})
+  const rows=[fake(8,'Comfora'),fake(4,'Nepura Comfora'),fake(11,'Perfera przypodłogowa'),fake(7,'Multi Split','card','multi'),fake(36,'Altherma 4 H','brochure','hp'),fake(101,'Jak przebiega montaż klimatyzacji?','guide','ac','4Climat'),fake(102,'Jak przygotować mieszkanie do montażu?','guide','ac','4Climat'),fake(103,'Pompa ciepła','guide','hp','4Climat'),fake(104,'Rekuperacja','guide','vent','4Climat'),fake(105,'Standard montażu','guide','all','4Climat'),fake(106,'Przegląd','guide','all','4Climat')]
+  const svc=CrmMaterials.connect(async(path,method,p)=>{
+   calls++
+   if(path.startsWith('/rest/v1/crm_product_documents?'))return rows
+   if(path!=='/rest/v1/rpc/crm_product_pdf_part'||method!=='POST'||!rows.some(d=>d.id===p.p_doc))throw Error('wrong endpoint')
+   return btoa(p.p_seq===0?body.slice(0,9):corrupt?'x'+body.slice(10):body.slice(9))
+  },()=>current)
+  return {svc,rows,body,close:()=>current=false,break:()=>corrupt=true,count:()=>calls}
+ }
+
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
  const shell=[]
  const mem=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>mem.get(k)??null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)}})
@@ -842,6 +858,37 @@ async function tests(){
   d.writeCatalog=async batch=>batch.map(b=>{writes.push(b);return {key:b.key,revision:'r'+writes.length}})
   await CrmSettings.connect(d,request,'owner')
   const w=caseWorkspace(root,d)
+  const mats=await paperFixture()
+  d.materials=mats.svc
+  check(!mats.count(),'unexpected load')
+  w.navigate('Katalog produktów')
+  q('[data-tab=library]').click()
+  await new Promise(r=>setTimeout(r,25))
+  const docs=q('[data-library]')
+  check(mats.count()===1&&docs.querySelectorAll('.mat-item').length===11,'library list')
+  check([docs,...docs.querySelectorAll('.mat-item,.mat-actions,button,select')].every(e=>e.scrollWidth<=e.clientWidth+2),'library overflow '+innerWidth)
+  const search=docs.querySelector('input')
+  search.value='przYpodlogowa'
+  search.dispatchEvent(new Event('input'))
+  check(docs.querySelectorAll('.mat-item').length===1&&docs.querySelector('[data-mat="11"]'),'diacritics search')
+  const by=(mode,seria,kod)=>CrmMaterials.matches({marka:'Daikin',seria,kod},mode).join(',')
+  check(by('split','Comfora','FTXP50N9')==='8'&&by('split','Comfora','FTXTP25')==='4'&&by('in','Comfora','FTXP25')==='7'&&by('hp','Altherma 4 H','EPSK08')==='36','wrong series')
+  const cases=['Split','Pompa ciepła','Rekuperacja']
+  for(let mask=1;mask<8;mask++){
+   const sys=cases.filter((t,i)=>mask&(1<<i)).map(type=>({type,items:[]}))
+   const f=CrmMaterials.relevant({variants:[{systems:sys},{systems:sys}]})
+   check(mats.rows.filter(f).map(d=>d.id).join(',')===[...(mask&1?[101,102]:[]),...(mask&2?[103]:[]),...(mask&4?[104]:[]),105,106].join(','),'mixed guides '+mask)
+  }
+  mats.break()
+  let failed=false
+  try{await mats.svc.download(mats.rows[0],()=>true)}catch(e){failed=e.message==='integrity'}
+  check(failed,'modified bytes')
+  mats.close()
+  let denied=false
+  try{await mats.svc.index()}catch(e){denied=e.message==='session'}
+  check(denied,'logout')
+  delete d.materials
+  results.library=7
   const rates=()=>{w.navigate('Katalog produktów');q('[data-tab=work]').click()}
   const family=k=>q('[data-work-family="'+k+'"]').click()
   const fee=k=>q('[data-review-price="'+k+'"]')
@@ -1240,7 +1287,8 @@ async function tests(){
         fixtureCopy.client.email='test@example.com'
         fixtureCopy.author='Tester CRM'
         document.body.append(dialog)
-        composeQuote(dialog,{title:'TEST-AUTO',quote:fixtureCopy},esc)
+        const docsMail=await paperFixture()
+        composeQuote(dialog,{title:'TEST-AUTO',quote:fixtureCopy},esc,[],undefined,[],'','',[],'desktop',docsMail.svc)
         const status=dialog.querySelector('[data-pdf]')
         for(let n=0;n<750&&status.textContent.startsWith('Przygotowuję');n++)await new Promise(r=>setTimeout(r,20))
         const btn=dialog.querySelector('[data-files] [data-openpdf]')
@@ -1255,6 +1303,22 @@ async function tests(){
         const base64=url.split(',')[1]
         const draft=mailFile('test@example.com','Test',{html:'<p>Test</p>',images:[]},[{name:attached.name,data:base64}])
         check(draft.startsWith('X-Unsent: 1')&&draft.includes('Content-Type: application/pdf')&&draft.replace(/\r\n/g,'').includes(base64),'PDF in eml')
+        const addDoc=dialog.querySelector('[data-purpose=attach][data-mat="105"]')
+        check(!!addDoc&&!addDoc.disabled,'optional PDF not ready')
+        addDoc.click()
+        for(let i=0;i<80&&dialog.querySelectorAll('.mail-file').length<2;i++)await new Promise(r=>setTimeout(r,15))
+        check(dialog.querySelectorAll('.mail-file').length===2&&dialog.querySelector('[data-purpose=attach][data-mat="105"]').disabled,'PDF not added')
+        const second=dialog.querySelector('[data-openpdf="1"]')
+        second.click()
+        const sample=attached
+        check(sample.name.startsWith('Poradnik-')&&await sample.text()===docsMail.body,'attachment bytes')
+        const packet=[{name:'Oferta.pdf',data:base64},{name:sample.name,data:btoa(docsMail.body)}]
+        const mail={html:'<p>Test</p>',images:[]}
+        const eml=mailFile('test@example.com','Test',mail,packet)
+        check(eml.includes(sample.name)&&mailDesktop(mail,packet).files.some(f=>f.name===sample.name),'EML/Outlook appendix')
+        dialog.querySelector('[data-remove="1"]').click()
+        check(!dialog.querySelector('[data-purpose=attach][data-mat="105"]').disabled&&dialog.querySelectorAll('.mail-file').length===1,'remove attachment')
+        results.mailDocs=true
         dialog.close();dialog.remove()
         window.CompressionStream=undefined
         HTMLCanvasElement.prototype.toBlob=()=>{throw Error('JPEG unavailable')}
@@ -1353,6 +1417,7 @@ assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
 assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
 assert(rows.find(t=>t.width===1280)?.legacyPdf>0&&rows.find(t=>t.width===1280)?.attachedPdf>0)
 assert(rows.find(t=>t.width===1280)?.splitFile>150000&&rows.every(r=>r.splitA4>400&&r.splitA4<1120))
+assert(rows.find(t=>t.width===1280)?.mailDocs&&rows.every(r=>r.library===7))
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }

@@ -741,6 +741,179 @@ function openCatalogueWithPhotos(root,db,esc,pick,key){
   waiting.querySelector('button').onclick=open
  })
 }
+// Pliki PDF dostępne dopiero po zalogowaniu. Bez adresów Dysku i bez trwałej kopii w przeglądarce.
+const CrmMaterials=(()=>{
+ const areas={ac:'Klimatyzacja',multi:'Multi Split',hp:'Pompy ciepła',vent:'Rekuperacja',all:'Wspólne'}
+ const names={card:'Karta katalogowa',brochure:'Broszura',guide:'Poradnik'}
+ const clean=v=>String(v||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
+ const size=b=>(b>=1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.ceil(b/1024)+' KB')
+ const label=d=>d.kind==='guide'?d.title:d.brand+' '+d.title
+ function connect(read,current){
+  let pending
+  async function index(){
+   if(!current())throw Error('session')
+   if(!pending)pending=read('/rest/v1/crm_product_documents?select=id,brand,title,kind,area,pages,bytes,fingerprint,parts&published=eq.true&order=brand,title').then(rows=>{
+    if(!Array.isArray(rows)||!current())throw Error('session')
+    return rows.filter(d=>Object.hasOwn(areas,d.area)&&Object.hasOwn(names,d.kind)&&Number.isSafeInteger(d.id)&&d.parts>0&&d.parts<=150&&d.bytes>0&&d.bytes<=60000000&&/^[a-f0-9]{64}$/.test(d.fingerprint))
+   }).catch(e=>{pending=null;throw e})
+   return pending
+  }
+  async function download(d,alive,progress=()=>{}){
+   const parts=[],valid=()=>current()&&alive()
+   let total=0
+   for(let i=0;i<d.parts;i++){
+    if(!valid())throw Error('closed')
+    const data=await read('/rest/v1/rpc/crm_product_pdf_part','POST',{p_doc:d.id,p_seq:i})
+    if(!valid()||typeof data!=='string'||!data||data.length>1900000)throw Error('missing')
+    const str=atob(data),buf=new Uint8Array(str.length)
+    for(let n=0;n<str.length;n++)buf[n]=str.charCodeAt(n)
+    total+=buf.length
+    if(total>d.bytes)throw Error('length')
+    parts.push(buf)
+    progress(Math.round(100*total/d.bytes))
+   }
+   const stem=clean(d.brand+' '+d.title).replace(/ /g,'-').slice(0,125)
+   const f=new File(parts,[d.kind==='guide'?'Poradnik':'Katalog',stem,d.id].join('-')+'.pdf',{type:'application/pdf'})
+   if(f.size!==d.bytes||await f.slice(0,5).text()!=='%PDF-')throw Error('PDF')
+   const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer())
+   if(!valid()||[...new Uint8Array(hash)].map(t=>t.toString(16).padStart(2,'0')).join('')!==d.fingerprint)throw Error('integrity')
+   return f
+  }
+  return {index,download}
+ }
+ // Powiązanie dotyczy serii. Rozróżniamy typ układu, wersje i zastosowanie jednostki.
+ function matches(p,t){
+  const b=clean(p?.marka),s=clean(p?.seria),k=clean(p?.specs?.catalog_number||p?.kod).replace(/ /g,'')
+  if(!p||p.archived||p.specs?.typ==='Nie oferować'||!b)return []
+  if(t==='hp'){
+   if(b==='daikin'&&s==='altherma 4 h')return [36]
+   if(b==='panasonic'&&s==='aquarea high performance l')return [19]
+   if(b==='panasonic'&&/^aquarea (high performance|t cap) k( super cicha)?$/.test(s))return [20]
+   if(b==='mitsubishi'&&s.includes('ecodan')&&/puzwz/.test(k))return [15]
+   return []
+  }
+  if(t==='out'||t==='in'){
+   if(b==='daikin'&&s!=='multi')return t==='in'&&s==='sensira'?[6,7]:[7]
+   if(b==='toshiba')return [37]
+   return []
+  }
+  if(t!=='split'||!s)return []
+  if(b==='daikin'){
+   if(/^(nepura comfora|comfora nepura)$/.test(s)||s==='comfora'&&k.startsWith('ftxtp'))return [4]
+   if(/^(nepura perfera|perfera nepura)$/.test(s)||s==='perfera'&&k.startsWith('ftxtm'))return [5]
+   if(s==='perfera przypodlogowa'||s==='perfera'&&k.startsWith('fvxm'))return [11]
+   if(/^stylish( |$)/.test(s))return [13]
+  }
+  if(b==='gree'&&/^clivia( |$)/.test(s))return [22]
+  if(b==='mitsubishi'&&s==='standard'&&!k.startsWith('mszay'))return []
+  if(b==='toshiba'&&/^daiseikai( drewniany)?$/.test(s)&&k.includes('s4kv'))return [39]
+  const id={
+   'haier pearl neo plus':1,'haier flexis plus':2,'daikin comfora':8,'daikin emura':9,'daikin perfera':10,'daikin sensira ftxf':12,'daikin ururu sarara':14,
+   'mitsubishi diamond':16,'mitsubishi premium':17,'mitsubishi standard':18,'mitsubishi standard ay':18,
+   'gree pular':21,'gree pular pro':21,'gree airy':23,'gree cosmo':24,'gree g time':25,
+   'panasonic tz':26,'panasonic etherea':27,'panasonic etherea grafit':27,
+   'lg artcool ai mirror soft air':31,'lg artcool gallery lcd':32,'lg artcool gallery photo':32,'lg dualcool wz':33,
+   'lg dualcool ai premium soft air':34,'lg dualcool ai deluxe soft air':34,'lg standard 2':35,
+   'toshiba haori':38,'toshiba daiseikai 10':39,'toshiba shorai edge':40,'toshiba seiya plus':41,'toshiba seiya classic':42,'toshiba shorai curve':43
+  }[b+' '+s]
+  return id?[id]:[]
+ }
+ function relevant(q){
+  const ids=new Set(),areas=new Set()
+  for(const v of q.variants)for(const sys of v.systems){
+   const area=({'Split':'ac','Klimatyzacja kanałowa':'ac','Multisplit':'ac','Multi Split':'ac','Pompa ciepła':'hp','Rekuperacja':'vent'})[sys.type]
+   if(area)areas.add(area)
+   for(const t of sys.items){
+    const p=t.card||t.multi||t.pump
+    for(const id of matches(p,t.card?'split':t.multi?t.multi.out?'out':'in':'hp'))ids.add(id)
+    if(area==='vent'&&/\bzehnder\b.*\bcomfoair standard vv r\b/.test(clean([t.brand,t.name,t.code].join(' '))))ids.add(29)
+   }
+  }
+  return d=>d.kind==='guide'?d.area==='all'||areas.has(d.area):ids.has(d.id)
+ }
+ function panel(target,source,esc,{offer,product,attach,has,busy,allowed}={}){
+  if(!source||!target)return
+  const onCard=!!product,inMail=!!offer,onPage=!inMail&&!onCard
+  const alive=()=>target.isConnected
+  const escText=s=>esc(String(s))
+  let rows=[],group='all',query='',inFlight=false,showOther=false
+  const suitable=inMail?relevant(offer):onCard?d=>matches(product.p,product.t).includes(d.id):()=>true
+  target.classList.add('mat-browser')
+  const header=onPage?'<h2>Karty katalogowe i poradniki</h2><p>Otwórz dokument serii i sprawdź oznaczenie modelu. Pliki możesz dodać do szkicu wiadomości z ofertą.</p>':''
+  target.innerHTML=header+(onCard?'':(inMail?'<p>Dokumenty proponowane dla całej oferty. Sprawdź model w PDF i wybierz, co dołączyć.</p><button type="button" class="mat-toggle">Pokaż wszystkie materiały</button>':'')+
+   '<div class="mat-controls" '+(inMail?'hidden':'')+'><label>Szukaj<input type="search" placeholder="Marka, seria lub temat…"></label><label>Rodzaj<select><option value="all">Wszystkie materiały</option><option value="card">Karty katalogowe</option><option value="brochure">Broszury</option><option value="guide">Poradniki 4Climat</option></select></label></div>')+
+   '<div class="mat-info" role="status">Pobieram listę materiałów…</div><div class="mat-items"></div>'
+  const el=k=>target.querySelector(k),status=el('.mat-info'),items=el('.mat-items')
+  const queryInput=el('input')
+  function refresh(){
+   const list=rows.filter(d=>(showOther||suitable(d))&&(group==='all'||d.kind===group)&&clean(query).split(' ').every(s=>clean([d.brand,d.title,areas[d.area],names[d.kind]].join(' ')).includes(s)))
+   if(onCard&&!list.length){target.hidden=true;return}
+   target.hidden=false
+   status.textContent=onCard?'Dokumenty serii':!list.length?'Brak pasujących materiałów.':inMail&&!showOther?'Dopasowane materiały · '+list.length:'Liczba dokumentów · '+list.length
+   items.innerHTML=list.map(d=>{
+    const attached=has?.(d)
+    const name=escText(label(d))
+    return '<div class="mat-item"><div><small>'+escText(names[d.kind])+' · '+escText(areas[d.area])+'</small><b>'+name+'</b><small>PDF　·　'+d.pages+' str.　·　'+size(d.bytes)+'</small></div><div class="mat-actions">'+
+     '<button type="button" data-mat="'+d.id+'" data-purpose="open" aria-label="Podgląd PDF · '+name+'">Podgląd</button>'+
+     (inMail?'<button type="button" data-mat="'+d.id+'" data-purpose="attach" '+(attached||busy?.()||inFlight?'disabled':'')+' aria-label="'+(attached?'Dodano':'Dołącz')+' · '+name+'">'+(attached?'Dodano ✓':'Dołącz')+'</button>':
+     '<button type="button" data-mat="'+d.id+'" data-purpose="save" aria-label="Pobierz · '+name+'">Pobierz</button>')+'</div></div>'
+   }).join('')
+  }
+  if(queryInput){
+   queryInput.oninput=()=>{query=queryInput.value;refresh()}
+   el('select').onchange=e=>{group=e.target.value;refresh()}
+  }
+  if(inMail)el('.mat-toggle').onclick=e=>{
+   showOther=!showOther
+   el('.mat-controls').hidden=!showOther
+   queryInput.value=query='';el('select').value=group='all'
+   e.currentTarget.textContent=showOther?'Wróć do dopasowanych':'Pokaż wszystkie materiały'
+   refresh()
+  }
+  async function init(){
+   status.textContent='Pobieram listę materiałów…'
+   try{rows=await source.index();if(alive())refresh()}
+   catch{if(alive()){status.textContent='Nie udało się pobrać materiałów. ';const retry=document.createElement('button');retry.type='button';retry.textContent='Spróbuj ponownie';retry.onclick=init;status.append(retry)}}
+  }
+  items.onclick=async e=>{
+   const b=e.target.closest('button[data-mat]')
+   if(!b||inFlight||b.disabled)return
+   const d=rows.find(t=>t.id===Number(b.dataset.mat)),action=b.dataset.purpose
+   if(!d)return
+   if(action==='attach'&&(!attach||busy()||has(d)||!allowed(d)))return
+   let preview
+   if(action==='open'){
+    preview=window.open('about:blank','_blank')
+    if(!preview){status.textContent='Zezwól na otwieranie podglądu w nowej karcie.';return}
+    preview.opener=null
+    preview.document.title='4Climat · PDF'
+    preview.document.body.textContent='Pobieram dokument…'
+   }
+   inFlight=true
+   target.setAttribute('aria-busy','true')
+   status.textContent='Pobieram dokument…'
+   let result=''
+   try{
+    const f=await source.download(d,()=>alive()&&(!preview||!preview.closed),n=>{status.textContent='Pobieram dokument · '+n+'%'})
+    if(!alive()){preview?.close();return}
+    if(action==='attach'){
+     if(!has(d)&&allowed(d))attach(d,f)
+    }else{
+     const url=URL.createObjectURL(f)
+     setTimeout(()=>URL.revokeObjectURL(url),120000)
+     if(preview)preview.location.replace(url)
+     else{const a=document.createElement('a');a.href=url;a.download=f.name;a.click()}
+    }
+   }catch{preview?.close();result='Nie udało się pobrać kompletnego PDF. Spróbuj ponownie.'}
+   finally{inFlight=false;target.removeAttribute('aria-busy');if(alive()){refresh();if(result)status.textContent=result}}
+  }
+  let loaded=false
+  init().then(()=>{loaded=true})
+  return ()=>{if(loaded&&rows.length&&alive()&&!inFlight)refresh()}
+ }
+ return {panel,connect,matches,relevant,names,size}
+})()
+
 function splitCatalogue(root,db,esc,pick,productKey){
  const C=Catalog
  if(!db.catalogStates){
@@ -762,7 +935,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const format=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('pl-PL'):'brak daty'
  const price=p=>'<div class="cb-money"><span>Katalog netto<b>'+C.money(p.cena_kat)+'</b></span><span>Rabat<b>'+C.num(p.discount)+'%</b></span><span>Sprzedaż netto<b>'+C.sale(p)+'</b></span></div>'
  root.innerHTML='<div class="cx cb"><div class="cb-heading"><div><h1>Katalog produktów</h1><p data-total></p></div><div class="cb-actions"><button data-multi type="button">Dobierz Multi Split</button>'+(manage?btn('new','+ Dodaj produkt','cx-main'):'')+'</div></div>'+
-  '<div class="cb-nav">'+[['list','Produkty'],['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
+  '<div class="cb-nav">'+[['list','Produkty'],...(db.materials?[['library','Karty i poradniki']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<p data-status role="status" hidden></p><div data-panel></div><dialog></dialog></div>'
  const app=el('.cb'),panel=el('[data-panel]'),status=el('[data-status]')
  app.addEventListener('error',e=>{
@@ -792,6 +965,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function switchTo(t){
   tab=t;nav();message('')
+  if(t==='library'&&db.materials){panel.innerHTML='<section data-library></section>';el('[data-total]').textContent='Materiały dla klientów · PDF';return CrmMaterials.panel(el('[data-library]'),db.materials,esc)}
   if(t==='work')return services()
   if(t==='rules')return rules()
   if(t==='compare')return comparison()
@@ -847,7 +1021,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   target.innerHTML='<div class="cb-row"><small>'+esc(C.types[t])+(p.archived?' · Archiwum':promo?' · Cena promocyjna':'')+'</small>'+btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione')+'</div>'+
    '<h2>'+esc(C.name(p))+'</h2><span class="cb-code">'+esc([p.specs?.order_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · '))+'</span>'+
    '<div class="cb-hero"><div>'+photo(p,true)+(p.specs?.foto_przyblizone?'<small>Zdjęcie poglądowe</small>':'')+'</div><div><p>'+(p.hp&&C.desc(p)?Pumps.formatDescription(p,C.desc(p),esc):!p.component&&!p.hp&&C.desc(p)?airText(p,C.desc(p),esc):esc(p.mailText||C.desc(p)||'Brak opisu produktu'))+'</p>'+links+'</div></div>'+
-   price(p)+'<div class="cb-actions">'+(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'+ Do nowej oferty')+'</button>':'')+
+   (db.materials&&CrmMaterials.matches(p,t).length?'<div data-product-docs></div>':'')+price(p)+'<div class="cb-actions">'+(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'+ Do nowej oferty')+'</button>':'')+
    (!p.archived?btn('compare',compare.has(key)?'Usuń z porównania':'+ Porównaj'):'')+(compare.size?btn('showcompare','Porównanie · '+compare.size):'')+'</div>'+
    '<h3>Specyfikacja</h3><dl class="cb-facts">'+tech.map(([a,v])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>'+
    '<div class="cb-support"><b>Gwarancja</b><span>'+esc(term[0]||'Według dokumentacji producenta')+'</span><b>Serwis</b><span>'+esc(term[1]||'Według dokumentacji producenta')+'</span></div>'+
@@ -855,6 +1029,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
    '<small>'+(p.checked?'Cena sprawdzona · ':'Aktualizacja źródła · ')+format(r.verified)+'</small>'+(issues.length?'<div class="cb-tags">'+issues.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
    (p.review||colorReview(p)?'<p class="cb-note">'+esc(p.review||colorReview(p))+'</p>':'')+
    (manage?'<div class="cb-actions cb-admin">'+(p.archived?'':'<button type="button" data-edit>Edytuj produkt</button>')+btn('copy','Duplikuj')+btn('archive',p.archived?'Przywróć':'Archiwizuj')+btn('history','Historia zmian')+'</div>':'')
+  if(el('[data-product-docs]'))CrmMaterials.panel(el('[data-product-docs]'),db.materials,esc,{product:r})
   if(el('[data-use]'))el('[data-use]').onclick=()=>use(r)
   if(el('[data-edit]'))el('[data-edit]').onclick=()=>editProduct(r,false)
  }
@@ -4238,7 +4413,7 @@ function mailFile(to,subject,content,pdf){
  const from='=?UTF-8?B?'+b64(sender)+'?='
  return ['X-Unsent: 1','From: '+from+' <kontakt@4climat.pl>','Reply-To: kontakt@4climat.pl','To: '+to,'Subject: '+Array.from(subject).reduce((a,c,i)=>{if(i%15===0)a.push('');a[a.length-1]+=c;return a},[]).map(t=>'=?UTF-8?B?'+b64(t)+'?=').join('\r\n '),'MIME-Version: 1.0','Content-Type: multipart/mixed; boundary="'+outer+'"','','--'+outer,'Content-Type: multipart/related; boundary="'+inner+'"','','--'+inner,'Content-Type: text/html; charset=UTF-8','Content-Transfer-Encoding: base64','',wrap(b64(html)),...parts,'--'+inner+'--',...attachments,'--'+outer+'--',''].join('\r\n')
 }
-function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences=[],workEmail='',staffId='',catalogRows=[],mailFormat='desktop'){
+function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences=[],workEmail='',staffId='',catalogRows=[],mailFormat='desktop',materials=null){
  const catalog=quoteCatalog(catalogRows)
  const q=a.quote,person=mailAuthor(q,advisor,workEmail),sender=person.name
  const key='4c.mail.role.v2.'+(person.own&&staffId?staffId:person.email+'.'+sender)
@@ -4265,6 +4440,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <small>Zmiany dotyczą tego szkicu. Domyślne stanowisko edytujesz w Ustawieniach.</small>
  <label>Adres autora oferty<input name="authorEmail" type="email" required maxlength="120" value="${esc(person.email)}" ${person.fallback?'':'readonly'}></label>
  <p>${esc(person.phone)}</p></details>
+ ${materials?'<fieldset><legend>Karty i poradniki</legend><div data-mail-materials></div></fieldset>':''}
  <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><label>Dodaj PDF, OWS lub kartę produktu<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
  </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp, aby napisać kilka słów od siebie. Możesz też edytować akapity o firmie i zamówieniu. Modele pochodzą z oferty. Pełne opisy i zdjęcia pobieramy z pasujących kart katalogu.</p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć treść</button></div>
@@ -4352,13 +4528,15 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   })
   return {html:clone.innerHTML,images,sender}
  }
+ let refreshDocs
  const files=[]
  const error=form.querySelector('[role=alert]'),list=form.querySelector('[data-files]')
  const limit=15*1024*1024
  const inlineBytes=images=>images.reduce((n,img)=>n+Math.ceil(img.src.split(',')[1].length*0.75),0)
  function renderFiles(){
   const total=files.reduce((n,x)=>n+x.file.size,0)+inlineBytes(generate().images)
-  list.innerHTML=files.map(({group,file,auto,manual},i)=>'<div class="mail-file"><div style="flex:1;overflow-wrap:anywhere"><b>'+(manual?'Oferta PDF · ręcznie':esc(group))+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+(group==='PDF'&&!generating&&!files.some(x=>x.auto)&&!manual?'<button type="button" data-primary="'+i+'">Ustaw jako ofertę</button>':'')+(auto||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>').join('')+'<p>Załączniki i zdjęcia w treści · '+(total/1048576).toFixed(2)+' / 15 MB</p>'
+  refreshDocs?.()
+  list.innerHTML=files.map(({group,file,auto,manual,doc},i)=>'<div class="mail-file"><div style="flex:1;overflow-wrap:anywhere"><b>'+(manual?'Oferta PDF · ręcznie':esc(group))+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+(group==='PDF'&&!generating&&!files.some(x=>x.auto)&&!manual?'<button type="button" data-primary="'+i+'">Ustaw jako ofertę</button>':'')+(doc||auto||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>').join('')+'<p>Załączniki i zdjęcia w treści · '+(total/1048576).toFixed(2)+' / 15 MB</p>'
   list.querySelectorAll('[data-primary]').forEach(btn=>btn.onclick=()=>{
    const selected=files[+btn.dataset.primary]
    if(!confirm('Użyć „'+selected.file.name+'” jako oferty '+a.title+'? Sprawdź numer, wersję i klienta w podglądzie.'))return
@@ -4392,6 +4570,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  })
  form.onsubmit=async e=>{
   e.preventDefault()
+  if(form.querySelector('[data-mail-materials][aria-busy=true]')){error.textContent='Poczekaj na pobranie dokumentu.';return}
   if(generating||form.inert||form.querySelector('[data-needs] input:disabled'))return
   if(!files.some(x=>x.auto||x.manual)){error.textContent='Dodaj PDF i wybierz „Ustaw jako ofertę”.';return}
   const desktop=e.submitter===form.querySelector('[data-desktop]')
@@ -4442,6 +4621,26 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  let generating=true
  const alive=()=>dlg.open&&form.isConnected
  dlg.showModal()
+ if(materials){
+  const has=d=>files.some(x=>x.doc===d.id)
+  const allowed=d=>{
+   if(generating||!alive()||form.inert||has(d))return false
+   if(d.bytes+files.reduce((sum,t)=>sum+t.file.size,0)+inlineBytes(generate().images)>limit){
+    error.textContent='Ten dokument przekroczyłby limit 15 MB. Możesz go obejrzeć w katalogu lub wybrać mniejszy załącznik.'
+    return false
+   }
+   error.textContent=''
+   return true
+  }
+  refreshDocs=CrmMaterials.panel(form.querySelector('[data-mail-materials]'),materials,esc,{
+   offer:q,busy:()=>generating,has,allowed,
+   attach(d,file){
+    if(files.some(x=>x.file.name.toLowerCase()===file.name.toLowerCase())){error.textContent='Plik o tej nazwie jest już na liście.';return}
+    files.push({group:CrmMaterials.names[d.kind],doc:d.id,file})
+    renderFiles()
+   }
+  })
+ }
  pdfStatus.textContent='Przygotowuję PDF oferty…'
  const buttons=form.querySelectorAll('[type=submit]')
  buttons.forEach(b=>b.disabled=true)
@@ -5867,7 +6066,7 @@ function caseWorkspace(root,db){
   if(cmd==='compose'){
    const a=db.actions.find(a=>a.id===key),x=db.investments.find(x=>x.id===a.investment_id&&x.client_id===a.client_id),c=db.clients.find(c=>c.id===a.client_id)
    if(!c||!x)return
-   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,db.catalogRows,db.settings?.integrations.format)
+   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,db.catalogRows,db.settings?.integrations.format,db.materials)
   }
   if(cmd==='openQuote'){
    const a=db.actions.find(a=>a.id===key)
@@ -6037,6 +6236,7 @@ async function loadTeam(target=null){
  Catalog.init(db,shared.rows)
  if(!workspace)active=db.settings.look.home
  if(!crmNavigation)crmNavigation=setupCrmNavigation()
+ db.materials=CrmMaterials.connect(request,()=>session?.user?.id===user.id&&workspace===owner)
  workspace=caseWorkspace(main,db)
  const owner=workspace
  prepareCatalogPhotos(db,{splits,components:parts,multi:units,pumps:heat},shared.rows,request,()=>!!session&&workspace===owner)
