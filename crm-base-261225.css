@@ -1510,7 +1510,6 @@ header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
 .qp .mu-page .ms-output b{color:#006d68;font-size:15px}
 .qp .mu-page .ms-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 9px;color:#3d5d72;font-size:12.5px;line-height:1.35;margin-top:4px}
 .qp .mu-page .ms-meta b,.qp .mu-page .ms-specs b{color:#103450}
-.qp .mu-page .ms-detail,.qp .mu-page .ms-detail.ac-narrative{color:#214158;font-size:13px;line-height:1.37;margin:6px 0 0;white-space:normal;text-align:left}
 .qp .mu-page .ms-specs{color:#405f71;font-size:12px;line-height:1.35;column-gap:17px;margin-top:7px}
 .qp .mu-page .ms-specs b{margin-left:3px}
 .qp .mu-page .ms-specs span:first-child:not(:only-child){min-width:221px}
@@ -1518,7 +1517,6 @@ header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
 .qp .mu-page .qp-row{font-size:13px;line-height:1.35;padding:6px 0}
 .qp .mu-page .qp-row b{flex-shrink:0;max-width:47%;text-align:right}
 .qp .mu-page.ms-dense .ms-device{padding:8px 0}
-.qp .mu-page.ms-dense .ms-detail{margin-top:4px;font-size:12.5px;line-height:1.31}
 .qp .mu-page.ms-dense .ms-visual img{height:78px}
 .qp .mu-page.ms-dense .ms-specs{margin-top:4px}
 .qp .mu-page+.qp-end .qc-guarantee{font-size:12px;line-height:1.35;margin:10px 0 7px;padding:8px 12px}
@@ -1543,6 +1541,31 @@ header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
 .qp .mu-page .ms-rooms td small{display:block;color:#405f71;font:400 11.5px/1.35 "Segoe UI",Arial,sans-serif;margin:2px 0 0}
 .qp .mu-page .ms-rooms td a{text-decoration:underline;text-underline-offset:2px}
 .qp .mu-page .ms-output:empty{display:none}
+/* Gęstsze układy są wybierane dopiero po pomiarze całej karty A4.
+   Tabele pomieszczeń i wiersze prac pozostają w dokumencie. */
+@media print{
+ .qp section:has(>.mu-page){break-inside:avoid-page;page-break-inside:avoid;min-height:287mm}
+}
+.qp section:has(>.ms-fit){padding:5mm 10mm}
+.qp section:has(>.ms-fit)>.qc-top{height:42px}
+.qp section:has(>.ms-fit)>.qc-client{margin:4px 0 7px;padding:6px 12px}
+.qp .mu-page.ms-fit .ms-head{padding-bottom:6px}
+.qp .mu-page.ms-fit .ms-head h2{font-size:21px;margin-top:1px}
+.qp .mu-page.ms-fit .ms-device{padding:4px 0}
+@container ms-card (min-width:566px){
+ .qp .mu-page.ms-fit .ms-device{grid-template-columns:124px minmax(0,1fr);column-gap:12px}
+}
+.qp .mu-page.ms-fit .ms-visual img{height:54px}
+.qp .mu-page.ms-fit .ms-visual{gap:1px}
+.qp .mu-page.ms-fit .ms-heading{font-size:15px}
+.qp .mu-page.ms-fit .ms-room{font-size:13px;width:151px;padding:2px 6px}
+.qp .mu-page.ms-fit .ms-meta,.qp .mu-page.ms-fit .ms-specs{font-size:11.5px;margin-top:2px}
+.qp .mu-page.ms-fit .ms-rooms{margin-top:5px;font-size:12px}
+.qp .mu-page.ms-fit .ms-rooms :is(th,td){padding:3px 7px}
+.qp .mu-page.ms-fit .ms-works{padding:6px 0 2px}
+.qp .mu-page.ms-fit .qp-row{font-size:12px;padding:2px 0}
+.qp .mu-page.ms-fit+.qp-end .qc-guarantee{margin:6px 0;padding:6px 10px}
+.qp .mu-page.ms-fit+.qp-end .qp-band{margin:5px 0;padding:7px 10px}
 @container ms-card (max-width:560px){
  .qp .mu-page .ms-rooms,.qp .mu-page .ms-rooms tbody{display:block}
  .qp .mu-page .ms-rooms thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}

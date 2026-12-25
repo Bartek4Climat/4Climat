@@ -1,0 +1,95 @@
+/* Zachowujemy pole do wpisywania z klawiatury, a kliknięcie otwiera okno CRM. */
+html.crm-has-dates body.online input:is([type=date],[type=datetime-local],[type=time]):not(:disabled,[readonly]){
+ cursor:pointer;min-width:0;max-width:100%;min-height:40px;padding-right:37px!important;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%2300716b' fill='none' stroke-width='1.8' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5'/%3E%3C/svg%3E")!important;
+ background-position:right 11px center!important;background-repeat:no-repeat!important;background-size:18px!important;
+ font-variant-numeric:tabular-nums
+}
+html.crm-has-dates body.online input[type=time]:not(:disabled,[readonly]){
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%2300716b' fill='none' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E")!important
+}
+html.crm-has-dates body.online input:is([type=date],[type=datetime-local],[type=time]):not(:disabled,[readonly])::-webkit-calendar-picker-indicator{display:none}
+body.online dialog.crm-dt{
+ --dt-ink:#102f49;--dt-faint:#526b80;--dt-teal:#00756c;--dt-line:#dce6ec;
+ margin:auto;padding:0;width:min(604px,96vw);max-width:96vw;max-height:94vh;max-height:94dvh;
+ background:white;color:var(--dt-ink);border:1px solid #d5e0e6;border-radius:20px;
+ font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ font-variant-numeric:tabular-nums;box-shadow:0 20px 70px #021d3852;overscroll-behavior:contain
+}
+body.online dialog.crm-dt:not(.dt-both){width:min(390px,96vw)}
+body.online dialog.crm-dt[open]::backdrop{background:#09203960;backdrop-filter:blur(3px)}
+.crm-dt *{box-sizing:border-box}
+.crm-dt form{margin:0;padding:0}
+.crm-dt :is(button,input,select){margin:0;min-width:0;font:inherit;color:inherit;background:white;border:1px solid var(--dt-line);border-radius:9px}
+.crm-dt button{cursor:pointer;min-height:35px;padding:5px 10px;font-size:13px;font-weight:600;white-space:nowrap;touch-action:manipulation}
+.crm-dt :is(button,select):hover:enabled{color:#00615b;border-color:#94cfc9;background:#e9f8f6}
+.crm-dt :is(button,select,input):focus-visible{outline:2px solid #168b85;outline-offset:2px;position:relative;z-index:1}
+.crm-dt button:disabled{opacity:.34;cursor:default}
+.crm-dt .dt-head,.crm-dt .dt-actions{display:flex;align-items:center;gap:12px;padding:18px 22px}
+.crm-dt .dt-head{border-bottom:1px solid var(--dt-line)}
+.crm-dt .dt-head h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.4px}
+.crm-dt .dt-badge,.crm-dt .dt-head button,.crm-dt .dt-month button{display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:1px solid transparent;color:var(--dt-faint)}
+.crm-dt .dt-badge{width:42px;height:42px;background:#def6f1;color:var(--dt-teal);border-radius:13px}
+.crm-dt .dt-badge svg{width:24px;height:24px}
+.crm-dt .dt-head button{margin-left:auto}
+.crm-dt .dt-summary{min-height:18px;margin-top:1px;color:var(--dt-faint);font-size:13px;font-weight:500}
+.crm-dt .dt-summary:first-letter,.crm-dt .dt-month select{text-transform:capitalize}
+.crm-dt.dt-both .dt-body{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr)}
+.crm-dt .dt-date{min-width:0;padding:16px 21px 20px}
+.crm-dt .dt-month,.crm-dt .dt-month>div{display:flex;align-items:center;justify-content:space-between}
+.crm-dt .dt-month>div{gap:4px}
+.crm-dt .dt-month :is(select,input){border:1px solid transparent;padding:4px 2px;font-weight:650;font-size:16px;text-align:center;line-height:1.4}
+.crm-dt .dt-month select{cursor:pointer;text-align-last:center}
+.crm-dt .dt-month input{width:53px}
+.crm-dt .dt-month input:hover{border-color:var(--dt-line)}
+.crm-dt .dt-week,.crm-dt .dt-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.crm-dt .dt-week{font-weight:600;color:var(--dt-faint);font-size:12px;margin:12px 0 6px}
+.crm-dt .dt-days button{height:36px;width:100%;max-width:40px;justify-self:center;padding:0;border-color:transparent;font-size:14px;font-weight:500}
+.crm-dt .dt-days .dt-muted{color:#8095a5}
+.crm-dt .dt-days [aria-current]{background:#e5f7f4;color:#00665f;font-weight:700;border-color:#99d5cf}
+.crm-dt button[aria-pressed=true],.crm-dt button[aria-pressed=true]:enabled:hover,.crm-dt .dt-days button[aria-pressed=true],.crm-dt .dt-actions button[type=submit]{background:var(--dt-teal);border-color:var(--dt-teal);color:white;font-weight:650}
+.crm-dt .dt-quick,.crm-dt .dt-steps,.crm-dt .dt-preset{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.crm-dt .dt-quick{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:15px}
+.crm-dt .dt-quick button,.crm-dt .dt-steps button{color:#006862;background:#f4faf9;border-color:#d6eae7;padding-inline:3px}
+.crm-dt .dt-time{padding:21px 22px;background:#f4f8fa}
+.crm-dt.dt-both .dt-time{border-left:1px solid var(--dt-line)}
+.crm-dt .dt-label{display:flex;gap:7px;align-items:center;font-size:15px;font-weight:650;margin:3px 0 17px}
+.crm-dt .dt-label svg{color:var(--dt-teal);width:18px}
+.crm-dt .dt-clock{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:7px;color:var(--dt-faint);font-size:24px;font-weight:600}
+.crm-dt .dt-clock input{width:100%;height:62px;padding:4px 0;font-size:29px;font-weight:650;text-align:center;border-color:#cddde6;color:var(--dt-ink);border-radius:12px}
+.crm-dt .dt-steps{margin-top:10px}
+.crm-dt .dt-steps button{border-color:#d5e5e9;background:transparent}
+.crm-dt .dt-preset{margin-top:20px;padding-top:20px;border-top:1px solid #d7e3e9;gap:9px}
+.crm-dt .dt-preset button{min-height:40px;font-size:14px}
+.crm-dt .dt-actions{position:sticky;bottom:0;background:white;justify-content:flex-end;gap:9px;border-top:1px solid var(--dt-line);padding-block:15px;z-index:2}
+.crm-dt .dt-actions button{min-height:40px;padding:8px 17px;font-size:14px}
+.crm-dt .dt-actions button[data-clear]{margin-right:auto;border-color:transparent;padding-inline:2px;color:var(--dt-faint)}
+.crm-dt .dt-actions button[type=submit]:hover{background:#005e58;color:white}
+.crm-dt .dt-error:not(:empty){padding:10px 20px;color:#942d24;background:#fff2ef;font-weight:550}
+@media(max-width:570px){
+ body.online dialog.crm-dt{width:min(398px,96vw);border-radius:16px}
+ .crm-dt .dt-head,.crm-dt .dt-actions{padding:12px 14px;gap:8px}
+ .crm-dt .dt-head h2{font-size:18px}
+ .crm-dt .dt-summary{font-size:12px}
+ .crm-dt .dt-badge{width:34px;height:34px}
+ .crm-dt .dt-head button{width:30px}
+ .crm-dt.dt-both .dt-body{display:block}
+ .crm-dt .dt-date{padding:9px 13px 13px}
+ .crm-dt .dt-week{margin:6px 0}
+ .crm-dt .dt-days button{min-height:32px;height:clamp(32px,4.4dvh,39px)}
+ .crm-dt .dt-quick{margin-top:9px}
+ .crm-dt.dt-both .dt-time{border-left:0;border-top:1px solid var(--dt-line);padding:12px 13px}
+ .crm-dt.dt-both .dt-label{display:none}
+ .crm-dt.dt-both .dt-adjust{display:grid;grid-template-columns:1fr 1.65fr 1fr;align-items:center;gap:8px}
+ .crm-dt.dt-both .dt-clock{grid-column:2;grid-row:1;gap:5px}
+ .crm-dt.dt-both .dt-clock input{font-size:22px;height:43px}
+ .crm-dt.dt-both .dt-steps{display:contents}
+ .crm-dt.dt-both .dt-steps button{grid-row:1}
+ .crm-dt.dt-both .dt-preset{margin:9px 0 0;padding:0;border:0;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .crm-dt.dt-both .dt-preset button{min-height:33px;padding:4px;font-size:13px}
+ .crm-dt .dt-actions button{padding-inline:10px;font-size:13px}
+}
+@media(max-width:355px){
+ .crm-dt .dt-badge{display:none}
+ .crm-dt .dt-actions button{padding-inline:8px;font-size:12px}
+}

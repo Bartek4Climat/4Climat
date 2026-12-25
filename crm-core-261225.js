@@ -3634,18 +3634,6 @@ function multiCardGroups(lines,first){
  })
  return {groups,rooms}
 }
-function multiCommonText(group,common){
- // Nie powielaj kodu, mocy ani parametrów pierwszego modelu w opisie całej serii.
- const sentences=group.map(({t})=>String(t.multi.desc||'').replace(/([.!?])\s+(?=[A-ZĄĆĘŁŃÓŚŹŻ0-9])/g,'$1\n')
-  .split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))
- const shared=sentences[0].filter(line=>{
-  if(!sentences.every(list=>list.includes(line)))return false
-  if(group.some(({code})=>line.toUpperCase().includes(code))||/\d\s*kW\b/i.test(line))return false
-  if(!common.sound&&/\bdB\b/i.test(line)||!common.dim&&/\bmm\b/i.test(line)||!common.gas&&/\bR-?\d{2,}/i.test(line))return false
-  return true
- })
- return [...new Set(shared)].join('\n')||'Wszystkie jednostki tej serii współpracują z jednym agregatem zewnętrznym. Oznaczenie i moc jednostki w każdym pomieszczeniu podano w tabeli.'
-}
 function multiRooms(group,esc,price,common){
  const detailed=!!price(group[0].t)
  const head=['Poz.','Pomieszczenie','Model','Moc chłodnicza',...(detailed?['Cena netto']:[])]
@@ -3691,7 +3679,6 @@ function multiDevice(group,esc,price,systemGas){
  }
  const {url,gas,heat,dim,sound}=common
  const meta=[p.out?'':Multi.info(p).kind,p.color||p.finish,gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean)
- const desc=mixed?multiCommonText(group,common):group.find(e=>e.t.multi.desc?.trim())?.t.multi.desc.trim()
  const photo=Multi.photo(p,esc)||group.slice(1).map(e=>Multi.photo(e.t.multi,esc)).find(Boolean)||''
  const cooling=group.every(r=>r.kw===group[0].kw)?unit(p.moc_kw,'kW'):''
  const code=mixed?'':'<b>'+esc(p.kod)+'</b>'+(meta.length?' · ':'')
@@ -3701,7 +3688,6 @@ function multiDevice(group,esc,price,systemGas){
   '</div><div class="ms-copy"><div class="ms-heading"><b class="ms-room">'+esc(room)+'</b><b>'+esc(model)+'</b>'+
   '<div class="ms-output">'+power('Chłodzenie',cooling)+power('Grzanie',heat)+'</div></div>'+
   '<div class="ms-meta"><span>'+code+esc(meta.join(' · '))+'</span>'+(!shared&&price(t)?'<b>'+esc(price(t))+' netto</b>':'')+'</div>'+
-  (desc?'<p class="ms-detail">'+airText(p,desc,esc)+'</p>':'')+
   (dim||sound?'<div class="ms-specs">'+(dim?'<span>Szer. × wys. × gł. <b>'+esc(dim)+'</b></span>':'')+
    (sound?'<span>'+(p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne')+' <b>'+esc(unit(p.soundPower||p.noise,'dB(A)'))+'</b></span>':'')+'</div>':'')+
   '</div>'+(shared?multiRooms(entries,esc,price,common):'')+'</div>'
@@ -3727,11 +3713,14 @@ function multiLayout(top,body,footer){
   const rows=[...content.querySelectorAll('.ms-device,.qp-row')],work=content.querySelector('.ms-works')
   const devices=content.querySelectorAll('.ms-device').length
   const height=el=>el?.getBoundingClientRect().height||0
-  function plan(dense){
-   content.classList.toggle('ms-dense',dense)
+  // Sprawdzaj całą kartę, także nagłówek, gwarancję, cenę i stopkę.
+  // Wydruk z przeglądarki potrzebuje zapasu na inną metrykę pisma niż podgląd.
+  const layouts=['',' ms-dense',' ms-dense ms-fit']
+  function plan(layout){
+   content.className='qc mu-page'+layout
    const sizes=rows.map(height),title=height(work)
    // Margines na różnice metryk czcionek i zaokrąglenia w druku przeglądarki.
-   const space=1104-height(page)+sizes.reduce((a,b)=>a+b,0)+title
+   const space=1076-height(page)+sizes.reduce((a,b)=>a+b,0)+title
    // Najpierw najmniej stron. Przy remisie wyrównaj ich wypełnienie
    // i zachowaj montaż razem z pracami, jeśli to możliwe.
    const best=[]
@@ -3743,18 +3732,24 @@ function multiLayout(top,body,footer){
      const left=space-used-(b>devices?title:0)
      if(left<0&&b>a+1)break
      const tail=best[b],pages=1+tail.pages
-     const loss=tail.loss+(left/Math.max(1,space))**2+(b>devices&&b<rows.length?1:0)+(b===1&&devices>1?1:0)
+     const loss=tail.loss+(left/Math.max(1,space))**2+(b>devices&&b<rows.length?1:0)+(b<devices?3:0)
      if(!best[a]||pages<best[a].pages||pages===best[a].pages&&loss<best[a].loss)best[a]={pages,loss,end:b}
     }
    }
    const ranges=[]
    for(let a=0;a<rows.length;a=best[a].end)ranges.push([a,best[a].end])
-   return {dense,ranges}
+   return {layout,ranges}
   }
-  const normal=plan(false)
-  if(normal.ranges.length<=1)return normal
-  const compact=plan(true)
-  return compact.ranges.length<normal.ranges.length?compact:normal
+  // Zachowaj największy czytelny układ. Przy długiej liście prac zostaw
+  // komplet urządzeń na pierwszej stronie, o ile nie zwiększa to liczby stron.
+  let best
+  for(const layout of layouts){
+   const candidate=plan(layout),n=candidate.ranges.length
+   if(n===1)return candidate
+   if(!best||n<best.ranges.length||n===best.ranges.length&&
+    best.ranges[0][1]<devices&&candidate.ranges[0][1]>=devices)best=candidate
+  }
+  return best
  }finally{frame.remove()}
 }
 // Sprawdź rzeczywisty układ A4. Tytuły, dane klienta i ceny też mogą zająć kilka wierszy.
@@ -3888,21 +3883,21 @@ function quotePages(q,no,esc,components=[],catalog){
     const amounts=single?band(v.name,M(total.gross)+' brutto'):band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')
     const end='</div><div class="qp-end">'+guaranteeBox(s,esc(multiWarranty),esc(multiService))+amounts+
      '<div class="qc-nav"><a href="#page-'+back+'">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>'
-    function card(a,b,num,pages,dense){
+    function card(a,b,num,pages,layout){
      const more=jobs.slice(Math.max(0,a-blocks.length),Math.max(0,b-blocks.length))
-     return '<div class="qc mu-page'+(dense?' ms-dense':'')+'"><div class="ms-head"><div><small>System '+(i+1)+' z '+v.systems.length+
+     return '<div class="qc mu-page'+layout+'"><div class="ms-head"><div><small>System '+(i+1)+' z '+v.systems.length+
       '　·　'+range+(pages>1?'　·　Karta '+num+' z '+pages:'')+'</small><h2>'+esc(title)+'</h2></div>'+
       '<div class="ms-count"><b>'+count+'</b>'+(s.rate===7?'Bez montażu':room?'Multi Split':'')+'</div></div>'+
       blocks.slice(a,b).join('')+(more.length?workTitle+more.join(''):'')+end
     }
     const nextSystem=v.systems[i+1]
     const nav=nextSystem?.label||nextSystem?.type||'Dalsza część systemu'
-    const probe=card(0,blocks.length+jobs.length,99,99,false).replace('__NEXT_CARD__',()=>'<a>'+esc(nav)+'　·　str. 99　›</a>')
-    const {dense,ranges}=multiLayout(top,probe,offerFooter(1,99))
+    const probe=card(0,blocks.length+jobs.length,99,99,'').replace('__NEXT_CARD__',()=>'<a>'+esc(nav)+'　·　str. 99　›</a>')
+    const {layout,ranges}=multiLayout(top,probe,offerFooter(1,99))
     ranges.forEach(([a,b],j)=>{
      const next=j+1<ranges.length?{label:b<blocks.length?'Dalsza część systemu':'Pozostałe pozycje'}:nextSystem
      destinations.push({name:title,next})
-     cards.push(card(a,b,j+1,ranges.length,dense))
+     cards.push(card(a,b,j+1,ranges.length,layout))
     })
     return
    }
