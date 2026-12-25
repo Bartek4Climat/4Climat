@@ -1225,7 +1225,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const choice=custom?'<label class="cb-wide">Cennik<select name="family">'+opts(Object.entries(families),row?.family||workFilter)+'</select></label>':''
   const note=row?.family==='shared'?' Wspólna stawka zmieni się we wszystkich cennikach.':row?.family==='acHp'?' Zmiana obejmuje klimatyzację i pompy ciepła.':''
   const dlg=modal('Stawka za usługę',box('Montaż i prace',choice+(custom?input('name','Nazwa',row?.name,'required maxlength="165"')+input('unit','Jednostka',row?.unit||'szt.','required maxlength="16"'):'<p class="cb-wide">'+esc(row.name)+' · '+esc(row.unit)+'</p>')+
-   input('price','Cena netto (zł)',row?.price??'',currency+(fixed?' required':' placeholder="Wycena indywidualna"'))+
+   input('price','Cena netto (zł)',row?.price??'','type="text" inputmode="decimal" maxlength="18"'+(fixed?' required':' placeholder="Wycena indywidualna"'))+
    (row?.custom?'<label class="cb-check"><input name="archived" type="checkbox" '+(row.archived?'checked':'')+'> Archiwum</label>':'')+
    '<div class="cb-wide fee-preview" aria-live="polite"></div>'+
    '<p class="cb-wide">Zapisane wersje ofert zachowują poprzednie kwoty.'+note+'</p>'),'Zapisz stawkę',d=>{

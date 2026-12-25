@@ -395,64 +395,6 @@ async function tests(){
  })
  delete db.history;delete db.saveClient;delete db.manageCard
 
- {
-  const cases=structuredClone(investments),people=structuredClone(clients),records=structuredClone(actions)
-  const before=JSON.stringify(records)
-  let calls=0,stale=false
-  const d=caseStore({advisor:'Tester',clients:people,investments:cases,actions:records,plans:[],contractors:[],events:[],calendarOwner:'op',splits:[]},async(t,row,p)=>{
-   check(t==='investments'&&row.id==='A1'&&row.client_id==='A'&&Object.keys(p).join()==='work_steps','investment scope')
-   calls++
-   if(stale)throw Error('investment_conflict')
-   return {...row,revision:(row.revision||0)+1,work_steps:p.work_steps.map(s=>({...s,author:'Doradca <img>',changed:ago}))}
-  })
-  const w=caseWorkspace(root,d),job=cases[0]
-  const fields=i=>q('.wp-dialog fieldset:nth-child('+i+')').elements
-  const set=(i,k,v)=>{const a=fields(i).namedItem(k);a.value=v;a.dispatchEvent(new Event('input',{bubbles:true}))}
-  const submit=async()=>{q('.wp-dialog form').requestSubmit();await tick()}
-  await inspect('Plan etapów',async()=>{
-   w.open('A')
-   check(root.querySelectorAll('[data-cmd=workSteps]').length===2,'two investments')
-   await cmd('workSteps','A1')
-   q('[data-pair]').click()
-   set(1,'status','done');set(1,'commitment','ordered')
-   set(2,'status','wait');set(2,'commitment','option');set(2,'contact',WorkPlan.today());set(2,'window','Wiosna');set(2,'note','Po tynkach <img>')
-   q('[data-more]').click()
-   set(3,'name','Regulacja');set(3,'status','quote')
-   q('fieldset:last-child [data-up]').click()
-   check(fields(2).namedItem('name').value==='Regulacja','reorder')
-   q('fieldset:nth-child(2) [data-down]').click()
-   check(q('.wp-dialog').scrollWidth<=q('.wp-dialog').clientWidth+1,'phase modal overflows')
-   check(fields(1).namedItem('finished').value===WorkPlan.today()&&q('.wp-dialog form').checkValidity(),'form')
-  })
-  await inspect('Zapis etapów',async()=>{
-   await submit()
-   check(calls===1&&job.work_steps.length===3&&job.work_steps[1].window==='Wiosna'&&!cases[1].work_steps&&!cases[2].work_steps,'isolated write')
-   check(q('[data-plan-for=A1]').textContent.includes('Kontakt dzisiaj')&&!q('[data-plan-for=A2]').textContent.includes('Wiosna'),'summary scope')
-   w.open('A','A1','Inwestycje')
-   check(!q('[data-plan-for=A2]')&&q('.wp-panel').textContent.includes('1 z 3')&&q('.wp-panel').textContent.includes('Po tynkach <img>')&&q('.wp-stamp').textContent.includes('Doradca <img>')&&!q('.wp-panel img'),'escape')
-   check(JSON.stringify(records)===before&&job.stage===investments[0].stage,'sales state must stay intact')
-  })
-  await inspect('Otwarte realizacje',async()=>{
-   w.navigate('Inwestycje')
-   const group=(k,n)=>{q('[data-invest-filters] [data-group='+k+']').click();check(root.querySelectorAll('[data-invest-row]').length===n,'count '+k)}
-   group('ordered',0)
-   for(const k of ['unfinished','waiting','undated','follow'])group(k,1)
-   check(q('[data-invest-row]').textContent.includes('Obiekt A1')&&q('[data-invest-row]').textContent.includes('Kontakt dzisiaj'),'due today')
-   await cmd('pick','A1');await cmd('workSteps','A1')
-   stale=true
-   set(2,'status','done');set(3,'status','cancelled')
-   await submit()
-   check(q('.wp-dialog [role=alert]').textContent.includes('zmienił')&&job.work_steps[1].status==='wait','reject stale update')
-   stale=false;await submit()
-   check(job.work_steps[1].status==='done'&&!job.work_steps[1].contact&&q('.wp-panel').textContent.includes('Wszystkie etapy wykonane'),'completed')
-   people[0].archived_at=ago;w.open('A','A1')
-   check(!q('[data-cmd=workSteps]'),'archive')
-   delete people[0].archived_at
-   w.navigate('Inwestycje')
-   group('unfinished',0);group('follow',0);group('all',3)
-   results.stages=true
-  })
- }
  let allowed=false,viewer=false,writes=0,staleGrant=false
  const colRpc=async(path,method,p)=>{
   check(path.endsWith('/crm_collaboration')&&method==='POST','RPC')
@@ -697,6 +639,64 @@ async function tests(){
  await inspect('heat',()=>offer(['Pompa ciepła']))
  await inspect('quote',()=>offer(['Split','Pompa ciepła']))
  await inspect('multi',()=>offer(['Multisplit','Klimatyzacja kanałowa','Rekuperacja','Inne']))
+ {
+  const cases=structuredClone(investments),people=structuredClone(clients),records=structuredClone(actions)
+  const before=JSON.stringify(records)
+  let calls=0,stale=false
+  const d=caseStore({advisor:'Tester',clients:people,investments:cases,actions:records,plans:[],contractors:[],events:[],calendarOwner:'op',splits:[]},async(t,row,p)=>{
+   check(t==='investments'&&row.id==='A1'&&row.client_id==='A'&&Object.keys(p).join()==='work_steps','investment scope')
+   calls++
+   if(stale)throw Error('investment_conflict')
+   return {...row,revision:(row.revision||0)+1,work_steps:p.work_steps.map(s=>({...s,author:'Doradca <img>',changed:ago}))}
+  })
+  const w=caseWorkspace(root,d),job=cases[0]
+  const fields=i=>q('.wp-dialog fieldset:nth-child('+i+')').elements
+  const set=(i,k,v)=>{const a=fields(i).namedItem(k);a.value=v;a.dispatchEvent(new Event('input',{bubbles:true}))}
+  const submit=async()=>{q('.wp-dialog form').requestSubmit();await tick()}
+  await inspect('Plan etapów',async()=>{
+   w.open('A')
+   check(root.querySelectorAll('[data-cmd=workSteps]').length===2,'two investments')
+   await cmd('workSteps','A1')
+   q('[data-pair]').click()
+   set(1,'status','done');set(1,'commitment','ordered')
+   set(2,'status','wait');set(2,'commitment','option');set(2,'contact',WorkPlan.today());set(2,'window','Wiosna');set(2,'note','Po tynkach <img>')
+   q('[data-more]').click()
+   set(3,'name','Regulacja');set(3,'status','quote')
+   q('fieldset:last-child [data-up]').click()
+   check(fields(2).namedItem('name').value==='Regulacja','reorder')
+   q('fieldset:nth-child(2) [data-down]').click()
+   check(q('.wp-dialog').scrollWidth<=q('.wp-dialog').clientWidth+1,'phase modal overflows')
+   check(fields(1).namedItem('finished').value===WorkPlan.today()&&q('.wp-dialog form').checkValidity(),'form')
+  })
+  await inspect('Zapis etapów',async()=>{
+   await submit()
+   check(calls===1&&job.work_steps.length===3&&job.work_steps[1].window==='Wiosna'&&!cases[1].work_steps&&!cases[2].work_steps,'isolated write')
+   check(q('[data-plan-for=A1]').textContent.includes('Kontakt dzisiaj')&&!q('[data-plan-for=A2]').textContent.includes('Wiosna'),'summary scope')
+   w.open('A','A1','Inwestycje')
+   check(!q('[data-plan-for=A2]')&&q('.wp-panel').textContent.includes('1 z 3')&&q('.wp-panel').textContent.includes('Po tynkach <img>')&&q('.wp-stamp').textContent.includes('Doradca <img>')&&!q('.wp-panel img'),'escape')
+   check(JSON.stringify(records)===before&&job.stage===investments[0].stage,'sales state must stay intact')
+  })
+  await inspect('Otwarte realizacje',async()=>{
+   w.navigate('Inwestycje')
+   const group=(k,n)=>{q('[data-invest-filters] [data-group='+k+']').click();check(root.querySelectorAll('[data-invest-row]').length===n,'count '+k)}
+   group('ordered',0)
+   for(const k of ['unfinished','waiting','undated','follow'])group(k,1)
+   check(q('[data-invest-row]').textContent.includes('Obiekt A1')&&q('[data-invest-row]').textContent.includes('Kontakt dzisiaj'),'due today')
+   await cmd('pick','A1');await cmd('workSteps','A1')
+   stale=true
+   set(2,'status','done');set(3,'status','cancelled')
+   await submit()
+   check(q('.wp-dialog [role=alert]').textContent.includes('zmienił')&&job.work_steps[1].status==='wait','reject stale update')
+   stale=false;await submit()
+   check(job.work_steps[1].status==='done'&&!job.work_steps[1].contact&&q('.wp-panel').textContent.includes('Wszystkie etapy wykonane'),'completed')
+   people[0].archived_at=ago;w.open('A','A1')
+   check(!q('[data-cmd=workSteps]'),'archive')
+   delete people[0].archived_at
+   w.navigate('Inwestycje')
+   group('unfinished',0);group('follow',0);group('all',3)
+   results.stages=true
+  })
+ }
  // Scenariusze pulpitu na odrębnych danych, bez sieci ani zapisów poza pamięcią.
  {
   const changeTime=(delta,mins)=>new Date(Date.now()+delta*86400000+mins*60000).toISOString()
@@ -972,6 +972,8 @@ async function tests(){
    const field=q('.cb-modal [name=price]')
    field.value='123,45';field.dispatchEvent(new Event('input'))
    check(money(q('.fee-preview [data-tax="8"]'),13333)&&money(q('.fee-preview [data-tax="23"]'),15184),'live rounding')
+   field.value='123.45';field.dispatchEvent(new Event('input'))
+   check(money(q('.fee-preview [data-tax="23"]'),15184),'live rounding dot')
    check(q('.cb-modal').scrollWidth<=q('.cb-modal').clientWidth+1,'preview overflow')
    q('.cb-modal [data-exit]').click();await tick()
    check(line('m0')&&line('m5')&&!line('hp')&&!line('vent')&&line('e8')&&line('e12'),'install rates')
