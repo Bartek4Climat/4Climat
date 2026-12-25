@@ -2787,7 +2787,7 @@ const WorkPlan=(()=>{
   const p=stats(x,today())
   if(!p.steps.length&&readonly)return ''
   const edit=readonly?'':button(p.steps.length?'Edytuj etapy':'+ Zaplanuj etapy','workSteps',x.id)
-  const row=(s,i)=>'<li data-progress="'+esc(s.status)+'"><span class="wp-index">'+(i+1)+'</span><div class="wp-copy">'+
+  const row=(s,i)=>'<li data-work-id="'+esc(s.id)+'" data-progress="'+esc(s.status)+'"><span class="wp-index">'+(i+1)+'</span><div class="wp-copy">'+
    '<div class="wp-heading"><strong>'+esc(s.name)+'</strong><span class="wp-status">'+esc(status[s.status])+'</span></div>'+
    (s.status==='cancelled'?'':'<div>'+esc([timing(s),commitment[s.commitment]].join(' · '))+'</div>')+
    (!closed(s)&&s.contact?'<div class="'+(s.contact<=p.now?'wp-attn':'wp-call')+'">'+esc(dueText(s.contact,p.now))+'</div>':
@@ -2806,7 +2806,7 @@ const WorkPlan=(()=>{
   dlg.className='wp-dialog'
   dlg.setAttribute('aria-labelledby','wp-title')
   dlg.innerHTML='<form><h2 id="wp-title">Przebieg realizacji</h2><p>'+esc(x.title)+' · '+esc(x.address)+'</p>'+
-   '<p>Terminy kontaktu znajdziesz na liście inwestycji. Zapis nie zmienia oferty, etapu sprzedaży ani rozliczeń.</p>'+
+   '<p>Dokładna data prac lub kontaktu uruchamia przypomnienia pod dzwonkiem. Przy terminie orientacyjnym wpisz datę kontaktu.</p>'+
    '<div class="wp-start"><button type="button" class="cx-main" data-pair>Instalacja i urządzenia · 2 etapy</button></div>'+
    '<div class="wp-list"></div><button type="button" data-more>+ Dodaj etap</button>'+
    '<div class="wp-foot"><div role="alert"></div><div class="wp-actions"><button type="button" data-close>Anuluj</button><button type="submit" class="cx-main">Zapisz etapy</button></div></div></form>'
@@ -2885,12 +2885,26 @@ const WorkPlan=(()=>{
     if(x.revision!==revision||x.client_id!==clientId)throw Error('investment_conflict')
     await db.update('investments',x,{work_steps})
     if(dlg.isConnected){dlg.close();refresh()}
+    window.dispatchEvent(new Event('crm-work-changed'))
    }catch(e){error.textContent=investmentError(e)}
    finally{form.inert=false}
   }
   dlg.showModal()
  }
- return {stats,summary,panel,edit,today,waiting}
+ function highlight(root,target){
+  const panel=Array.from(root.querySelectorAll('[data-plan-for]')).find(el=>el.dataset.planFor===target.investment)
+  const line=panel&&Array.from(panel.querySelectorAll('[data-work-id]')).find(el=>el.dataset.workId===target.step)
+  if(!line||['done','cancelled'].includes(line.dataset.progress))return false
+  line.classList.add('wp-target')
+  line.tabIndex=-1
+  requestAnimationFrame(()=>{
+   if(!line.isConnected||document.querySelector('dialog[open]:not(#nt-center)'))return
+   if(!document.querySelector('#nt-center[open]'))line.focus({preventScroll:true})
+   line.scrollIntoView({block:'center'})
+  })
+  return true
+ }
+ return {stats,summary,panel,edit,today,waiting,highlight}
 })()
 function investmentRows(db,stages){
  const clients=new Map(db.clients.map(c=>[c.id,c]))
@@ -6309,7 +6323,7 @@ async function followNotification(row){
    result=true;return
   }
   await loadTeam(row)
-  if(session&&workspace)result=main.querySelector('.client-head')?true:'gone'
+  if(session&&workspace)result=main.querySelector('.client-head')&&(!row.step||WorkPlan.highlight(main,row))?true:'gone'
  })
  return result
 }
