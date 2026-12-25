@@ -23,3 +23,23 @@ jobs:
       - run: node qa/preferences.cjs
         if: always()
         name: Chrome • układ CRM, karty klientów oraz dokumenty
+      - name: Weryfikacja plików CRM na GitHub Pages
+        run: |
+          set -eu
+          for pass in 1 2 3 4 5 6 7 8; do
+            ok=1
+            for file in index.html crm-base-261225.css crm-core-261225.js crm-print-art-261225.js; do
+              part="$file"
+              if [ "$file" = "index.html" ]; then part=""; fi
+              if ! curl --fail --silent --show-error --max-time 12 -H "Cache-Control: no-cache" "https://bartek4climat.github.io/4Climat/$part" -o "$RUNNER_TEMP/$file" || ! cmp -s "$file" "$RUNNER_TEMP/$file"; then
+                ok=0
+                break
+              fi
+            done
+            if [ "$ok" = 1 ]; then
+              echo "Verified index.html on Pages and all three extracted assets"
+              exit 0
+            fi
+            sleep 7
+          done
+          exit 1
