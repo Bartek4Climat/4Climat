@@ -1062,7 +1062,8 @@ function splitCatalogue(root,db,esc,pick,productKey){
   target.classList.toggle('cp-pump',t==='hp')
   target.innerHTML=CrmProduct.sheet({
    category:description,brand:p.marka,title:C.name(p),code,tool:btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione'),
-   photo:media,intro:info.lead,links,notice,price:price(p),actions,body:info.html,footer
+   photo:media,intro:info.lead,formatIntro:t==='hp'&&C.desc(p)?value=>Pumps.formatDescription(p,value,esc):esc,
+   links,notice,price:price(p),actions,body:info.html,footer
   },esc)
   if(el('[data-product-docs]'))CrmMaterials.panel(el('[data-product-docs]'),db.materials,esc,{product:r})
   if(el('[data-use]'))el('[data-use]').onclick=()=>use(r)

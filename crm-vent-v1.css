@@ -93,7 +93,7 @@ dialog.cx.vn-zoom{box-sizing:border-box;width:min(940px,96vw);max-width:96vw;pad
 .cx .vn-profile-menu button:focus-visible,.vn-profile summary:focus-visible{outline:2px solid #00756c;outline-offset:1px}
 .cx .vn-card .vn-profile h3{margin:20px 0 9px;color:#0f3046;font-size:16px;letter-spacing:-.02em;line-height:1.35}
 .cx .vn-card .vn-profile p{margin:3px 0 0;color:inherit;line-height:1.56;font-size:14px}
-.cx .vn-card .vn-profile .vn-lead{margin:15px 0}
+.cx .vn-card.cp-pump .vn-profile-menu{grid-template-columns:repeat(2,minmax(0,1fr))}
 .vn-profile .vn-highlights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .vn-profile .vn-highlights span{font-size:13px;background:#eef8f7;color:#075b56;padding:9px 10px;border-radius:9px;display:flex;align-items:center;font-weight:650;line-height:1.35;font-variant-numeric:tabular-nums}
 .vn-profile ul{padding:0;margin:0;list-style:none}
@@ -178,6 +178,7 @@ dialog.cx.vn-zoom{box-sizing:border-box;width:min(940px,96vw);max-width:96vw;pad
 .cx .cp-card .cb-hero{display:grid;align-items:center;margin:15px 0 17px}
 .cx .cp-card .cb-hero img{display:block;width:100%;object-fit:contain}
 .cx .cp-card .cb-hero p{white-space:pre-line;margin:0}
+.cx .cp-card.cp-pump .cb-hero p{font-size:14px}
 .cx .cp-card .cp-links{display:flex;flex-wrap:wrap;column-gap:12px;row-gap:2px;margin-top:8px}
 .cx .cp-card .cp-links a{font-size:13px;color:#00716b;font-weight:600}
 .cx .cp-card .cp-photo :is(.cb-empty,.vn-empty){display:grid;place-items:center;min-height:118px;background:#f4f8fa;color:#50697c;font-size:13px;padding:12px;text-align:center;border-radius:12px;border:1px dashed #d1dfe8}
