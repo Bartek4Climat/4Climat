@@ -942,7 +942,7 @@ async function tests(){
     const units=Array.from({length:n+1},(_,i)=>{
      const out=!i,room=out?'':['Salon','Sypialnia','Gabinet','Kuchnia','Pokój gościnny'][i-1]
      const desc=opts.empty?'':('Model testowy '+i+' o mocy 2,0 kW do systemu Multi Split.\n'+('Klimatyzacja umożliwia ustawienie temperatury. Dostępny jest także tryb nocny i sterowanie przez Wi-Fi. '.repeat(20))).slice(0,opts.size||[457,469,464][i%3])+' #'+i
-     const m=item('multi','id'+i,{out,room,ports:n,kod:'TEST-0'+i,marka:'Daikin',seria:out?'':i%2?'Stylish':'Comfora',gas:'R32',color:'biały',dim:'798 × 295 × 189',noise:'19–41',moc_kw:out?'5':'3.5',desc,pic:opts.noPhoto&&i===1?'':'testpic'+(i%2)})
+     const m=item('multi','id'+i,{out,room,ports:n,kod:'TEST-0'+i,marka:'Daikin',seria:out?'':'Seria '+i,gas:'R32',color:'biały',dim:'798 × 295 × 189',noise:'19–41',moc_kw:out?'5':'3.5',desc,pic:opts.noPhoto&&i===1?'':'testpic'+(i%2)})
      m.url='https://example.com/model-'+i
      if(opts.long&&i===1)Object.assign(m.multi,{room:'Sypialnia i pokój zabaw na piętrze w części północnej',heat:'4.5',soundPower:'45',panel:'Dodatkowe wykończenie'})
      return m
@@ -1058,7 +1058,7 @@ async function tests(){
      }
     }
     if(innerWidth===1280){
-     for(const change of [{color:'czarny'},{kod:'TEST-OTHER'},{moc_kw:5},{panel:'Inna obudowa'},{marka:'Inna marka'},{kod:''},{seria:'Inna seria'},{typ:'kaseta'}]){
+     for(const change of [{color:'czarny'},{moc_kw:0},{panel:'Inna obudowa'},{marka:'Inna marka'},{kod:''},{seria:'Inna seria'},{typ:'kaseta'}]){
       const sample=repeated(3),items=sample.variants[0].systems[0].items
       Object.assign(items[2].multi,change)
       const {devices,tables,rows}=grouped(sample)
@@ -1079,6 +1079,71 @@ async function tests(){
      compound.variants.push({...structuredClone(pair),name:'Wariant 2'})
      const packed=grouped(compound)
      check(packed.tables.length===4&&packed.rows.map(tr=>tr.cells[0].textContent).join()==='2,3,6,7,2,3,6,7','separate systems and variants')
+    }
+    const families=['Daikin','Gree','Haier','LG','Mitsubishi','Panasonic','Samsung','Toshiba','Viessmann']
+    results.families=[]
+    const seriesFixture=(brand,details)=>{
+     const sample=repeated(3,{details}),items=sample.variants[0].systems[0].items
+     items.forEach((item,i)=>{
+      item.brand=brand;item.multi.marka=brand
+      if(i){
+       const kw=['','2','2.5','3.5'][i],kod='MOD-'+i
+       Object.assign(item.multi,{id:kod,kod,seria:'Seria testowa',moc_kw:kw,typ:i===1?'scienny':'nascienny',color:i===1?' BIAŁY ':'biały',desc:kod+' ma moc '+kw.replace('.',',')+' kW.\nWspólny opis serii z Wi-Fi.\nFunkcja modelu '+kod+'.'})
+       item.name=kod+' · '+item.multi.room
+       item.url='https://example.com/series'
+      }
+     })
+     return sample
+    }
+    for(const brand of (innerWidth===1280?families:families.slice(0,1))){
+     const details=brand!=='Daikin'
+     const example=seriesFixture(brand,details)
+     const system=example.variants[0].systems[0],expected=Quote.rows(system)
+     const {source,sections,devices,rows,tables}=grouped(example)
+     const copy=devices[1].querySelector('.ms-copy')
+     check(sections.length===1&&tables.length===1&&devices.length===2&&rows.length===3&&devices[1].querySelectorAll('img').length===1,'one mixed block '+brand)
+     check(copy.textContent.includes('Wspólny opis serii z Wi-Fi.')&&!copy.textContent.includes('MOD-')&&!copy.textContent.includes('kW'),'no misleading common SKU or rating')
+     check(devices[1].querySelectorAll('a').length===1&&doc.querySelectorAll('.qp-list .qp-row').length===5,'common link and five original lines')
+     rows.forEach((row,i)=>{
+      const c=[...row.cells].map(e=>e.textContent)
+      check(+c[0]===i+2&&c[1]===system.items[i+1].multi.room&&c[2]==='MOD-'+(i+1)&&c[3]===['2,0 kW','2,5 kW','3,5 kW'][i],'correct room and kW')
+      check(details?c[4]===Quote.money(expected[i+1].amount):c.length===4,'series price')
+     })
+     results.families.push([brand,rows.length,sections.length,Math.ceil(sections[0].getBoundingClientRect().height)])
+     if(brand==='Daikin'){
+      const host=document.createElement('div')
+      host.className='cx';host.style.cssText='position:fixed;top:0;left:-6000px;width:'+(innerWidth-32)+'px;visibility:hidden'
+      document.body.append(host);host.innerHTML=source
+      const sec=host.querySelector('section:has(>.mu-page)')
+      check([sec,...sec.querySelectorAll('.ms-device,.ms-rooms,tbody,tbody tr,td')].every(el=>el.scrollWidth<=el.clientWidth+2),'mixed preview overflow '+innerWidth)
+      host.remove()
+      if(innerWidth===1280){
+       const pdf=await automaticOfferPdf({title:'TEST-SERIES',quote:example},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
+       results.seriesPdf=pdf.size
+       const info=await pdf.text()
+       check(pdf.size>150000&&info.includes('/Count 5 /Kids')&&info.split('/Subtype /Link').length>10,'series generated PDF')
+      }
+     }
+    }
+    if(innerWidth===1280){
+     const x=seriesFixture('Marka',true),lines=x.variants[0].systems[0].items
+     Object.assign(lines[2].multi,{dim:'820 × 210 × 123',noise:'22–42',heat:'3.4',gas:'',room:'Pokój <img id=unsafe>'})
+     lines[2].url='https://example.com/different'
+     lines[3].multi.soundPower='50'
+     const {rows,devices}=grouped(x)
+     const body=devices[1].querySelector('.ms-copy').textContent
+     check(!body.includes('dB')&&!body.includes('R32')&&!body.includes('mm')&&!body.includes('3,4'),'keep varying facts out of heading')
+     check(rows[1].textContent.includes('820 × 210 × 123')&&rows[1].textContent.includes('22–42')&&rows[1].textContent.includes('Grzanie 3,4 kW')&&!doc.querySelector('#unsafe'),'model facts')
+     check(rows[2].textContent.includes('Moc akustyczna 50')&&rows[1].querySelector('a').href==='https://example.com/different','specific links and sound')
+     for(const change of [{marka:'Druga'},{seria:'Inna'},{color:'czarny'},{typ:'kaseta'},{panel:'Inna maskownica'},{color:''},{typ:''},{seria:''},{moc_kw:''},{kod:''}]){
+      const y=seriesFixture('Marka',false)
+      Object.assign(y.variants[0].systems[0].items[2].multi,change)
+      const h=grouped(y)
+      check(h.devices.length===3&&h.rows.map(r=>r.cells[0].textContent).join()==='2,4','boundaries '+JSON.stringify(change))
+     }
+     const z=seriesFixture('Test',false),zitems=z.variants[0].systems[0].items
+     zitems[2].multi.desc='Tylko ten model.'
+     check(grouped(z).devices[1].querySelector('.ms-detail').textContent.includes('w tabeli'),'safe fallback')
     }
    }finally{frame.remove();delete quoteAssets.testpic0;delete quoteAssets.testpic1}
   }
@@ -1110,6 +1175,7 @@ assert.deepEqual(rows.map(r=>r.width),widths)
 assert(rows.find(t=>t.width===1280)?.testPdf>150000)
 assert(rows.find(t=>t.width===1280)?.multiPdf>150000)
 assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
+assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }

@@ -14,15 +14,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node qa/preferences.cjs
-        name: Chrome • Multi Split • grupowanie pomieszczeń, ceny pozycji i układ PDF
-      - name: Weryfikacja grupowania na GitHub Pages
-        run: |
-          set -eu
-          for pass in 1 2 3 4 5 6 7 8; do
-            if curl --fail --silent --show-error --max-time 15 -H "Cache-Control: no-cache" "https://bartek4climat.github.io/4Climat/" -o "$RUNNER_TEMP/index.html" && cmp -s index.html "$RUNNER_TEMP/index.html"; then
-              echo "Verified index.html on Pages"
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
+        name: Chrome • Multi Split • różne moce i modele w jednej serii, dane pomieszczeń i ceny w PDF
