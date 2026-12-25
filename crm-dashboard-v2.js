@@ -148,6 +148,23 @@ const CrmDashboard=(()=>{
    return '<div class="d2-top"><div><h1>Pulpit</h1><span>'+icon('date',16)+e(stamp)+'</span></div><div class="d2-tools">'+btn('Nowy klient','newClient','','add')+btn('Zadanie','newTask','','task')+btn('Nowa oferta','start','','plus','d2-main')+'</div></div>'
   }
   let lists=selectRows()
+  function week(){
+   const days=new Map()
+   for(let i=0;i<7;i++){
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i,12)
+    days.set(planDay(d),{d,n:0})
+   }
+   for(const r of [...lists.today,...lists.future]){
+    const cell=days.get(planDay(r.running?now:new Date(r.at)))
+    if(cell)cell.n++
+   }
+   const strip=Array.from(days,([key,{d,n}])=>{
+    const title=d.toLocaleDateString('pl-PL',{weekday:'long',month:'long',day:'numeric'})
+    return '<button type="button" class="'+(n?'d2-booked':'')+'" data-cmd="deskDay" data-key="'+key+'" title="Otwórz kalendarz · '+title+'" aria-label="'+title+' · nadchodzące działania w planie '+n+'">'+
+     '<span>'+(key===planDay(now)?'Dziś':d.toLocaleDateString('pl-PL',{weekday:'short'}))+'</span><b>'+d.getDate()+'</b><small>'+n+'</small></button>'
+   }).join('')
+   return '<div class="d2-week d2-after"><div class="d2-flex"><b>Najbliższe 7 dni</b><small>Działania w planie</small></div><div>'+strip+'</div></div>'
+  }
   function board(){
    const filter=state.filter,short=['late','today','waiting','missing'],pin=short.includes(filter)
    const fallback=filter==='day'&&!lists.day.length&&lists.future.length
@@ -170,7 +187,7 @@ const CrmDashboard=(()=>{
    const focus=expanded?'<div id="d2-preview" role="region" aria-label="Szczegóły sprawy">'+detail(current)+'</div>':''
    return '<div class="d2-metrics">'+tiles+'</div><div class="d2-grid'+(current?'':' d2-empty')+'"><div class="d2-plan d2-box">'+head+
     '<div class="d2-list">'+(visible.map((r,i)=>item(r,keyOf(r),expanded&&i===index,expanded&&i>index)).join('')||blank)+tail+'</div>'+
-    '<div class="d2-foot d2-after">'+btn('Wszystkie zadania','page','Zadania','arrow','d2-plain')+'</div></div>'+focus+'</div>'
+    (visible.length>0&&visible.length<=3&&current?.x?week():'')+'<div class="d2-foot d2-after">'+btn('Wszystkie zadania','page','Zadania','arrow','d2-plain')+'</div></div>'+focus+'</div>'
   }
   function recent(){
    const history=[]

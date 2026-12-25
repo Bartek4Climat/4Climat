@@ -723,6 +723,15 @@ async function tests(){
    layout()
   })
   document.body.classList.remove('pref-dark','pref-big','pref-still')
+  await inspect('Pulpit – tydzień i kalendarz',async()=>{
+   w.navigate('Pulpit');filter('late')
+   check(root.querySelectorAll('.d2-week button').length===7,'seven dates')
+   const day=q('.d2-week button:nth-child(2)').dataset.key
+   const tm=new Date();tm.setDate(tm.getDate()+1)
+   check(day===planDay(tm),'tomorrow')
+   await cmd('deskDay',day)
+   check(d.calendarDay===day&&q('.plan-board'),'go to date')
+  })
   await inspect('Pulpit – bez danych',async()=>{
    for(const k of ['clients','actions','investments','events','svcSystems','svcVisits'])d[k]=[]
    w.navigate('Pulpit')
@@ -745,4 +754,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===93&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===94&&!r.review.length&&r.controls>150))

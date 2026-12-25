@@ -269,3 +269,23 @@ body.online.pref-dark main .cx:has(>#d2){background:transparent;border:none}
  body:not(.pref-still) #d2 #d2-preview{animation:d2-in .23s cubic-bezier(.2,.72,.24,1)}
  @keyframes d2-in{from{opacity:.6;translate:0 5px}to{opacity:1;translate:0}}
 }
+
+#d2 .d2-week{margin:8px var(--pad) 14px;padding-top:14px;border-top:1px solid var(--rule)}
+#d2 .d2-week .d2-flex{margin-bottom:10px;font-size:14px}
+#d2 .d2-week>div:last-child{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
+#d2 .d2-week button{display:grid;justify-items:center;gap:4px;padding:8px 2px;background:var(--soft);border:1px solid transparent;color:var(--muted)}
+#d2 .d2-week button:first-child{border-color:var(--accent)}
+#d2 .d2-week button b{font-size:17px;color:var(--ink);font-weight:680;line-height:1.15}
+#d2 .d2-week button span{font-size:12px;font-weight:550}
+#d2 .d2-week small{margin:0}
+#d2 .d2-week button small{min-width:24px;padding:2px 6px;font-size:11px;font-weight:600;line-height:1.25;color:var(--muted);border-radius:8px}
+#d2 .d2-week button.d2-booked small{color:var(--accent);background:var(--mint)}
+#d2 .d2-week button:hover{background:var(--mint);border-color:var(--accent)}
+#d2 .d2-list:has(+.d2-week){flex:1 0 auto}
+@container d2 (max-width:810px){
+ #d2 .d2-week{margin:8px 11px 12px}
+ #d2 .d2-week>div:last-child{gap:4px}
+ #d2 .d2-week button span{font-size:11px}
+ #d2 .d2-week button small{min-width:18px;padding:2px}
+ #d2 .d2-week button b{font-size:15px}
+}

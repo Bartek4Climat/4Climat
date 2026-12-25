@@ -6825,6 +6825,9 @@ function caseWorkspace(root,db){
    const scope=page==='Karta'?cases().filter(i=>!selected||i.id===selected).map(i=>i.id):null
    return ServiceProtocol.open(root,db,key,scope)
   }
+  if(desk&&page==='Pulpit'&&cmd==='deskDay'&&/^\d{4}-\d{2}-\d{2}$/.test(key)){
+   db.calendarDay=key;return navigate('Kalendarz')
+  }
   if(desk&&cmd==='deskBack'&&page==='Karta'&&desk.returnId===client?.id){
    page='Pulpit';desk.returnId=null;selected='';tab='Przegląd';error='';render();window.scrollTo(0,desk.top||0);return
   }
