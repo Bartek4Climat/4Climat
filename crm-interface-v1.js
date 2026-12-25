@@ -113,17 +113,30 @@ const ClimatUI=(()=>{
  }
 function unit(){
  const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
- return '<div class="ui-unit" aria-hidden="true"><svg viewBox="0 0 238 154" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">'+
- '<g opacity=".18" stroke-width=".6">'+repeat(12,i=>'<path d="M'+(12+i*19)+' 6v142"/>')+repeat(8,i=>'<path d="M4 '+(8+i*19)+'h230"/>')+'</g>'+
- '<g opacity=".58" stroke-width=".85"><path d="M28 34V9m143 10V4M24 15l8-6m135-3 8-5M28 12l143-9M22 37H7m16 93H7M12 32v103M9 40l6-6m-6 99 6-6M170 134v14m31-34v15m-36 17 42-22M15 143h8m-4-4v8M211 23h10m-5-5v10"/><path stroke-dasharray="3 4" d="M21 25l154-10 34 14v87m-187 21h150"/></g>'+
- '<path d="M28 40l143-9 30-13-142 9z" fill="#4297a4" fill-opacity=".12"/><path d="M171 31l30-13v92l-30 20z" fill="#103854"/>'+
- '<path d="M28 40l143-9v99H28z" fill="#0c324a"/><path d="M28 45l143-9 30-13M131 39v91M39 130v6h17v-6m87 0v6h16v-6m-15 6 11 2 14-8M29 139h138"/>'+
- '<g opacity=".64">'+repeat(8,i=>'<path d="M138 '+(76+i*5.7)+'h25"/>')+repeat(7,i=>'<path d="M'+(175+3.6*i)+' '+(42-1.6*i)+'v'+(77-0.8*i)+'"/>')+'</g>'+
- '<path d="M138 47h25v14h-25zm5 5h14m-14 4h7M201 83h7v7h-7m0 9h7v7h-7m7-19h4q9 0 9 10v12q0 12 16 12m-29-19q6 0 6 9v4q0 15 23 15"/>'+
- '<g transform="translate(79 87)"><circle r="39" fill="#09263d"/><circle r="36"/><g class="ui-rotor" fill="#39d1c7" fill-opacity=".26">'+
- repeat(3,i=>'<path transform="rotate('+(i*120)+')" d="M6 3C14 3 35-6 29-16C21-30 7-30 4-20C3-14 5-11 0-7Z"/>')+
- '</g><g stroke-width=".64" opacity=".56">'+repeat(6,i=>'<circle r="'+(12+4*i)+'"/>')+repeat(12,i=>'<path transform="rotate('+(i*30)+')" d="M0-8V-36"/>')+'</g><circle r="8" fill="#16455b"/><circle r="4"/></g>'+
- '<g stroke-width="2.1"><path d="M33 49h.1m92-5h.1m0 81h.1m-92 0h.1"/></g></svg></div>'
+ // Rzut równoległy. Front 148 × 92, głębokość na rysunku 32 w prawo i 16 w górę.
+ const grid=repeat(12,i=>'<path d="M'+(10+i*20)+' 6v148"/>')+
+   repeat(8,i=>'<path d="M6 '+(10+i*20)+'h228"/>')
+ const dimensions='<g stroke-width=".85" opacity=".62">'+
+   '<path d="M62 20V6M210 20V6M58 10H214M59 13l6-6M207 13l6-6"/>'+
+   '<path d="M26 40H10M26 132H10M14 36V136M11 43l6-6M11 135l6-6"/>'+
+   '<path d="M180 136l7 14M212 120l7 14M181 148l40-20M182 145l6 2M214 129l6 2"/>'+
+   '<path stroke-dasharray="3 4" d="M26 144H172M30 35V24H56"/><path d="M218 24h10m-5-5v10"/></g>'
+ const feet=repeat(2,i=>'<g transform="translate('+(42+106*i)+' 132)"><path d="M0 0V6M18 0v6l8-4V0M-2 6H18"/></g>')
+ const fan='<g transform="translate(82 89)"><circle r="38" fill="#09263d"/><circle r="35.5"/>'+
+   '<g class="ui-rotor" fill="#39d1c7" fill-opacity=".29">'+
+   repeat(3,i=>'<path transform="rotate('+(i*120)+')" d="M5 4C16 3 35-5 29-16C21-30 7-30 4-20C3-14 5-11 0-7Z"/>')+'</g>'+
+   '<g stroke-width=".65" opacity=".56">'+repeat(6,i=>'<circle r="'+(12+4*i)+'"/>')+
+   repeat(12,i=>'<path transform="rotate('+(i*30)+')" d="M0-8V-35.5"/>')+'</g>'+
+   '<circle r="8" fill="#16455b"/><circle r="4"/></g>'
+ return '<div class="ui-unit" aria-hidden="true"><svg viewBox="0 0 240 160" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" stroke-linecap="round">'+
+   '<g opacity=".17" stroke-width=".6">'+grid+'</g>'+dimensions+feet+
+   '<path d="M30 40l32-16h148l-32 16" fill="#4297a4" fill-opacity=".14"/>'+
+   '<g transform="matrix(1 -.5 0 1 178 40)"><path d="M0 0H32v92H0" fill="#103854"/>'+
+   '<path d="M0 6H32"/><g opacity=".67">'+repeat(7,i=>'<path d="M'+(4+i*4)+' 14v70"/>')+'</g></g>'+
+   '<rect x="30" y="40" width="148" height="92" fill="#0c324a"/><path d="M30 46H178M134 46V132"/>'+
+   '<path d="M142 56h28v14h-28zm6 5h16m-16 4h8"/>'+
+   '<g opacity=".68">'+repeat(8,i=>'<path d="M142 '+(80+i*6)+'h28"/>')+'</g>'+
+   '<path stroke-width="2" d="M36 52h.1M128 52h.1M36 126h.1M128 126h.1"/>'+fan+'</svg></div>'
 }
  function setup(nav,links){
   menu=nav;head=q('body>header')

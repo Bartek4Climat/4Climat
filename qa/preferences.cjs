@@ -146,9 +146,41 @@ async function tests(){
   if(innerWidth>850){
    const unit=document.querySelector('.ui-unit svg')
    check(yes(unit)&&rect(unit).bottom<=innerHeight+1,'unit')
+   function checkUnit(){
+    const face=unit.querySelector('rect'),rotor=unit.querySelector('.ui-rotor')
+    const bounds=face.getBBox(),b=unit.getBBox(),vb=unit.viewBox.baseVal
+    const toScreen=(el,x,y)=>new DOMPoint(x,y).matrixTransform(el.getScreenCTM())
+    const p0=toScreen(face,30,40),p1=toScreen(face,178,132)
+    const disk=rotor.parentNode.querySelector('circle')
+    const center=toScreen(disk,0,0),grid=rect(unit)
+    check(bounds.x===30&&bounds.y===40&&bounds.width===148&&bounds.height===92,'front')
+    check(b.x>0&&b.y>0&&b.x+b.width<vb.width&&b.y+b.height<vb.height,'trim')
+    check(Math.abs((p1.x+p0.x-grid.left-grid.right)/2)<.55,'centered')
+    check(Math.abs((p1.x-p0.x)*92/148-(p1.y-p0.y))<.2,'aspect ratio')
+    check(Math.abs(center.x-(p0.x+52*(p1.x-p0.x)/148))<.1&&Math.abs(center.y-(p0.y+49*(p1.y-p0.y)/92))<.1,'grille')
+    const ribs=unit.querySelector('g[transform^=matrix]').querySelectorAll('g path')
+    check(ribs.length===7&&[...ribs].every(p=>Math.abs(p.getTotalLength()-70)<.01),'side vents')
+    const style=rotor.getAttribute('style')
+    rotor.style.animation='none'
+    for(let i=0;i<360;i+=15){
+     rotor.style.transform='rotate('+i+'deg)'
+     const c=toScreen(rotor,0,0)
+     check(Math.hypot(c.x-center.x,c.y-center.y)<.05,'rotation')
+     for(const blade of rotor.querySelectorAll('path')){
+      for(let j=0;j<=32;j++){
+       const point=blade.getPointAtLength(blade.getTotalLength()*j/32)
+       const t=toScreen(blade,point.x,point.y)
+       check(Math.hypot(t.x-center.x,t.y-center.y)<(p1.x-p0.x)*35.5/148,'inside grille')
+      }
+     }
+    }
+    if(style==null)rotor.removeAttribute('style');else rotor.setAttribute('style',style)
+   }
+   checkUnit()
    const fold=document.querySelector('#ui-fold')
    fold.click();await new Promise(r=>setTimeout(r,270))
    check(fold.getAttribute('aria-expanded')==='false','collapse')
+   checkUnit()
    inspectShell('compact','body>nav button,body>header button')
    fold.click();await new Promise(r=>setTimeout(r,270))
    check(fold.getAttribute('aria-expanded')==='true','expand')
