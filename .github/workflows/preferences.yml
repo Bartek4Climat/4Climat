@@ -22,4 +22,4 @@ jobs:
         name: Chrome • logowanie, aktywacja, wydajność i ponowna próba
       - run: node qa/preferences.cjs
         if: always()
-        name: Chrome • wyśrodkowanie logo, układ mobilny i dokumenty
+        name: Chrome • karty Split, zakres prac na A4, ceny i odnośniki PDF

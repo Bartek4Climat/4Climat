@@ -975,6 +975,85 @@ async function tests(){
     const doc=frame.contentDocument,style=doc.createElement('style')
     style.textContent=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:0!important;margin:0!important;box-sizing:border-box}'
     doc.head.append(style)
+
+    {
+     function splitSample(pic,n=5,details=false){
+ const name='FTXP50N9 + RXP50N8'
+ const card={id:'example-50',marka:'Daikin',seria:'Comfora',kod:'FTXP50N9',moc_kw:'5.0',heat:'5.6',color:'biały',heat_min:'-15',photo_key:pic,link:'https://www.daikin.pl/pl_pl/products/product.html/FTXP-N9.html',warranty:'36 miesięcy, bezpłatne przedłużenie do 60 miesięcy',service:'Jeden płatny przegląd rocznie',specs:{catalog_number:name,kit_code:name,class_cool:'A++',class_heat:'A+',noise_in:'od 27 dB(A)'},opis:[
+  name+' to klimatyzator ścienny Daikin Comfora (panel biały) o nominalnej mocy chłodniczej 5,0 kW i grzewczej 5,6 kW.',
+  'Sprężarka inwerterowa dostosowuje moc do obciążenia. Układ pracuje na czynniku R32 i osiąga klasę A++ w chłodzeniu oraz A+ w ogrzewaniu.',
+  'Nawiew 3D łączy ruch żaluzji w pionie i poziomie. Dzięki temu powietrze dociera także w głąb pokoju. Wieczorem można przełączyć wentylator na cichy bieg, a srebrny filtr wychwytuje część alergenów.',
+  'Na najniższym biegu poziom ciśnienia akustycznego jednostki wewnętrznej wynosi 27 dB(A). Przez Wi-Fi w aplikacji Onecta można ustawić temperaturę i tygodniowy harmonogram pracy.'
+ ].join('\n')}
+ const work=[[3,5],[4,5],[8,1],[11,1]]
+ const items=[{name:Quote.productName(card),device:true,named:true,brand:'Daikin',card,photo:pic,url:card.link,unit:'szt.',qty:1,price:6000,discount:0,extra:0}]
+ for(let i=1;i<n;i++){
+  const [key,qty]=work[i-1]||[5,1], [caption,price,unit]=Quote.extras[key]
+  items.push({name:i<=4?caption:'Praca dodatkowa nr '+i,qty,price,unit,named:true,discount:0,extra:0})
+ }
+ return {author:'Tester',client:{name:'Klient przykładowy',address:'Wrocław, ul. Przykładowa 1',phone:'000 000 000',email:'test@example.com'},title:'Klimatyzacja w salonie',date:'2026-12-25',validity:14,vat:8,hpTerms:2,details,variants:[{name:'Wariant 1 · Wysoka półka',systems:[{...Quote.system('Split'),label:'Salon',rate:1,length:n?8:3,items}]}]}
+}
+     const normalize=v=>v.replace(/\s+/g,' ').trim()
+     const splitCheck=(sample)=>{
+      const old=JSON.stringify(sample),source=quotePages(sample,'4C / SPLIT / WZÓR',esc)
+      check(JSON.stringify(sample)===old,'card mutated quote')
+      doc.body.innerHTML=source
+      const pages=Array.from(doc.querySelectorAll('section:has(>.sp-card)'))
+      check(pages.length&&pages.every(p=>p.getBoundingClientRect().height<=1119&&p.scrollWidth<=796&&!p.querySelector('.qc-note,#unsafe')),'split page overflow')
+      const body=pages.map(p=>p.querySelector('.sp-card').textContent).join(' ')
+      check(!body.includes('Zakres dostawy i prac')&&!/Pozycje \d/.test(body),'duplicate split label')
+      check([...doc.querySelectorAll('a[href^="#"]')].every(a=>doc.getElementById(a.hash.slice(1))),'wrong page number')
+      const rows=Array.from(doc.querySelectorAll('.sp-line'))
+      const lines=sample.variants.flatMap(v=>v.systems.flatMap(s=>Quote.rows(s).slice(1)))
+      check(lines.length===rows.length,'missing or repeated works')
+      lines.forEach((t,i)=>{
+       const amount=normalize(rows[i].querySelector('b').textContent)
+       check(amount===normalize(String(t.qty).replace('.',',')+' '+t.unit+(sample.details?' × '+Quote.money(Math.round(t.amount/t.qty))+' netto':'')),'quantity or price')
+       if(t.sourceIndex!==undefined)check(rows[i].textContent.includes(t.name),'missing line name')
+      })
+      const price=Quote.money(Quote.total(sample.variants[0],sample.vat).gross)
+      check(pages[0].querySelector('.qp-band').textContent.includes(price),'card total')
+      return {pages,source,body}
+     }
+     const combo=splitSample('testpic1')
+     const {pages,source}=splitCheck(combo)
+     check(pages.length===1&&doc.querySelectorAll('.sp-line').length===6&&doc.querySelectorAll('.sp-description p').length===4&&doc.querySelector('.sp-line').textContent.includes('do 3 m'),'5 works on one card')
+     const wrap=document.createElement('div')
+     wrap.className='cx';wrap.style.cssText='position:fixed;left:-6000px;visibility:hidden;width:'+(innerWidth-32)+'px'
+     document.body.append(wrap);wrap.innerHTML=source
+     check([...wrap.querySelectorAll('.sp-card,.sp-line,.sp-hero,.sp-head,.sp-work')].every(e=>e.scrollWidth<=e.clientWidth+2),'split preview overflow '+innerWidth)
+     wrap.remove()
+     results.splitA4=Math.ceil(pages[0].getBoundingClientRect().height)
+     if(innerWidth===1280){
+      const withDetails=splitSample('testpic1',5,true)
+      Object.assign(withDetails.variants[0].systems[0].items[0].card.specs,{seer:'6,34',scop:'4,20',dim_in:'999 × 290 × 230',dim_out:'777 × 480 × 310',noise_out:'51'})
+      const detailed=splitCheck(withDetails)
+      check(detailed.pages.length===1&&detailed.body.includes('SEER')&&detailed.body.includes('SCOP')&&detailed.body.includes('777 × 480 × 310')&&detailed.body.includes('999 × 290 × 230'),'complete split parameters')
+      const noMount=splitSample('',0),system=noMount.variants[0].systems[0]
+      system.rate=7
+      system.items[0].qty=2
+      system.items[0].card.opis=''
+      const bare=splitCheck(noMount)
+      check(bare.pages.length===1&&!doc.querySelector('.sp-work,.sp-description,.sp-hero img')&&bare.body.includes('Bez montażu')&&bare.body.includes('2 szt.')&&!doc.querySelector('.qc-guarantee').textContent.includes('Montaż 4Climat'),'supply only')
+      const basic=splitCheck(splitSample('testpic0',0))
+      check(basic.pages.length===1&&doc.querySelector('.sp-work h3').textContent==='Montaż','standard only')
+      const extended=splitSample('testpic1',28,true)
+      const long=extended.variants[0].systems[0].items
+      long[0].card.opis+=' <img id=unsafe> '+('Dłuższy opis techniczny urządzenia. '.repeat(58))+' Koniec opisu.'
+      long[2].name='Bruzda <img id=unsafe> wraz z ułożeniem przewodów i wykonaniem izolacji w pomieszczeniu na piętrze'
+      const continued=splitCheck(extended)
+      check(continued.pages.length>1&&continued.body.includes('Koniec opisu.')&&doc.querySelectorAll('.sp-line').length===29,'long card continuation')
+      const more=splitSample('testpic0',3,true)
+      more.variants[0].systems.push(...splitSample('testpic1',1,true).variants[0].systems)
+      more.variants.push(...splitSample('testpic1',5,true).variants)
+      check(splitCheck(more).pages.length===3,'more systems and variants')
+      const pdf=await automaticOfferPdf({title:'4C / SPLIT / WZÓR',quote:combo},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
+      const bytes=await pdf.text()
+      check(pdf.size>150000&&bytes.includes('/Count 5 /Kids')&&bytes.split('/Subtype /Link').length>10,'split A4 PDF')
+      results.splitFile=pdf.size
+     }
+    }
+
     results.systems=[]
     const cases=innerWidth===1280?[[2,{}],[2,{details:true,noPhoto:true}],[3,{}],[4,{mixed:true,details:true}],[5,{}],[5,{works:16,long:true,details:true}],[2,{size:910,noMount:true}],[2,{size:545,details:true}],[2,{size:420,details:true,works:2,long:true}],[2,{empty:true,noMount:true}],[3,{long:true,noPhoto:true,noMount:true}]]:[[2,{}]]
     for(const [n,opts] of cases){
@@ -1273,6 +1352,7 @@ assert(rows.find(t=>t.width===1280)?.multiPdf>150000)
 assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
 assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
 assert(rows.find(t=>t.width===1280)?.legacyPdf>0&&rows.find(t=>t.width===1280)?.attachedPdf>0)
+assert(rows.find(t=>t.width===1280)?.splitFile>150000&&rows.every(r=>r.splitA4>400&&r.splitA4<1120))
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }

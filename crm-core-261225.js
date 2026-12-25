@@ -440,14 +440,19 @@ function acWarning(p){
  if(p.seria==='Clivia'&&p.kod==='GWH09AUCXB-K6DNA1A/I'&&+p.moc_kw>3)return 'Sprawdź kod przed wyceną. Oznaczenie 09 nie odpowiada mocy.'
  return ''
 }
-function splitSpec(p,esc,print=false){
- const s=p.specs
- const grid=rows=>'<div class="qc-grid">'+rows.map(row=>'<div>'+row.map(x=>'<span>'+esc(x||'—')+'</span>').join('')+'</div>').join('')+'</div>'
+function splitSpec(p,esc){
+ const s=p.specs||{}
  const unit=(x,u)=>x?(String(x).includes(u)?x:x+' '+u):''
- return {title:Quote.productName(p),model:esc(s.catalog_number),power:esc(p.moc_kw.replace('.',',')),color:esc(p.color),warranty:esc(p.warranty),service:esc(p.service),
- html:grid([['Parametry zestawu','Chłodzenie','Grzanie'],['Moc nominalna',unit(p.moc_kw.replace('.',','),'kW'),unit(String(p.heat||'').replace('.',','),'kW')],['Klasa energetyczna',s.class_cool,s.class_heat],...(s.seer||s.scop?[['Efektywność sezonowa',s.seer?'SEER '+s.seer:'—',s.scop?'SCOP '+s.scop:'—']]:[])])+
- grid([['Jednostka','Szer. × wys. × gł.','Głośność'],['Wewnętrzna',unit(s.dim_in,'mm'),unit(s.noise_in,'dB(A)')],['Zewnętrzna',unit(s.dim_out,'mm'),unit(s.noise_out,'dB(A)')]])+
- (print?(p.opis?.trim()?'<h3>Opis produktu'+(p.heat_min?'<span style="float:right;text-transform:none;font-weight:400">Grzanie do '+esc(p.heat_min)+'°C</span>':'')+'</h3><div class="qc-desc'+(p.opis.includes('\n')?' ac-narrative':'')+'">'+airText(p,p.opis.trim(),esc)+'</div>':''):'')}
+ const grid=([header,...rows])=>{
+  const data=rows.filter(row=>row[1]||row[2])
+  if(!data.length)return ''
+  const cols=[0,1,2].filter(i=>data.some(row=>row[i]))
+  return '<div class="qc-grid'+(cols.length===2?' sp-pair':'')+'">'+[header,...data].map(row=>'<div>'+cols.map(i=>'<span>'+esc(row[i]||'—')+'</span>').join('')+'</div>').join('')+'</div>'
+ }
+ const power=String(p.moc_kw||'').replace('.',',')
+ return {title:Quote.productName(p),warranty:esc(p.warranty),service:esc(p.service),
+  html:grid([['Parametry zestawu','Chłodzenie','Grzanie'],['Moc nominalna',unit(power,'kW'),unit(String(p.heat||'').replace('.',','),'kW')],['Klasa energetyczna',s.class_cool,s.class_heat],['Efektywność sezonowa',s.seer?'SEER '+s.seer:'',s.scop?'SCOP '+s.scop:'']])+
+   grid([['Jednostka','Szer. × wys. × gł.','Głośność'],['Wewnętrzna',unit(s.dim_in,'mm'),unit(s.noise_in,'dB(A)')],['Zewnętrzna',unit(s.dim_out,'mm'),unit(s.noise_out,'dB(A)')]])}
 }
 
 // Pozycję identyfikuje kategoria i trwały UUID. Kody producenta mogą oznaczać wiele wersji.
@@ -3399,6 +3404,61 @@ function multiLayout(top,body,footer){
   return compact.ranges.length<normal.ranges.length?compact:normal
  }finally{frame.remove()}
 }
+// Sprawdź rzeczywisty układ A4. Tytuły, dane klienta i ceny też mogą zająć kilka wierszy.
+function splitCardLayout(top,footer,render,count,paragraphs){
+ const frame=document.createElement('iframe')
+ frame.setAttribute('aria-hidden','true')
+ frame.style.cssText='position:fixed;left:-5000px;top:0;width:794px;height:1122px;visibility:hidden;border:0;pointer-events:none'
+ document.body.append(frame)
+ try{
+  const doc=frame.contentDocument,style=doc.createElement('style'),template=doc.createElement('template')
+  style.textContent=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:0!important;margin:0!important;box-sizing:border-box}'
+  doc.head.append(style)
+  const fits=(start,end,dense)=>{
+   template.innerHTML='<div class="qp"><section>'+top+render(start,end,dense)+footer+'</section></div>'
+   for(const img of template.content.querySelectorAll('img'))img.removeAttribute('src')
+   doc.body.replaceChildren(template.content)
+   const page=doc.querySelector('section')
+   return page.getBoundingClientRect().height<=1104&&page.scrollWidth<=796
+  }
+  if(fits(0,count,false))return [[0,count,false]]
+  if(fits(0,count,true))return [[0,count,true]]
+  const pages=[]
+  for(let start=0;start<count;){
+   // Zachowaj całe akapity i wiersze. Zostaw kilka pozycji razem na następnej karcie.
+   let lo=start,hi=count
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2)
+    if(fits(start,mid,true))lo=mid
+    else hi=mid-1
+   }
+   let end=Math.max(start+1,lo)
+   if(end<count&&end>paragraphs){
+    if(start<paragraphs&&fits(paragraphs,count,false)&&count-paragraphs<=10)end=paragraphs
+    else if(count-end<3&&end-Math.max(paragraphs,start)>=4)end=count-3
+   }
+   pages.push([start,end,!fits(start,end,false)])
+   start=end
+  }
+  return pages.length?pages:[[0,0,true]]
+ }finally{frame.remove()}
+}
+function splitDescriptionBlocks(value,esc){
+ const blocks=[]
+ for(const text of String(value||'').trim().split(/\r?\n+/)){
+  let rest=text.trim().replace(/(^|\s)([aiouwz]) +(?=\S)/gi,'$1$2\u00a0')
+  // Długi opis ręczny dziel dopiero na granicy zdania lub wyrazu.
+  while(rest.length>560){
+   let end=rest.lastIndexOf('. ',550)+1
+   if(end<150)end=rest.lastIndexOf(' ',550)
+   if(end<1)end=550
+   blocks.push(esc(rest.slice(0,end)))
+   rest=rest.slice(end).trimStart()
+  }
+  if(rest)blocks.push(esc(rest))
+ }
+ return blocks
+}
 function quotePages(q,no,esc,components=[],catalog){
  q=withQuoteDescriptions(q,catalog)
  if(q.demo)no='Wzór · '+no
@@ -3453,7 +3513,7 @@ function quotePages(q,no,esc,components=[],catalog){
    const back=sheets.length+2
    if(!current||weight<=21)summary+=`<div class="qp-list"><a href="#card-${id}">${esc(label)} <span>Karta produktu · str. <i data-sheet="${id}"></i> →</span></a>${lineBlock(lines,position)}</div>`
    const product=s.items.find(r=>r.device)||s.items[0],image=linePhotoKey(product)||product.photo
-   const spec=product.card?splitSpec(product.card,esc,true):quoteSpec(image),title=product.named?product.name:spec?.title||Quote.lineName(product)
+   const spec=product.card?splitSpec(product.card,esc):quoteSpec(image),title=product.named?product.name:spec?.title||Quote.lineName(product)
    const link=r=>Q.productUrl(r.url)?`<a href="${esc(Q.productUrl(r.url))}" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>`:''
    const single=v.systems.length===1
    const pump=product.pump&&Pumps.printCard(product.pump,esc,lines,components,current)
@@ -3494,9 +3554,54 @@ function quotePages(q,no,esc,components=[],catalog){
     return
    }
 
-   const series=product.card?.seria?offerName(product).split(' · ')[0].replace(/^Klimatyzator /,''):title
+   if(product.card&&spec&&!pump){
+    const p=product.card,mainLine=lines.find(r=>s.items[r.sourceIndex]===product)||lines[0]
+    const primary=offerName(product).split(' · ')[0].replace(/^Klimatyzator (?:Split )?/i,'')
+    const name=p.seria&&p.marka?primary:p.model||title
+    const code=p.specs?.catalog_number||p.specs?.kit_code||p.kod
+    const properties=[p.color?'Kolor '+p.color:'',p.heat_min!=null&&String(p.heat_min).trim()?'Grzanie do '+String(p.heat_min).replace(/\s*°?C$/i,'').replace(/^-/,'−')+' °C':''].filter(Boolean)
+    const photo=image&&Object.hasOwn(quoteAssets,image)&&quoteAssets[image]
+    const qty=t=>esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+(q.details?' × '+M(Math.round(t.amount/t.qty))+' netto':'')
+    const works=lines.filter(t=>t!==mainLine)
+    const mounted=s.rate!==7
+    const desc=splitDescriptionBlocks(p.opis,esc)
+    const jobs=works.map(t=>{
+     const mounting=mounted&&t.sourceIndex==null&&t.unit==='kpl.'
+     const caption=mounting&&s.rate<=2?'Montaż klimatyzatora z instalacją do '+(s.tariff||Q.rates[s.rate])[2]+' m':offerName(t)
+     return '<div class="sp-line"><span>'+esc(caption)+(t.url?' '+link(t):'')+'</span><b>'+qty(t)+'</b></div>'
+    })
+    const worksTitle=mounted?(jobs.length>1?'Montaż i prace dodatkowe':'Montaż'):'Pozostałe pozycje'
+    const heading=esc([categoryName(s),room].filter(Boolean).join(' · '))
+    const head='<div class="sp-head"><strong>'+heading+'</strong><span>'+esc(v.name)+'</span></div>'
+    const hero='<div class="sp-hero">'+(photo?'<img class="qp-device" alt="" referrerpolicy="no-referrer" src="'+esc(photo)+'">':'')+
+     '<div><h2>'+esc(name)+'</h2>'+(code?'<div class="sp-code">'+esc(code)+'</div>':'')+
+     (properties.length?'<div>'+esc(properties.join('　·　'))+'</div>':'')+
+     (q.details||mainLine.qty>1?'<div><b>'+qty(mainLine)+'</b></div>':'')+
+     (!mounted?'<div>Bez montażu</div>':'')+link(product)+'</div></div>'
+    const price=single?band(v.name,M(total.gross)+' brutto'):band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')
+    const nextSystem=v.systems[i+1],count=desc.length+jobs.length
+    const footer=guaranteeBox(s,spec.warranty,spec.service)+price
+    function render(start,end,dense,probe=false){
+     const copy=desc.slice(start,end)
+     const rows=jobs.slice(Math.max(start-desc.length,0),Math.max(end-desc.length,0))
+     const tail=end<count?{label:'Dalsza część karty'}:nextSystem
+     const forward=probe?(tail?'<a>'+esc(tail.label||tail.type)+'　·　str. 99　›</a>':''):'__NEXT_CARD__'
+     return '<div class="qc sp-card'+(dense?' sp-compact':'')+'">'+head+
+      (start?'<h2>'+esc(name)+' · ciąg dalszy</h2>':hero+spec.html)+
+      (copy.length?'<div class="sp-description"><h3>Opis produktu</h3><div class="qc-desc">'+copy.map(t=>'<p>'+t+'</p>').join('')+'</div></div>':'')+
+      (rows.length?'<div class="sp-work"><h3>'+ (start>desc.length?'Dalsze pozycje':worksTitle)+'</h3>'+rows.join('')+'</div>':'')+
+      '</div><div class="qp-end">'+footer+'<div class="qc-nav"><a href="#page-'+back+'">‹　Zestawienie kosztów</a>'+forward+'</div></div>'
+    }
+    const pages=splitCardLayout(top,offerFooter(1,99),(a,b,d)=>render(a,b,d,true),count,desc.length)
+    for(const [a,b,d] of pages){
+     destinations.push({name:room||s.type,next:b<count?{label:'Dalsza część karty'}:nextSystem})
+     cards.push(render(a,b,d))
+    }
+    return
+   }
+   const series=title
    const moreParts=[]
-   if((lines.some(t=>t.component)||product.card?.opis)&&detail.length>(pump?2:product.card?.opis?3:5)){
+   if(lines.some(t=>t.component)&&detail.length>(pump?2:5)){
     while(detail.length)moreParts.push(detail.splice(0,6))
    }
    destinations.push({name:room||s.type,next:moreParts.length?{label:'Zakres dostawy i prac'}:v.systems[i+1]})
