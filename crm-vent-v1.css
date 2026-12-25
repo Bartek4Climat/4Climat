@@ -86,14 +86,13 @@ dialog.cx.vn-zoom{box-sizing:border-box;width:min(940px,96vw);max-width:96vw;pad
 
 /* Karty katalogowe */
 .cx .vn-card .vn-profile{font-size:14px;line-height:1.55;color:#294a5e;min-width:0;margin:16px 0 8px;container-type:inline-size}
-.vn-profile .vn-profile-menu{display:grid;grid-template-columns:1fr 1.8fr 1fr;gap:3px;padding:4px;background:#edf3f6;border-radius:12px;position:static;scroll-margin-top:84px}
+.vn-profile .vn-profile-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:4px;background:#edf3f6;border-radius:12px;position:static;scroll-margin-top:84px}
 .cx .vn-profile-menu button{min-width:0;box-shadow:none;border:0;border-radius:9px;color:#436071;background:transparent;white-space:normal;height:auto;padding:10px 3px;font-size:13px;font-weight:650;line-height:1.22}
 .cx .vn-profile-menu button[aria-pressed=true]{color:#006d65;background:#fff;box-shadow:0 1px 5px #123e561c}
 .cx .vn-profile-menu button:hover{color:#00655f}
 .cx .vn-profile-menu button:focus-visible,.vn-profile summary:focus-visible{outline:2px solid #00756c;outline-offset:1px}
 .cx .vn-card .vn-profile h3{margin:20px 0 9px;color:#0f3046;font-size:16px;letter-spacing:-.02em;line-height:1.35}
 .cx .vn-card .vn-profile p{margin:3px 0 0;color:inherit;line-height:1.56;font-size:14px}
-.cx .vn-card.cp-pump .vn-profile-menu{grid-template-columns:repeat(2,minmax(0,1fr))}
 .vn-profile .vn-highlights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .vn-profile .vn-highlights span{font-size:13px;background:#eef8f7;color:#075b56;padding:9px 10px;border-radius:9px;display:flex;align-items:center;font-weight:650;line-height:1.35;font-variant-numeric:tabular-nums}
 .vn-profile ul{padding:0;margin:0;list-style:none}
