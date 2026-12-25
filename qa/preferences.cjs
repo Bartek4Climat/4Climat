@@ -11,7 +11,7 @@ const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset
  .replace('<link rel="stylesheet" href="./crm-collaboration-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-collaboration-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-notifications-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-notifications-v1.css','utf8')+'</style>')
  .replace('<link rel="stylesheet" href="./crm-interface-v1.css" media="all">',()=>'<style>'+fs.readFileSync('crm-interface-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-dashboard-v2.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-dashboard-v2.css','utf8')+'</style>')
+ .replace(/<link rel="stylesheet" href="\.\/crm-dashboard-v2\.css(?:\?[^"]*)?" media="screen">/,()=>'<style>'+fs.readFileSync('crm-dashboard-v2.css','utf8')+'</style>')
 assert(!local.includes('supabase.co/'))
 async function tests(){
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
@@ -656,8 +656,23 @@ async function tests(){
    show('action:call1')
    check(q('.d2-active a[href="tel:+48111222333"]')&&q('.d2-active h2').textContent.includes('<img')&&!q('#unsafe'),'safe contact')
    check(q('.d2-job .d2-price').textContent===Quote.price(quote)&&q('.d2-track .here'),'pricing')
-   check(q('.d2-job .d2-art')&&document.querySelector('#crm-menu .ui-unit svg'),'other illustrations retained')
+   check(!q('#d2 .d2-art, #d2 img')&&document.querySelector('#crm-menu .ui-unit svg'),'no AC illustration on dashboard, keep sidebar')
    layout()
+  })
+  await inspect('Pulpit – zakres inwestycji',async()=>{
+   const job=d.investments.find(x=>x.id==='A1'),saved=job.scope
+   try{
+    for(const scope of [['Multisplit'],['Klimatyzacja kanałowa'],[],['Inne'],['Pompa ciepła'],['Rekuperacja'],['Split']]){
+     job.scope=scope
+     w.navigate('Pulpit')
+     show('action:call1')
+     const body=q('.d2-job-body'),art=!!q('.d2-job-body .d2-art')
+     check(body&&art===['Pompa ciepła','Rekuperacja'].includes(scope[0]),'illustration '+scope)
+     if(!art)check(Math.abs(rect(body).width-rect(body.firstElementChild).width)<2,'full width '+scope)
+     check(q('.d2-job [data-cmd=deskCard]').dataset.key==='A1'&&!!q('.d2-track .here')&&!!q('.d2-job .d2-price'),'card and price')
+     layout()
+    }
+   }finally{job.scope=saved}
   })
   await inspect('Pulpit – przypisanie i udostępnienie',async()=>{
    sc('mine');check(total('late')===1&&!q('[data-d2-row="action:visit"]')&&total('today')===0,'mine')
@@ -673,6 +688,7 @@ async function tests(){
    await cmd('deskBack','');check(q('[data-d2-scope]').value==='shared'&&q('.d2-owner'),'return')
    sc('all');filter('waiting');show('job:A1')
    check(q('.d2-active h2').textContent===quote.title&&q('[data-cmd=openQuote]').dataset.key===quote.id,'latest sent')
+   check(q('.d2-job')&&!q('.d2-job .d2-art'),'no AC in offer preview')
    layout()
   })
   await inspect('Pulpit – zmiana terminu',async()=>{
@@ -810,4 +826,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===103&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===104&&!r.review.length&&r.controls>150))

@@ -32,17 +32,13 @@ const CrmDashboard=(()=>{
  const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
  // Rysunki wektorowe są dekoracją. Cena i etap pochodzą z inwestycji.
  function drawing(scope){
-  const pump=scope?.includes('Pompa ciepła'),air=scope?.includes('Rekuperacja')
+  const pump=scope?.includes('Pompa ciepła')
+  if(!pump&&!scope?.includes('Rekuperacja'))return ''
   const pic=pump?
    '<path d="M37 24h99v67H37zM37 24l21-10h99l-21 10m21-10v67l-21 10M37 29h99l21-10M111 29v62M46 91v5h13v-5m57 0v5h13v-5M117 36h13v8h-13z"/><g transform="translate(74 60)">'+
    repeat(6,i=>'<circle r="'+(5+4*i)+'"/>')+'<circle r="27"/>'+repeat(3,i=>'<path transform="rotate('+(i*120)+')" d="M4 0Q28 0 16-14Q4-22 0-5Z"/>')+
    '</g>'+repeat(6,i=>'<path d="M116 '+(54+5*i)+'h15M'+(139+3*i)+' '+(34-1.5*i)+'v49"/>'):
-   air?'<path d="M36 32h105v56H36zM36 32l18-9h105l-18 9m18-9v56l-18 9M36 40h105l18-9M88 40v48M43 47h38v34H43zM95 47h38v34H95zM47 24V10h16v13m9 0V10h16v13m21 0V10h16v13m9 0V10h16v13"/><circle cx="62" cy="64" r="13"/><circle cx="114" cy="64" r="13"/>':
-   '<g transform="matrix(1 -.22 0 1 13 52)"><path d="M2 5Q2 0 8 0H142Q151 0 151 10V42Q151 49 143 49H9Q2 49 2 42Z" fill="#eefaff"/>'+
-   '<path d="M4 1l17-6q3-1 8-1h130q10 0 10 10v32q0 6-6 8l-17 5m0-47 18-6M4 7q2-4 7-4h128q8 0 8 8v25l-3 9H8l-4-9Z"/>'+
-   '<path d="M5 30h141M5 34h141M14 35h124l-5 10H19zM7 46h136M125 9h14m-12 3h7M2 23h2m143 0h4m-12 15 9 4m4-8 17-6" />'+
-   '<path d="M17 38h118l-2 4H19z" fill="#70afbb" fill-opacity=".4"/>'+repeat(12,i=>'<path d="M'+(23+9.5*i)+' 38l2 4"/>')+
-   '<path d="M15 35 9 43m129-8 6 8M23 45l3 5h96l7-5M156 3v39M160 4v36"/></g>'
+   '<path d="M36 32h105v56H36zM36 32l18-9h105l-18 9m18-9v56l-18 9M36 40h105l18-9M88 40v48M43 47h38v34H43zM95 47h38v34H95zM47 24V10h16v13m9 0V10h16v13m21 0V10h16v13m9 0V10h16v13"/><circle cx="62" cy="64" r="13"/><circle cx="114" cy="64" r="13"/>'
   return '<svg class="d2-art" viewBox="0 0 194 114" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">'+
    '<g opacity=".54" stroke-width=".7"><path stroke-dasharray="3 4" d="M10 10h174v94H10z"/><path d="M10 4v12M4 10h12m162 0h12m-6-6v12M4 104h12m-6-6v12m168-6h12m-6-6v12"/></g>'+pic+'</svg>'
  }
