@@ -920,7 +920,8 @@ async function tests(){
    const old=structuredClone(split);delete old.card.id
    const other=new Map(catalog);other.set('split|conflict',{...rows[0].p,id:'conflict'})
    check(!catalogOfferItem(old,other,{descriptionOnly:true}).card.opis,'ambiguous model')
-   d.catalogRows=rows
+   d.splits=[rows[0].p];d.pumps=[rows[1].p];d.multi=[rows[2].p,rows[3].p]
+   Catalog.init(d,[...d.catalogStates.values()])
    const saved={title:'Test',quote}
    openQuote(root,d,clients[0],investments[0],saved,()=>{},esc)
    check(correct(q('.qp'))&&JSON.stringify(quote)===frozen,'preview from saved offer')
@@ -930,6 +931,9 @@ async function tests(){
     results.testPdf=pdf.size
    }
    check(JSON.stringify(quote)===frozen,'after rendering')
+   openQuote(root,d,clients[0],investments[0],null,()=>{},esc,d.splits[0])
+   check(q('.q-description')?.textContent.includes('Aktualny opis Split')&&!q('.q-description #unsafe'),'new editor full text')
+   check(q('.q-description')?.querySelector('strong')?.textContent==='Wi-Fi','rich text')
    w.navigate('Katalog produktów')
   })
  }
