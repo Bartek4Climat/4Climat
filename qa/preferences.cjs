@@ -20,7 +20,7 @@ async function tests(){
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(body))
   const fingerprint=[...new Uint8Array(hash)].map(t=>t.toString(16).padStart(2,'0')).join('')
   const fake=(id,title,kind='card',area='ac',brand='Daikin')=>({id,title,brand,area,kind,pages:2,parts:2,bytes:body.length,fingerprint})
-  const rows=[fake(8,'Comfora'),fake(4,'Nepura Comfora'),fake(11,'Perfera przypodłogowa'),fake(7,'Multi Split','card','multi'),fake(36,'Altherma 4 H','brochure','hp'),fake(101,'Jak przebiega montaż klimatyzacji?','guide','ac','4Climat'),fake(102,'Jak przygotować mieszkanie do montażu?','guide','ac','4Climat'),fake(103,'Pompa ciepła','guide','hp','4Climat'),fake(104,'Rekuperacja','guide','vent','4Climat'),fake(105,'Standard montażu','guide','all','4Climat'),fake(106,'Przegląd','guide','all','4Climat')]
+  const rows=[fake(8,'Comfora'),fake(4,'Nepura Comfora'),fake(11,'Perfera przypodłogowa'),fake(7,'Multi Split','card','multi'),fake(36,'Altherma 4 H','brochure','hp'),fake(29,'ComfoAir Standard VV R','card','vent','Zehnder'),fake(101,'Jak przebiega montaż klimatyzacji?','guide','ac','4Climat'),fake(102,'Jak przygotować mieszkanie do montażu?','guide','ac','4Climat'),fake(103,'Pompa ciepła','guide','hp','4Climat'),fake(104,'Rekuperacja','guide','vent','4Climat'),fake(105,'Standard montażu','guide','all','4Climat'),fake(106,'Przegląd','guide','all','4Climat')]
   const svc=CrmMaterials.connect(async(path,method,p)=>{
    calls++
    if(path.startsWith('/rest/v1/crm_product_documents?'))return rows
@@ -865,7 +865,9 @@ async function tests(){
   q('[data-tab=library]').click()
   await new Promise(r=>setTimeout(r,25))
   const docs=q('[data-library]')
-  check(mats.count()===1&&docs.querySelectorAll('.mat-item').length===11,'library list')
+  check(mats.count()===1&&docs.querySelectorAll('.mat-item').length===6,'library list')
+  check(!/poradni/i.test(docs.textContent+q('[data-tab=library]').textContent)&&!docs.querySelector('[value="guide"],[data-mat^="10"]')&&docs.querySelector('[data-mat="36"]'),'withdrawn guides or missing brochure')
+  results.noGuides=true
   check([docs,...docs.querySelectorAll('.mat-item,.mat-actions,button,select')].every(e=>e.scrollWidth<=e.clientWidth+2),'library overflow '+innerWidth)
   const search=docs.querySelector('input')
   search.value='przYpodlogowa'
@@ -875,9 +877,10 @@ async function tests(){
   check(by('split','Comfora','FTXP50N9')==='8'&&by('split','Comfora','FTXTP25')==='4'&&by('in','Comfora','FTXP25')==='7'&&by('hp','Altherma 4 H','EPSK08')==='36','wrong series')
   const cases=['Split','Pompa ciepła','Rekuperacja']
   for(let mask=1;mask<8;mask++){
-   const sys=cases.filter((t,i)=>mask&(1<<i)).map(type=>({type,items:[]}))
+   const samples=[{card:{marka:'Daikin',seria:'Comfora',kod:'FTXP50N9'}},{pump:{marka:'Daikin',seria:'Altherma 4 H'}},{name:'Zehnder ComfoAir Standard VV R'}]
+   const sys=cases.map((type,i)=>({type,items:[samples[i]]})).filter((t,i)=>mask&(1<<i))
    const f=CrmMaterials.relevant({variants:[{systems:sys},{systems:sys}]})
-   check(mats.rows.filter(f).map(d=>d.id).join(',')===[...(mask&1?[101,102]:[]),...(mask&2?[103]:[]),...(mask&4?[104]:[]),105,106].join(','),'mixed guides '+mask)
+   check(mats.rows.filter(f).map(d=>d.id).join(',')===[...(mask&1?[8]:[]),...(mask&2?[36]:[]),...(mask&4?[29]:[])].join(','),'mixed products '+mask)
   }
   mats.break()
   let failed=false
@@ -1303,21 +1306,26 @@ async function tests(){
         const base64=url.split(',')[1]
         const draft=mailFile('test@example.com','Test',{html:'<p>Test</p>',images:[]},[{name:attached.name,data:base64}])
         check(draft.startsWith('X-Unsent: 1')&&draft.includes('Content-Type: application/pdf')&&draft.replace(/\r\n/g,'').includes(base64),'PDF in eml')
-        const addDoc=dialog.querySelector('[data-purpose=attach][data-mat="105"]')
+        const materials=dialog.querySelector('[data-mail-materials]')
+        const noGuide=()=>!materials.querySelector('[data-mat^="10"],[value="guide"]')&&!/poradni/i.test(materials.parentElement.textContent)
+        check(noGuide(),'suggested guide')
+        materials.querySelector('.mat-toggle').click()
+        check(noGuide()&&materials.querySelectorAll('.mat-item').length===6,'all documents')
+        const addDoc=dialog.querySelector('[data-purpose=attach][data-mat="8"]')
         check(!!addDoc&&!addDoc.disabled,'optional PDF not ready')
         addDoc.click()
         for(let i=0;i<80&&dialog.querySelectorAll('.mail-file').length<2;i++)await new Promise(r=>setTimeout(r,15))
-        check(dialog.querySelectorAll('.mail-file').length===2&&dialog.querySelector('[data-purpose=attach][data-mat="105"]').disabled,'PDF not added')
+        check(dialog.querySelectorAll('.mail-file').length===2&&dialog.querySelector('[data-purpose=attach][data-mat="8"]').disabled,'PDF not added')
         const second=dialog.querySelector('[data-openpdf="1"]')
         second.click()
         const sample=attached
-        check(sample.name.startsWith('Poradnik-')&&await sample.text()===docsMail.body,'attachment bytes')
+        check(sample.name.startsWith('Katalog-')&&await sample.text()===docsMail.body,'attachment bytes')
         const packet=[{name:'Oferta.pdf',data:base64},{name:sample.name,data:btoa(docsMail.body)}]
         const mail={html:'<p>Test</p>',images:[]}
         const eml=mailFile('test@example.com','Test',mail,packet)
         check(eml.includes(sample.name)&&mailDesktop(mail,packet).files.some(f=>f.name===sample.name),'EML/Outlook appendix')
         dialog.querySelector('[data-remove="1"]').click()
-        check(!dialog.querySelector('[data-purpose=attach][data-mat="105"]').disabled&&dialog.querySelectorAll('.mail-file').length===1,'remove attachment')
+        check(!dialog.querySelector('[data-purpose=attach][data-mat="8"]').disabled&&dialog.querySelectorAll('.mail-file').length===1,'remove attachment')
         results.mailDocs=true
         dialog.close();dialog.remove()
         window.CompressionStream=undefined
@@ -1417,7 +1425,7 @@ assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
 assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
 assert(rows.find(t=>t.width===1280)?.legacyPdf>0&&rows.find(t=>t.width===1280)?.attachedPdf>0)
 assert(rows.find(t=>t.width===1280)?.splitFile>150000&&rows.every(r=>r.splitA4>400&&r.splitA4<1120))
-assert(rows.find(t=>t.width===1280)?.mailDocs&&rows.every(r=>r.library===7))
+assert(rows.find(t=>t.width===1280)?.mailDocs&&rows.every(r=>r.library===7&&r.noGuides))
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }
