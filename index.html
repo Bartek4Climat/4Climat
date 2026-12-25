@@ -5412,11 +5412,11 @@ async function automaticOfferPdf(record,esc,components,alive,warn=()=>{},sources
    wrap.append(style.cloneNode(true),page.cloneNode(true))
    const xml=new XMLSerializer().serializeToString(wrap)
    const image=new Image()
-   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w*2+'" height="'+h*2+'" viewBox="0 0 '+w+' '+h+'"><foreignObject width="100%" height="100%">'+xml+'</foreignObject></svg>')
+   image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><foreignObject width="100%" height="100%">'+xml+'</foreignObject></svg>')
    await image.decode()
    canvas.width=w*2;canvas.height=h*2
    for(let attempt=0;attempt<2;attempt++){
-    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0)
+    ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height)
     if(offerPageVisible(canvas,probe))break
     if(attempt)throw Error('blank-page')
     await new Promise(resolve=>setTimeout(resolve,100))

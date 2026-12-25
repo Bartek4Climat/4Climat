@@ -1171,6 +1171,29 @@ async function tests(){
         const legacy=await automaticOfferPdf({title:'TEST-LEGACY',quote:example},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
         await verify(legacy)
         results.legacyPdf=legacy.size
+        const container=document.createElement('div')
+        const action={id:'sample-doc',title:'TEST-DOWNLOAD',quote:structuredClone(example)}
+        const data=caseStore({clients:[],investments:[],actions:[action],plans:[],contractors:[],events:[],calendarOwner:'test',advisor:'Tester',splits:[]},async()=>{throw Error('unexpected write')})
+        caseWorkspace(container,data)
+        const button=document.createElement('button')
+        Object.assign(button.dataset,{cmd:'offerPdf',key:action.id})
+        button.textContent='Pobierz PDF'
+        container.append(button)
+        document.body.append(container)
+        let download='',downloaded
+        const click=HTMLAnchorElement.prototype.click,notify=window.alert,ask=window.confirm
+        try{
+         URL.createObjectURL=f=>{downloaded=f;return 'blob:test-only'}
+         HTMLAnchorElement.prototype.click=function(){download=this.download}
+         window.alert=msg=>{throw Error(msg)}
+         window.confirm=()=>false
+         await container.onclick({target:button})
+         check(download.endsWith('.pdf')&&download===downloaded?.name&&!button.disabled&&button.textContent==='Pobierz PDF','automatic download')
+         await verify(downloaded)
+         results.downloadPdf=downloaded.size
+        }finally{
+         HTMLAnchorElement.prototype.click=click;window.alert=notify;window.confirm=ask;container.remove()
+        }
        }finally{
         HTMLCanvasElement.prototype.toBlob=original;window.CompressionStream=zip
         window.open=oldOpen;URL.createObjectURL=oldUrl
