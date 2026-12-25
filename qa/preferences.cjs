@@ -565,7 +565,11 @@ async function tests(){
  await inspect('Skrót do ustawień',async()=>{
   await press('prefs')
   check(!dialog.open&&q('.st [aria-current=page]').dataset.section==='notifications','settings')
-  check(root.querySelectorAll('.nt-choice').length===10&&q('[name=alertAccepted]').checked,'defaults')
+  check(root.querySelectorAll('.nt-choice').length===11&&q('[name=alertAccepted]').checked&&q('[name=alertSteps]').checked,'defaults')
+  q('[name=alertSteps]').click();await save()
+  check(db.settings.notifications.alertSteps===false,'step mute')
+  q('[name=alertSteps]').click();await save()
+  check(db.settings.notifications.alertSteps===true,'step unmute')
   q('[name=alertNotes]').click();await save()
   check(db.settings.notifications.alertNotes===false&&db.settings.notifications.alertAccepted===true,'saved off')
   q('[name=alertNotes]').click();await save()
@@ -630,6 +634,57 @@ async function tests(){
  })
 
 
+ {
+  let opened=0,staleStep=false
+  const fixture={id:'11111111-2222-4333-8444-555555555555',name:'Montaż pompy',status:'scheduled',commitment:'ordered',scheduled:WorkPlan.today(),contact:'',note:''}
+  investments[1].work_steps=[fixture]
+  const due={id:'40',category:'alertSteps',customer:'Firma <img>',client:'A',investment:'A2',project:'Obiekt A2 <img>',step:fixture.id,section:'Inwestycje',kind:'scheduled',actor:'Dzisiaj',phase:'today',message:'Termin prac · Montaż pompy <img>',stamp:ago,unread:true}
+  const notices=[due,{...inbox[0],id:'39',unread:true}]
+  const api=async(url,method,p)=>{
+   check(url.endsWith('crm_notifications')&&method==='POST','RPC')
+   if(p.p_action==='check'&&staleStep){notices.shift();return {status:'gone'}}
+   const match=notices.find(n=>n.id===p.p_event)
+   if(['read','unread'].includes(p.p_action))match.unread=p.p_action==='unread'
+   const tasks=notices.filter(r=>r.step),pending=notices.filter(r=>r.unread)
+   const included=(p.p_action==='steps'?tasks:notices).filter(r=>!p.p_unread||r.unread)
+   return {status:'ok',workTop:tasks.find(t=>t.unread)?.id,workVersion:tasks.map(t=>t.id+(t.unread?'u':'r')).join(),top:notices[0]?.id,count:pending.length,items:structuredClone(included)}
+  }
+  const go=r=>{opened++;work.open(r.client,r.investment,r.section);return WorkPlan.highlight(root,r)}
+  let c=CrmNotifications.mount(api,go,'qa-deadline')
+  const ui=k=>document.querySelector('#nt-center [data-nt="'+k+'"]')
+  const act=async k=>{await document.querySelector('#nt-center').onclick({target:ui(k)});await tick()}
+  const popup=()=>document.querySelector('#nt-pop')
+  await inspect('Etapy przy logowaniu',async()=>{
+   await tick()
+   check(!popup().hidden&&popup().textContent.includes('Dzisiaj')&&popup().textContent.includes('Obiekt A2')&&!popup().querySelector('img')&&badge.textContent==='2','startup popup')
+   c.destroy();c=CrmNotifications.mount(api,go,'qa-deadline');await tick()
+   check(popup().hidden,'replayed on new session')
+   await bell.onclick();await act('steps')
+   const panel=document.querySelector('#nt-center')
+   check(panel.querySelectorAll('.nt-row').length===1&&ui('all').hidden&&!panel.querySelector('img'),'steps tab')
+   check(panel.scrollWidth<=panel.clientWidth+1&&ui('steps').getBoundingClientRect().right<=innerWidth+1,'steps layout')
+   await act('toggle');check(!due.unread&&badge.textContent==='1','step read')
+   await act('toggle');check(due.unread&&badge.textContent==='2','step unread')
+   await act('open')
+   check(!panel.open&&opened===1&&!due.unread&&q('[data-plan-for=A2] .wp-target')&&q('.wp-target').dataset.workId===fixture.id&&!q('[data-plan-for=A1]'),'client + investment + stage')
+  })
+  await inspect('Przeniesiony termin',async()=>{
+   notices[0]={...due,id:'41',phase:'late',actor:'Po terminie',unread:true}
+   await c.refresh();await tick()
+   check(!popup().hidden&&popup().textContent.includes('Po terminie'),'new phase')
+   staleStep=true
+   await popup().onclick({target:popup().querySelector('[data-pop-open]')})
+   check(opened===1&&document.querySelector('#nt-center[open] .nt-status')?.textContent.includes('aktualne')&&!document.querySelector('#nt-center .nt-row'),'stale step blocked')
+   await act('close');staleStep=false
+   notices.unshift({...due,id:'42',unread:true})
+   await c.refresh()
+   check(!popup().hidden,'future due')
+   notices.shift();window.dispatchEvent(new Event('crm-work-changed'));await tick()
+   check(popup().hidden&&badge.textContent==='1','dismiss after change')
+   results.deadlines=true
+  })
+  c.destroy();delete investments[1].work_steps
+ }
  await inspect('Notatka',async()=>{work.open('A');await cmd('activity','Notatka')})
  await inspect('System',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceOpen','sysA2')})
  await inspect('Wizyta',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceVisit','sysA1')})
@@ -1498,7 +1553,7 @@ assert(rows.find(t=>t.width===1280)?.seriesPdf>150000)
 assert(rows.find(t=>t.width===1280)?.legacyPdf>0&&rows.find(t=>t.width===1280)?.attachedPdf>0)
 assert(rows.find(t=>t.width===1280)?.splitFile>150000&&rows.every(r=>r.splitA4>400&&r.splitA4<1120))
 assert(rows.find(t=>t.width===1280)?.mailDocs&&rows.every(r=>r.library===7&&r.noGuides))
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===113&&r.phaseVAT&&r.stages&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===115&&r.deadlines&&r.phaseVAT&&r.stages&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }
   }

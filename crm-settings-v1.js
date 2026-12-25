@@ -85,6 +85,7 @@ const CrmSettings=(()=>{
   "alertOffers": ["Nowe i wysłane oferty","toggle",null,true],
   "alertAccepted": ["Akceptacja wariantu oferty","toggle",null,true],
   "alertJobs": ["Inwestycje i etapy sprzedaży","toggle",null,true],
+  "alertSteps": ["Terminy etapów realizacji i kontaktu","toggle",null,true],
   "alertInstall": ["Montaż i jego terminy","toggle",null,true],
   "alertService": ["Urządzenia i wizyty serwisowe","toggle",null,true],
   "alertPayments": ["Płatności klienta","toggle",null,true],
@@ -385,7 +386,7 @@ const CrmSettings=(()=>{
  const sections={
   profile:['Moje konto','Dane do podpisu w nowych ofertach. Imię i nazwisko pochodzą z konta pracownika.','M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M4 21a8 7 0 0 1 16 0'],
   look:['Wygląd','Wybierz motyw i ekran startowy. Zmiany dotyczą tylko Twojego konta.','M3 4h18v13H3z M9 21h6m-3 0v-4 M7 8h5 M7 12h10'],
-  notifications:['Powiadomienia','Wybierz, o których zmianach innych osób chcesz wiedzieć. Dotyczy kart, które prowadzisz lub współdzielisz.','M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0'],
+  notifications:['Powiadomienia','Wybierz przypomnienia i powiadomienia o zmianach na kartach, które prowadzisz lub współdzielisz.','M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0'],
   integrations:['Integracje','Wybierz sposób przygotowania wiadomości i zarządzaj połączeniami.','M9 8V5a3 3 0 0 1 6 0v3M5 8h14v4a7 7 0 0 1-14 0zM12 19v3'],
   company:['Dane firmy','Dane pojawią się w nowych ofertach. Nie zmienią dokumentów zapisanych wcześniej.','M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2'],
   quotes:['Oferty i dokumenty','Domyślne wartości w nowych ofertach i wydrukach PDF.','M5 2h10l4 4v16H5zM14 2v6h5M9 12h6M9 16h6'],
@@ -555,7 +556,7 @@ const CrmSettings=(()=>{
    const top='<div class="st-title">'+icon(k)+'<h2>'+esc(sections[k][0])+'</h2></div>'+note(sections[k][1])
    const save=editable()?'<div class="st-save">'+btn('reset','Cofnij zmiany')+'<button type="submit" class="cx-main">Zapisz zmiany</button></div>':''
    const keys=Object.keys(fields[k]||{})
-   const links=k==='notifications'?'<div class="st-wide nt-scope"><b>Centrum powiadomień</b><small>Zmiany dotyczą kolejnych zdarzeń. Powiadomienia zostają w CRM. Nie wysyłamy ich e-mailem.</small></div>'+keys.filter(n=>fields[k][n][1]==='toggle').map(control).join('')+'<div class="st-wide nt-scope"><b>Plan dnia i kontakty</b></div>'+keys.filter(n=>fields[k][n][1]!=='toggle').map(control).join(''):keys.map(control).join('')
+   const links=k==='notifications'?'<div class="st-wide nt-scope"><b>Centrum powiadomień</b><small>O terminach prac i kontaktu przypomnimy dzień wcześniej, w dniu terminu i raz po jego upływie. Powiadomienia widzisz tylko w CRM.</small></div>'+keys.filter(n=>fields[k][n][1]==='toggle').map(control).join('')+'<div class="st-wide nt-scope"><b>Plan dnia i kontakty</b></div>'+keys.filter(n=>fields[k][n][1]!=='toggle').map(control).join(''):keys.map(control).join('')
    const head=k==='profile'?row(db.advisor,db.staffEmail,'<span class="st-chip">'+esc(roles[role()])+'</span>'):''
    const content=s.offline?'<h2>Brak połączenia z ustawieniami</h2>'+note('Nie udało się odczytać ustawień. Możesz ponowić próbę bez wylogowania.')+btn('reload','Spróbuj ponownie'):
     top+(k==='security'?security():head+'<form class="st-form"><fieldset>'+links+'</fieldset>'+save+'</form>'+extras())
@@ -615,6 +616,7 @@ const CrmSettings=(()=>{
     const res=await s.request(rpc,'POST',{p_section:k,p_values:changed,p_revision:rev})
     if(res?.error==='stale')throw Error('stale')
     assign(db,res)
+    if(k==='notifications'&&'alertSteps' in changed)window.dispatchEvent(new Event('crm-work-changed'))
     if(k==='profile'&&'position' in changed){try{localStorage.removeItem('4c.mail.role.v2.'+db.calendarOwner)}catch{}}
     dirty=false
     draw(mine?'Zapisano Twoje ustawienia.':'Zapisano ustawienia firmy. Pozostałe osoby zobaczą zmiany po odświeżeniu danych.')
