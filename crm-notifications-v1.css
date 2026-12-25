@@ -1,0 +1,80 @@
+body.online>header #nt-bell{
+ position:relative;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+ border-radius:11px;min-width:42px;padding:7px 10px;color:#0c645e;min-height:40px
+}
+#nt-bell span:not([hidden]){
+ display:inline-flex;align-items:center;justify-content:center;padding:1px 5px;
+ min-width:19px;height:19px;font-size:11px;line-height:1;font-weight:750;
+ background:#bc392d;color:#fff;border-radius:20px;font-variant-numeric:tabular-nums
+}
+#nt-bell[data-offline] span{background:#945612}
+body.online.pref-dark>header #nt-bell{color:#8cf0dc}
+#nt-center{
+ --nt-bg:#fff;--nt-ink:#133650;--nt-muted:#4f677b;--nt-line:#d8e5eb;--nt-accent:#006961;--nt-tint:#eff9f7;--nt-ring:#bce9e0;
+ width:min(464px,calc(100vw - 24px));max-width:96vw;
+ max-height:calc(100dvh - 90px);position:fixed;inset:68px 18px auto auto;margin:0;
+ color:var(--nt-ink);background:var(--nt-bg);font:14px/1.45 'Segoe UI',system-ui,sans-serif;
+ padding:0;border:1px solid var(--nt-line);border-radius:18px;box-shadow:0 16px 70px #061e3340;
+ overflow:hidden;overscroll-behavior:contain
+}
+#nt-center[open]{display:flex;flex-direction:column}
+#nt-center::backdrop{background:#071d322b}
+body.pref-dark #nt-center{
+ --nt-bg:#12293f;--nt-ink:#e7f6fc;--nt-muted:#b7cbdc;--nt-line:#355269;--nt-accent:#84f1de;--nt-tint:#173d49;--nt-ring:#31706e
+}
+#nt-center *{box-sizing:border-box}
+#nt-center button{cursor:pointer;background:transparent;color:inherit;border:0;border-radius:9px;font:inherit;font-weight:600;line-height:1.35;padding:9px 10px;overflow-wrap:anywhere;min-width:0}
+#nt-center button:disabled{opacity:.55;cursor:default}
+#nt-center button:not(:disabled):hover{color:var(--nt-accent);background:var(--nt-tint)}
+#nt-center button:focus-visible,body.online>header #nt-bell:focus-visible{outline:2px solid #269d96;outline-offset:-2px}
+#nt-center[aria-busy=true] button:not([data-nt=close]){cursor:progress}
+#nt-center .nt-top,#nt-center .nt-filters,#nt-center .nt-bottom{display:flex;align-items:center;gap:6px;padding:12px 16px}
+#nt-center .nt-top{padding-bottom:5px}
+#nt-center h2{flex:1;font-size:20px;letter-spacing:-.4px;margin:0;line-height:1.25;color:inherit}
+#nt-center .nt-top button,#nt-center [data-nt=toggle]{display:grid;place-items:center;padding:8px;min-height:36px;width:36px;color:var(--nt-muted);flex:none}
+#nt-center .nt-filters{padding-top:6px;border-bottom:1px solid var(--nt-line)}
+#nt-center .nt-filters button{font-size:13px;border:1px solid transparent;color:var(--nt-muted)}
+#nt-center .nt-filters [aria-pressed=true]{color:var(--nt-accent);background:var(--nt-tint);border-color:var(--nt-ring)}
+#nt-center .nt-filters b{font-variant-numeric:tabular-nums;color:var(--nt-accent)}
+#nt-center .nt-scroll{overflow:auto;overscroll-behavior:contain;min-height:0}
+#nt-center .nt-row{display:flex;align-items:center;padding:0 12px 0 0;border-bottom:1px solid var(--nt-line)}
+#nt-center .nt-row:last-child{border-bottom:0}
+#nt-center .nt-new{background:var(--nt-tint);box-shadow:inset 3px 0 var(--nt-accent)}
+#nt-center [data-nt=open]{display:flex;align-items:flex-start;gap:12px;text-align:left;flex:1;border-radius:0;padding:15px 8px 15px 16px;font-weight:400}
+#nt-center [data-nt=open]:hover .nt-client{text-decoration:underline}
+#nt-center .nt-info{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+#nt-center .nt-icon{display:inline-grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:11px;background:var(--nt-bg);border:1px solid var(--nt-line);color:var(--nt-accent)}
+#nt-center .nt-who,#nt-center time{font-size:12px;color:var(--nt-muted)}
+#nt-center .nt-who i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--nt-accent);margin-right:6px}
+#nt-center .nt-client{color:var(--nt-accent);font-weight:600;font-size:13px}
+#nt-center .nt-bottom{border-top:1px solid var(--nt-line);justify-content:space-between;font-size:12px;padding:9px 10px;color:var(--nt-accent)}
+#nt-center .nt-bottom button{max-width:58%}
+#nt-center .nt-status:not(:empty){padding:10px 16px;color:var(--nt-muted);font-size:13px}
+#nt-center .nt-empty{padding:30px 20px;text-align:center}
+#nt-center .nt-empty svg{display:block;color:var(--nt-accent);width:34px;height:34px;margin:0 auto 13px}
+#nt-center .nt-empty p{max-width:310px;margin:6px auto 0;color:var(--nt-muted)}
+#nt-center [data-nt=older]:not([hidden]){display:block;margin:10px auto;color:var(--nt-accent)}
+.st .st-layout .st-form .nt-scope{margin-top:5px;line-height:1.5}
+.st .st-layout .st-form .nt-scope small{display:block;margin-top:3px}
+.st .st-layout .st-form label.nt-choice{display:flex;align-items:center;gap:12px;line-height:1.4;border-radius:11px;border:1px solid var(--line);padding:11px;cursor:pointer}
+.st .st-layout .st-form label.nt-choice:has(input:checked){border-color:var(--active)}
+.st .st-layout .st-form .nt-choice input[type=checkbox]{flex:0 0 19px;width:19px;height:19px;min-height:0;margin:0;padding:0;accent-color:#00766b;cursor:pointer}
+@media screen and (max-width:600px){
+ body.online>header:has(#nt-bell){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:7px}
+ body.online>header:has(#nt-bell) #notice{grid-column:1/-1}
+ body.online>header #nt-bell{grid-row:2;grid-column:3;padding:6px 8px}
+ body.online>header:has(#nt-bell) :is(#reload,#logout){padding-inline:4px;white-space:normal;overflow-wrap:anywhere}
+ #nt-center{inset:auto 0 0;width:100%;max-width:100%;max-height:90dvh;border-radius:18px 18px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+ #nt-center h2{font-size:18px}
+ #nt-center .nt-top,#nt-center .nt-filters{gap:4px;padding-inline:12px}
+ #nt-center .nt-filters button{padding-inline:8px}
+ #nt-center [data-nt=open]{gap:9px;padding-left:12px}
+}
+@media screen and (max-height:450px){
+ #nt-center{inset:5px 8px auto auto;width:min(464px,calc(100vw - 16px));max-height:calc(100dvh - 10px);overflow:auto;border-radius:12px}
+ #nt-center .nt-scroll{overflow:visible}
+}
+@media (prefers-reduced-motion:no-preference){
+ body:not(.pref-still) #nt-center[open]{animation:nt-appear .16s ease-out}
+ @keyframes nt-appear{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+}

@@ -78,6 +78,16 @@ const CrmSettings=(()=>{
   ]
  },
  "notifications": {
+  "alertAccess": ["Udostępnienia i zmiany opiekuna","toggle",null,true],
+  "alertClient": ["Dane klienta","toggle",null,true],
+  "alertNotes": ["Notatki i dokumenty","toggle",null,true],
+  "alertTasks": ["Kontakty, zadania i wizje","toggle",null,true],
+  "alertOffers": ["Nowe i wysłane oferty","toggle",null,true],
+  "alertAccepted": ["Akceptacja wariantu oferty","toggle",null,true],
+  "alertJobs": ["Inwestycje i etapy sprzedaży","toggle",null,true],
+  "alertInstall": ["Montaż i jego terminy","toggle",null,true],
+  "alertService": ["Urządzenia i wizyty serwisowe","toggle",null,true],
+  "alertPayments": ["Płatności klienta","toggle",null,true],
   "follow": [
    "Zaproponuj kolejny kontakt po wysłaniu oferty",
    "select",
@@ -373,7 +383,7 @@ const CrmSettings=(()=>{
  const sections={
   profile:['Moje konto','Dane do podpisu w nowych ofertach. Imię i nazwisko pochodzą z konta pracownika.','M12 12a4 4 0 1 0 0-8 4 4 0 1 0 0 8M4 21a8 7 0 0 1 16 0'],
   look:['Wygląd','Wybierz motyw i ekran startowy. Zmiany dotyczą tylko Twojego konta.','M3 4h18v13H3z M9 21h6m-3 0v-4 M7 8h5 M7 12h10'],
-  notifications:['Powiadomienia','Ustaw podpowiedzi dla swoich kontaktów i planu dnia.','M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0'],
+  notifications:['Powiadomienia','Wybierz, o których zmianach innych osób chcesz wiedzieć. Dotyczy kart, które prowadzisz lub współdzielisz.','M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0'],
   integrations:['Integracje','Wybierz sposób przygotowania wiadomości i zarządzaj połączeniami.','M9 8V5a3 3 0 0 1 6 0v3M5 8h14v4a7 7 0 0 1-14 0zM12 19v3'],
   company:['Dane firmy','Dane pojawią się w nowych ofertach. Nie zmienią dokumentów zapisanych wcześniej.','M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2'],
   quotes:['Oferty i dokumenty','Domyślne wartości w nowych ofertach i wydrukach PDF.','M5 2h10l4 4v16H5zM14 2v6h5M9 12h6M9 16h6'],
@@ -477,6 +487,7 @@ const CrmSettings=(()=>{
   const note=t=>'<p class="st-note">'+esc(t)+'</p>'
   function control(n){
    const [label,type,rule,df]=fields[k][n],v=s[k][n]
+   if(type==='toggle')return '<label class="nt-choice"><input type="checkbox" name="'+n+'" '+(v?'checked':'')+'><span>'+esc(label)+'</span></label>'
    const locked=!editable()||n==='bank'&&role()!=='owner'
    const a=' name="'+n+'" '+(locked?'disabled ':'')+(df!==''?'required ':'')
    const hints={email:'Adres w domenie @4climat.pl. Puste pole używa służbowego adresu konta.',phone:'Bez numeru użyjemy telefonu firmy.',position:'Bez wpisu użyjemy dotychczasowego stanowiska.',bank:'Tylko właściciel. Pozostaw puste, aby pominąć rachunek na PDF.',intro:'Pola automatyczne {inwestycja}, {numer} i {tytul}.',subject:'Użyj {numer} i {tytul}, aby odwołać się do zapisanej oferty.',advance:'Tylko przed pierwszym zapisem ustawienia na urządzeniu.'}
@@ -529,7 +540,8 @@ const CrmSettings=(()=>{
    const hdr='<div class="st-top"><div><h1>Ustawienia</h1><p>'+esc(db.advisor)+' · '+esc(roles[role()]||'')+'</p></div><span class="st-chip">'+(me?'Tylko dla mnie':editable()?'Dla całego zespołu':'Tylko do odczytu')+'</span></div>'
    const top='<div class="st-title">'+icon(k)+'<h2>'+esc(sections[k][0])+'</h2></div>'+note(sections[k][1])
    const save=editable()?'<div class="st-save">'+btn('reset','Cofnij zmiany')+'<button type="submit" class="cx-main">Zapisz zmiany</button></div>':''
-   const links=Object.keys(fields[k]||{}).map(control).join('')
+   const keys=Object.keys(fields[k]||{})
+   const links=k==='notifications'?'<div class="st-wide nt-scope"><b>Centrum powiadomień</b><small>Zmiany dotyczą kolejnych zdarzeń. Powiadomienia zostają w CRM. Nie wysyłamy ich e-mailem.</small></div>'+keys.filter(n=>fields[k][n][1]==='toggle').map(control).join('')+'<div class="st-wide nt-scope"><b>Plan dnia i kontakty</b></div>'+keys.filter(n=>fields[k][n][1]!=='toggle').map(control).join(''):keys.map(control).join('')
    const head=k==='profile'?row(db.advisor,db.staffEmail,'<span class="st-chip">'+esc(roles[role()])+'</span>'):''
    const content=s.offline?'<h2>Brak połączenia z ustawieniami</h2>'+note('Nie udało się odczytać ustawień. Możesz ponowić próbę bez wylogowania.')+btn('reload','Spróbuj ponownie'):
     top+(k==='security'?security():head+'<form class="st-form"><fieldset>'+links+'</fieldset>'+save+'</form>'+extras())
@@ -567,7 +579,13 @@ const CrmSettings=(()=>{
    if(!editable()||busy||stale||s.offline)return
    const changed={}
    try{
-    for(const [n,raw] of new FormData(event.currentTarget)){
+    const form=event.currentTarget
+    for(const [n,d] of Object.entries(fields[k]))if(d[1]==='toggle'){
+     const value=form.elements.namedItem(n).checked
+     if(value!==s[k][n])changed[n]=value
+    }
+    for(const [n,raw] of new FormData(form)){
+     if(fields[k][n][1]==='toggle')continue
      const v=parse(k,n,raw)
      if(v!==s[k][n])changed[n]=v
     }
