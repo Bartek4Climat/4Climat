@@ -18,7 +18,24 @@ const CrmNotifications=(()=>{
  const icon=k=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[k]||paths.bell)+'"/></svg>'
  const escape=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
  const stamp=new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
- function mount(request,go){
+ const popKey=id=>'4climat.popup.'+id
+ function enabled(id){
+  try{return localStorage.getItem(popKey(id))!=='off'}catch{return true}
+ }
+ function preference(box,id){
+  const input=box.querySelector('input'),note=box.querySelector('small')
+  input.checked=enabled(id)
+  input.onchange=()=>{
+   try{
+    localStorage.setItem(popKey(id),input.checked?'on':'off')
+    if(!input.checked)document.querySelector('#nt-pop [data-pop-close]')?.click()
+    note.textContent='Zapisano na tym urządzeniu. Wszystkie wpisy nadal znajdziesz pod dzwonkiem.'
+   }catch{
+    input.checked=enabled(id);note.textContent='Przeglądarka nie pozwala zapisać ustawienia.'
+   }
+  }
+ }
+ function mount(request,go,userId){
   const bell=document.querySelector('#nt-bell'),badge=bell.querySelector('span')
   const dlg=document.createElement('dialog')
   dlg.id='nt-center'
@@ -30,8 +47,52 @@ const CrmNotifications=(()=>{
   document.body.append(dlg)
   const q=s=>dlg.querySelector(s),key=k=>q('[data-nt="'+k+'"]'),area=q('.nt-items'),status=q('.nt-status'),scroll=q('.nt-scroll')
   let rows=[],only=false,watermark=null,unread=0,dead=false,busy=false,polling=false,generation=0,opening=false
-  async function rpc(action,event=null,before=null){
-   const data=await request('/rest/v1/rpc/crm_notifications','POST',{p_action:action,p_event:event,p_before:before,p_unread:only})
+  let last=null,popTimer,removeTimer,shown=null
+  const pop=document.createElement('aside')
+  pop.id='nt-pop';pop.hidden=true;pop.setAttribute('aria-label','Nowe powiadomienie')
+  pop.setAttribute('aria-live','polite');pop.setAttribute('aria-atomic','true')
+  document.body.append(pop)
+  function hidePop(immediate=false){
+   clearTimeout(popTimer);clearTimeout(removeTimer);shown=null
+   const purge=()=>{pop.hidden=true;pop.replaceChildren();pop.classList.remove('nt-away')}
+   if(immediate||pop.hidden||document.body.classList.contains('pref-still')||matchMedia('(prefers-reduced-motion: reduce)').matches)purge()
+   else {pop.classList.add('nt-away');removeTimer=setTimeout(purge,170)}
+  }
+  function resume(){
+   clearTimeout(popTimer)
+   if(!shown||pop.matches(':hover')||pop.contains(document.activeElement))return
+   popTimer=setTimeout(()=>hidePop(),8500)
+  }
+  pop.onpointerenter=pop.onfocusin=()=>clearTimeout(popTimer)
+  pop.onpointerleave=resume
+  pop.onfocusout=()=>setTimeout(resume,0)
+  pop.onkeydown=e=>{if(e.key==='Escape'){hidePop(true);bell.focus()}}
+  function showPop(newRows,more){
+   const r=newRows[0]
+   if(!r||!enabled(userId)||dlg.open||document.hidden||dead)return
+   if(shown&&pop.contains(document.activeElement))return
+   hidePop(true)
+   shown=r
+   pop.innerHTML='<button data-pop-open type="button"><span class="nt-pop-icon">'+icon(r.category)+'</span><span class="nt-pop-lines"><small>'+escape(r.actor)+' · '+stamp.format(new Date(r.stamp))+'</small><b>'+escape(r.message)+'</b><span>'+escape(r.customer)+'</span></span></button>'+
+    '<button data-pop-close type="button" aria-label="Zamknij bez oznaczania jako przeczytane" title="Zamknij">'+icon('close')+'</button>'+
+    (newRows.length>1?'<button data-pop-list type="button">Pokaż nowe powiadomienia ('+newRows.length+(more?'+':'')+')</button>':'')
+   pop.hidden=false
+   resume()
+  }
+  pop.onclick=async ev=>{
+   const b=ev.target.closest('button')
+   if(!b||!shown||dead||busy)return
+   const target=shown
+   hidePop(true)
+   if(b.hasAttribute('data-pop-close'))return
+   if(b.hasAttribute('data-pop-list'))return bell.onclick()
+   return execute('open',null,target)
+  }
+  function remember(top){
+   if(last===null||BigInt(top||0)>last)last=BigInt(top||0)
+  }
+  async function rpc(action,event=null,before=null,unreadOnly=only){
+   const data=await request('/rest/v1/rpc/crm_notifications','POST',{p_action:action,p_event:event,p_before:before,p_unread:unreadOnly})
    if(data?.status==='gone')return data
    if(data?.status!=='ok'||!Number.isInteger(data.count)||data.count<0)throw Error('response')
    return data
@@ -69,38 +130,53 @@ const CrmNotifications=(()=>{
    const response=await rpc('list',null,before)
    if(dead||!dlg.open)return
    if(!Array.isArray(response.items))throw Error('list')
-   if(!append)watermark=response.top
+   if(!append){watermark=response.top;remember(response.top)}
    rows=append?rows.concat(response.items):response.items
    count(response.count)
    draw(response.more,offset)
    status.textContent=note
   }
   async function refresh(){
-   if(dead||busy||polling||document.hidden)return
+   if(document.hidden){hidePop(true);return}
+   if(dead||busy||polling)return
    const id=generation
    polling=true
    try{
-    const data=await rpc('count')
+    const data=await rpc(last===null?'list':'count')
     if(dead||id!==generation)return
-    if(dlg.open&&(data.count!==unread||data.top&&BigInt(data.top)>BigInt(watermark||0))){
-     await execute('refresh')
-    }else count(data.count)
+    if(last===null){remember(data.top);count(data.count);return}
+    const newer=BigInt(data.top||0)>last
+    if(dlg.open){
+     if(data.count!==unread||newer)await execute('refresh')
+     return
+    }
+    count(data.count)
+    if(!data.count)hidePop(true)
+    if(!newer)return
+    if(!enabled(userId)){remember(data.top);return}
+    if(document.querySelector('dialog[open]'))return
+    const response=await rpc('list',null,null,true)
+    if(dead||id!==generation||document.hidden||document.querySelector('dialog[open]'))return
+    const arrivals=response.items.filter(r=>r.unread&&BigInt(r.id)>last)
+    remember(response.top);count(response.count)
+    showPop(arrivals,response.more&&arrivals.length===response.items.length)
    }catch{if(!dead&&id===generation)offline()}
    finally{polling=false}
   }
   function clear(){
+   hidePop(true)
    generation++
    rows=[];watermark=null
    area.replaceChildren();status.textContent='';key('older').hidden=true
    bell.setAttribute('aria-expanded','false')
    if(dlg.open)dlg.close()
   }
-  async function execute(action,i){
+  async function execute(action,i,fromPop=null){
    if(busy||dead)return
    busy=true;generation++
    dlg.setAttribute('aria-busy','true')
    status.textContent=action==='open'?'Pobieranie aktualnej karty…':''
-   const r=rows[i],offset=scroll.scrollTop
+   const r=fromPop||rows[i],offset=scroll.scrollTop
    try{
     if(action==='prefs'||action==='open'){
      if(action==='open'&&!r)return
@@ -108,7 +184,10 @@ const CrmNotifications=(()=>{
      const ok=await go(action==='open'?r:null)
      if(dead)return
      if(!ok){status.textContent='Pozostawiono otwarty formularz.';return}
-     if(ok==='gone'){await list(false,'Karta nie jest już dostępna.');return}
+     if(ok==='gone'){
+      if(fromPop&&!dlg.open){only=false;dlg.showModal();bell.setAttribute('aria-expanded','true')}
+      await list(false,'Karta nie jest już dostępna.');return
+     }
      if(r?.unread){
       const data=await rpc('read',r.id)
       if(!dead&&data.status==='ok')count(data.count)
@@ -126,6 +205,7 @@ const CrmNotifications=(()=>{
      await list(action==='older','',action==='older'?offset:0)
     }
    }catch{
+    if(!dead&&fromPop&&!dlg.open){only=false;dlg.showModal();bell.setAttribute('aria-expanded','true')}
     if(!dead&&dlg.open){
      offline();rows=[];watermark=null;key('all').disabled=true;key('older').hidden=true
      area.innerHTML='<div class="nt-empty"><button type="button" data-nt="refresh">Spróbuj ponownie</button></div>'
@@ -137,7 +217,7 @@ const CrmNotifications=(()=>{
   }
   bell.onclick=()=>{
    if(busy||dead)return
-   only=false
+   hidePop(true);only=false
    dlg.showModal();bell.setAttribute('aria-expanded','true')
    return execute('list')
   }
@@ -155,8 +235,8 @@ const CrmNotifications=(()=>{
   return {refresh,clear,destroy(){
    dead=true;clearInterval(timer);window.removeEventListener('focus',refresh)
    document.removeEventListener('visibilitychange',refresh)
-   clear();dlg.remove();bell.onclick=null;badge.textContent='';badge.hidden=true
+   clear();dlg.remove();pop.remove();bell.onclick=null;badge.textContent='';badge.hidden=true
   }}
  }
- return {mount}
+ return {mount,preference}
 })()
