@@ -1547,6 +1547,10 @@ nav{overflow-y:auto}
 .qp .mu-page .ms-rooms :is(th,td):nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
 .qp .mu-page.ms-dense .ms-rooms{margin-top:7px}
 .qp .mu-page.ms-dense .ms-rooms :is(th,td){padding:4px 8px}
+.qp .mu-page .ms-rooms td>span{display:block;min-width:0}
+.qp .mu-page .ms-rooms td small{display:block;color:#405f71;font:400 11.5px/1.35 "Segoe UI",Arial,sans-serif;margin:2px 0 0}
+.qp .mu-page .ms-rooms td a{text-decoration:underline;text-underline-offset:2px}
+.qp .mu-page .ms-output:empty{display:none}
 @container ms-card (max-width:560px){
  .qp .mu-page .ms-rooms,.qp .mu-page .ms-rooms tbody{display:block}
  .qp .mu-page .ms-rooms thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -4882,59 +4886,96 @@ function multiCardGroups(lines,first){
   const p=t.multi
   if(!p)return
   const index=p.out?0:++rooms
-  const entry={t,index,position:first+i}
-  const brand=norm(p.marka||t.brand),code=norm(p.kod)
+  const brand=norm(p.marka||t.brand),code=norm(p.kod),series=norm(p.seria)
   const kw=Number(norm(p.moc_kw).replace(/ *KW$/,'').replace(',','.'))
+  const rawType=norm(p.typ),type=rawType==='SCIENNY'?'NASCIENNY':rawType
   const color=norm(p.color)||norm(p.finish)
   const panel=p.panel==='Kolor panelu do wyboru'&&color?'':norm(p.panel)
+  // Jeśli starsza pozycja nie określa serii, typu lub koloru, łącz tylko ten sam model.
+  const exact=series&&type&&color?null:[code,kw]
   const key=!p.out&&Number(t.qty)===1&&brand&&code&&Number.isFinite(kw)&&kw>0
-   ?JSON.stringify([brand,code,kw,color,panel,norm(p.seria),Multi.info(p).kind]):null
-  const group=key&&seen.get(key)
-  if(group)group.push(entry)
-  else{
-   const next=[entry]
-   groups.push(next)
-   if(key)seen.set(key,next)
+   ?JSON.stringify([brand,series,type,color,panel,exact]):null
+  let group=key&&seen.get(key)
+  if(!group){
+   group=[]
+   groups.push(group)
+   if(key)seen.set(key,group)
   }
+  group.push({t,index,position:first+i,code,kw})
  })
  return {groups,rooms}
 }
-function multiRooms(group,esc,unit,price){
+function multiCommonText(group,common){
+ // Nie powielaj kodu, mocy ani parametrów pierwszego modelu w opisie całej serii.
+ const sentences=group.map(({t})=>String(t.multi.desc||'').replace(/([.!?])\s+(?=[A-ZĄĆĘŁŃÓŚŹŻ0-9])/g,'$1\n')
+  .split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean))
+ const shared=sentences[0].filter(line=>{
+  if(!sentences.every(list=>list.includes(line)))return false
+  if(group.some(({code})=>line.toUpperCase().includes(code))||/\d\s*kW\b/i.test(line))return false
+  if(!common.sound&&/\bdB\b/i.test(line)||!common.dim&&/\bmm\b/i.test(line)||!common.gas&&/\bR-?\d{2,}/i.test(line))return false
+  return true
+ })
+ return [...new Set(shared)].join('\n')||'Wszystkie jednostki tej serii współpracują z jednym agregatem zewnętrznym. Oznaczenie i moc jednostki w każdym pomieszczeniu podano w tabeli.'
+}
+function multiRooms(group,esc,price,common){
  const detailed=!!price(group[0].t)
  const head=['Poz.','Pomieszczenie','Model','Moc chłodnicza',...(detailed?['Cena netto']:[])]
- const rows=group.map(({t,index,position})=>{
-  const p=t.multi
-  const data=[position,p.room?.trim()||'Pomieszczenie '+index,p.kod,unit(p.moc_kw,'kW')]
-  if(detailed)data.push(price(t))
-  return '<tr>'+data.map((v,i)=>'<td data-label="'+head[i]+'">'+esc(String(v))+'</td>').join('')+'</tr>'
+ const small=v=>v?'<small>'+esc(v)+'</small>':''
+ const rows=group.map(({t,index,position,facts,kw})=>{
+  const p=t.multi,room=esc(p.room?.trim()||'Pomieszczenie '+index)
+  const model=!common.url&&facts.url?'<a href="'+esc(facts.url)+'" target="_blank" rel="noopener noreferrer">'+esc(p.kod)+'</a>':esc(p.kod)
+  const extra=(!common.dim&&facts.dim?small('Szer. × wys. × gł. '+facts.dim):'')+
+   (!common.sound&&facts.sound?small(facts.sound):'')
+  const data=[String(position),room+extra,model+(!common.gas&&!common.gasAtOutdoor?small(facts.gas):''),
+   esc(kw.toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:3})+' kW')+(!common.heat&&facts.heat?small('Grzanie '+facts.heat):'')]
+  if(detailed)data.push(esc(price(t)))
+  return '<tr>'+data.map((v,i)=>'<td data-label="'+head[i]+'"><span>'+v+'</span></td>').join('')+'</tr>'
  })
  return '<table class="ms-rooms" aria-label="Rozmieszczenie jednostek wewnętrznych"><thead><tr>'+
   head.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'
 }
-function multiDevice(group,esc,price){
+function multiDevice(group,esc,price,systemGas){
  const {t,index}=group[0],shared=group.length>1
  const p=t.multi,room=shared?'Jednostki · '+group.length+' szt.':p.out?'Agregat zewnętrzny':p.room?.trim()||'Jednostka wewnętrzna '+index
  const model=[p.marka||t.brand,p.seria].filter(Boolean).join(' ')
- const url=Quote.productUrl(t.url||p.link)
  const unit=(value,suffix)=>{
   const raw=String(value??'').trim().replace(/\s*(mm|dB\(A\)|kW)$/i,'').trim()
   return !raw||/^[-–—]$/.test(raw)?'':raw.replace('.',',')+' '+suffix
  }
  const power=(label,value)=>value?'<span>'+label+' <b>'+esc(value)+'</b>'+(shared?' / szt.':'')+'</span>':''
- const meta=[p.out?'':Multi.info(p).kind,p.color||p.finish,p.gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean)
- const sound=unit(p.soundPower||p.noise,'dB(A)'),dim=unit(p.dim,'mm')
- const desc=p.desc?.trim()||group.find(e=>e.t.multi.desc?.trim())?.t.multi.desc.trim()
+ const mixed=group.some(r=>r.code!==group[0].code||r.kw!==group[0].kw)
+ const entries=group.map(entry=>{
+  const m=entry.t.multi
+  const sound=unit(m.soundPower||m.noise,'dB(A)').replace(/(\d)\s*[-–]\s*(?=\d)/g,'$1–')
+  return {...entry,facts:{
+   url:Quote.productUrl(entry.t.url||m.link),
+   gas:String(m.gas||'').trim(),heat:unit(m.heat,'kW'),dim:unit(m.dim,'mm'),
+   sound:sound?(m.soundPower?'Moc akustyczna ':'Ciśnienie akustyczne ')+sound:''
+  }}
+ })
+ const common={}
+ for(const [key,value] of Object.entries(entries[0].facts))common[key]=entries.every(r=>r.facts[key]===value)?value:''
+ // Gdy czynnik podano przy agregacie, nie duplikuj go w wybranych wierszach tabeli.
+ if(mixed&&systemGas&&entries.every(r=>!r.facts.gas||r.facts.gas===systemGas)){
+  common.gas=''
+  common.gasAtOutdoor=true
+ }
+ const {url,gas,heat,dim,sound}=common
+ const meta=[p.out?'':Multi.info(p).kind,p.color||p.finish,gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean)
+ const desc=mixed?multiCommonText(group,common):group.find(e=>e.t.multi.desc?.trim())?.t.multi.desc.trim()
  const photo=Multi.photo(p,esc)||group.slice(1).map(e=>Multi.photo(e.t.multi,esc)).find(Boolean)||''
+ const cooling=group.every(r=>r.kw===group[0].kw)?unit(p.moc_kw,'kW'):''
+ const code=mixed?'':'<b>'+esc(p.kod)+'</b>'+(meta.length?' · ':'')
  return '<div class="ms-device"><div class="ms-visual">'+photo+
-  '<b class="ms-fallback">'+esc(p.kod||model)+'</b>'+
+  '<b class="ms-fallback">'+esc(mixed?model:p.kod||model)+'</b>'+
   (url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Karta producenta ↗</a>':'')+
   '</div><div class="ms-copy"><div class="ms-heading"><b class="ms-room">'+esc(room)+'</b><b>'+esc(model)+'</b>'+
-  '<div class="ms-output">'+power('Chłodzenie',unit(p.moc_kw,'kW'))+power('Grzanie',unit(p.heat,'kW'))+'</div></div>'+
-  '<div class="ms-meta"><span><b>'+esc(p.kod)+'</b>'+esc(meta.map(v=>' · '+v).join(''))+'</span>'+(!shared&&price(t)?'<b>'+esc(price(t))+' netto</b>':'')+'</div>'+
+  '<div class="ms-output">'+power('Chłodzenie',cooling)+power('Grzanie',heat)+'</div></div>'+
+  '<div class="ms-meta"><span>'+code+esc(meta.join(' · '))+'</span>'+(!shared&&price(t)?'<b>'+esc(price(t))+' netto</b>':'')+'</div>'+
   (desc?'<p class="ms-detail">'+airText(p,desc,esc)+'</p>':'')+
   (dim||sound?'<div class="ms-specs">'+(dim?'<span>Szer. × wys. × gł. <b>'+esc(dim)+'</b></span>':'')+
-   (sound?'<span>'+(p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne')+' <b>'+esc(sound)+'</b></span>':'')+'</div>':'')+
-  '</div>'+(shared?multiRooms(group,esc,unit,price):'')+'</div>'
+   (sound?'<span>'+(p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne')+' <b>'+esc(unit(p.soundPower||p.noise,'dB(A)'))+'</b></span>':'')+'</div>':'')+
+  '</div>'+(shared?multiRooms(entries,esc,price,common):'')+'</div>'
 }
 function offerPrintCss(){
  return Array.from(document.querySelectorAll('head style,html>style'),s=>s.textContent).join('\n').replace(/@media\s+print\s*\{/g,'@media all {').replace(/@media\s*\(max-width/g,'@media not all and (max-width')
@@ -5054,7 +5095,8 @@ function quotePages(q,no,esc,components=[],catalog){
     const {groups,rooms}=multiCardGroups(lines,position-lines.length)
     const extras=lines.filter(t=>!t.multi)
     const price=t=>q.details?M(Math.round(t.amount/t.qty)):''
-    const blocks=groups.map(group=>multiDevice(group,esc,price))
+    const systemGas=String(lines.find(r=>r.multi?.out)?.multi.gas||'').trim()
+    const blocks=groups.map(group=>multiDevice(group,esc,price,systemGas))
     const count='1 agregat + '+rooms+(rooms===1?' jednostka wewnętrzna':rooms<=4?' jednostki wewnętrzne':' jednostek wewnętrznych')
     const jobs=extras.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+esc(String(t.qty))+' '+esc(t.unit)+(q.details?' × '+price(t)+' netto':'')+'</b></div>')
     const workTitle=jobs.length>1?'<div class="ms-works">'+(s.rate===7?'Pozostałe pozycje':'Montaż i pozostałe pozycje')+'</div>':''
