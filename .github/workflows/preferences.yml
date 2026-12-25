@@ -1,0 +1,17 @@
+name: Test centrum powiadomień w CRM
+on:
+  push:
+    branches:
+      - qa/powiadomienia-d0f55d3c
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/preferences.cjs
+        name: Chrome • powiadomienia i ustawienia na kontach testowych

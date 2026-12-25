@@ -1,0 +1,494 @@
+// Isolated layout check. Only sample fixtures and local scripts.
+const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
+const widths=[320,360,390,430,540,640,768,850,860,1024,1100,1120,1280,1366,1440,1536,1920]
+const html=fs.readFileSync('index.html','utf8')
+const cutoff=html.indexOf("const project='https://")
+assert(cutoff>0)
+const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; connect-src \'none\'">')
+.replace(/<script src="\.\/([^"?]+)(?:\?[^"]*)?"><\/script>/g,(_,name)=>'<script>'+fs.readFileSync(name,'utf8')+'</script>')
+.replace(/<link rel="stylesheet" href="\.\/crm-visual-v1\.css" media="screen">/,()=>'<style>'+fs.readFileSync('crm-visual-v1.css','utf8')+'</style>')
+ .replace('<link rel="stylesheet" href="./crm-settings-v1.css?v=alerts1" media="screen">',()=>'<style>'+fs.readFileSync('crm-settings-v1.css','utf8')+'</style>')
+ .replace('<link rel="stylesheet" href="./crm-collaboration-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-collaboration-v1.css','utf8')+'</style>')
+ .replace('<link rel="stylesheet" href="./crm-notifications-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-notifications-v1.css','utf8')+'</style>')
+assert(!local.includes('supabase.co/'))
+async function tests(){
+ const root=document.querySelector('main'),q=s=>root.querySelector(s)
+ const shell=[]
+ const inspectShell=(scope,s)=>{
+  const items=[...document.querySelectorAll(s)].filter(b=>b.getBoundingClientRect().width>0)
+  if(!items.length||document.documentElement.scrollWidth>innerWidth+2)shell.push(scope+' empty or overflowing')
+  for(const b of items){
+   const rect=b.getBoundingClientRect()
+   if(rect.left< -2||rect.right>innerWidth+2||b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+3)shell.push(scope+' '+(b.textContent||b.name)+' clip')
+   for(const a of items){
+    if(a===b)continue
+    const box=a.getBoundingClientRect()
+    if(Math.min(rect.right,box.right)>Math.max(rect.left,box.left)+1&&Math.min(rect.bottom,box.bottom)>Math.max(rect.top,box.top)+1)shell.push(scope+' overlap')
+   }
+  }
+  return items.length
+ }
+ const login=inspectShell('login','#sign-in button,#sign-in input')
+ if(login!==3)shell.push('login controls')
+ document.body.classList.add('online')
+ document.querySelector('#notice').textContent='Zespół 4Climat'
+ const nav=document.querySelector('.mobile-nav')
+ if(innerWidth<=850)nav.click()
+ const navCount=inspectShell('navigation','body>nav button,body>header button,body>.mobile-nav')
+ if(navCount!==(innerWidth<=850?15:14))shell.push('navigation count '+navCount)
+ if(innerWidth<=850)nav.click()
+ const ago='2026-03-16T10:00:00Z', later='2027-03-16T10:00:00Z'
+ const clients=['A','B','C'].map(id=>({id,name:'Firma '+id,owner_id:'op',client_type:'company',email:'kontakt-'+id+'@example.invalid',created_at:ago}))
+ const investments=['A1','A2','B1'].map(id=>({id,client_id:id[0],title:'Obiekt '+id,address:'Przykładowa 12, 50-000 Wrocław',scope:['Split'],stage:'Zaakceptowana',created_at:ago}))
+ const actions=investments.flatMap(x=>['Kontakt','Wizja','Zadanie','Dokument','Notatka','Płatność','Oferta'].map((kind,i)=>({
+    id:kind+x.id,client_id:x.client_id,investment_id:x.id,title:kind+'-'+x.id,kind,created_at:ago,due_at:i<3?later:null,done:i>=3,amount_cents:14000,
+    ...(kind==='Oferta'?{accepted_variant:0,quote:{vat:8,version:1,series:'seria'+x.id,variants:[{name:'Pakiet-'+x.id,systems:[{type:'Split',label:'Salon-'+x.id,rate:0,length:3,items:[{qty:1,name:'Mod-'+x.id,brand:'Sprzęt',device:true,price:2000,extra:0,discount:0,card:{specs:{iu_code:'IN-'+x.id,ou_code:'OUT-'+x.id}}}]}]}]}}:{})
+ })))
+ const plans=investments.map(x=>({id:x.id,offer_id:'Oferta'+x.id,variant:0,contractor:'Ekipa-'+x.id,contractor_id:'E'+x.id,confirmed:true,finished:true,scheduled_at:ago,basis:'Umowa',orders:{},paid_cents:145600,paid_on:'2026-01-03'}))
+ const contractors=plans.map(p=>({id:p.contractor_id,name:p.contractor,active:true}))
+ const db=caseStore({clients,investments,actions,plans,contractors,events:[],calendarOwner:'op',advisor:'Doradca',splits:[]},async(t,r,p)=>({...r,...p}))
+ const systems=investments.map(x=>({id:'sys'+x.id,investment_id:x.id,label:'Klimatyzacja-'+x.id,category:'Split',brand:'Test',units:[{role:'Wewnętrzna',room:'Pokój',model:'Model',serial:'SN-'+x.id}],installed_on:'2026-09-10',period_months:12}))
+ const visits=systems.flatMap(s=>['planned','done'].map(status=>({id:status+s.id,kind:'Przegląd',system_id:s.id,description:'Wizyta',status,scheduled_at:status==='planned'?later:ago,completed_at:status==='done'?ago:null,amount_cents:45500})))
+ await ServiceDesk.connect(db,async()=>[],async t=>t.startsWith('crm_service_systems')?systems:visits)
+ await db.loadService()
+ const work=caseWorkspace(root,db),tick=()=>new Promise(r=>setTimeout(r,0))
+ const cmd=async(c,k)=>{const target=q('[data-cmd="'+c+'"][data-key="'+k+'"]');if(!target)throw Error('Missing button '+c);await root.onclick({target,detail:1});await tick()}
+ const results={width:innerWidth,views:2,controls:login+navCount,failures:shell,review:[]}
+ const rect=x=>x.getBoundingClientRect(),yes=x=>x&&rect(x).height>0&&rect(x).width>0
+ const inspect=async(name,f)=>{
+  try{
+   await f();await tick()
+   const fail=reason=>results.failures.push(name+' '+reason)
+   if(!q('.cx')&&!q('.cb'))fail('empty')
+   const sw=document.documentElement.scrollWidth
+   if(sw>innerWidth+2)fail('page overflow '+sw)
+   for(const b of root.querySelectorAll('button,input,select,textarea')){
+    if(!yes(b))continue
+    results.controls++
+    const a=rect(b),next=b.nextElementSibling
+    let scrolled=false
+    for(let p=b.parentElement;p&&p!==document.body;p=p.parentElement){
+     if(['auto','scroll'].includes(getComputedStyle(p).overflowX)&&p.scrollWidth>p.clientWidth+1&&rect(p).right<=innerWidth+2){scrolled=true;break}
+    }
+    const label=b.matches('button')?b.innerText.trim().slice(0,32):b.tagName
+    if(!scrolled&&(a.left< -2||a.right>innerWidth+2))fail('outside '+label)
+    if(b.matches('button')&&yes(next)&&next.matches('button,input,select')&&Math.min(a.right,rect(next).right)>Math.max(a.left,rect(next).left)+1&&Math.min(a.bottom,rect(next).bottom)>Math.max(a.top,rect(next).top)+1)fail('overlap '+label)
+    if(b.matches('button')&&(b.scrollWidth>b.clientWidth+2||b.scrollHeight>b.clientHeight+3)&&!b.closest('.plan-day'))results.review.push(name+' clip '+label)
+   }
+   for(const a of root.querySelectorAll('.quote-actions,.q-layout article>h2+.cx-buttons,.cx-tabs,.sv-actions,.customer-filters,.cb-cats,.cx-buttons')){
+    const bb=[...a.children].filter(x=>x.matches('button')&&yes(x))
+    if(bb.length<3)continue
+    const map=new Map()
+    for(const b of bb){const k=Math.round(rect(b).top);map.set(k,(map.get(k)||0)+1)}
+    const rows=[...map.values()]
+    if(rows.length>1&&rows.at(-1)===1&&rows.some(x=>x>=2)&&rect(bb.at(-1)).width<rect(a).width*.85){
+     const msg=name+' isolated '+bb.at(-1).innerText.slice(0,30)
+     if(a.matches('.quote-actions,.q-layout article>h2+.cx-buttons'))fail(msg)
+     else results.review.push(msg)
+    }
+   }
+   if(name==='heat'){
+    if(q('[data-field=validity]').value!=='25')fail('validity')
+    const box=q('.quote-actions'),buttons=box.querySelectorAll('button')
+    if(buttons.length!==5||getComputedStyle(box).display!=='grid')fail('quote grid')
+    const rate=rect(q('[data-rate]')),price=rect(q('[data-field=install]'))
+    if(Math.abs(rate.left-price.left)>2&&Math.abs(rate.top-price.top)>1)fail('fields do not align')
+    const rowSums=new Map()
+    for(const b of buttons){
+     const key=rect(b).top
+     rowSums.set(key,(rowSums.get(key)||0)+1)
+    }
+    const expected=rect(box).width>=740?'5':rect(box).width>=480?'3+2':'1+2+2'
+    if([...rowSums.values()].join('+')!==expected)fail('row counts')
+    if(price.width<110||rate.width<150)fail('small installation fields')
+    results.quote=[Math.round(rect(box).width),new Set([...buttons].map(b=>rect(b).top)).size,Math.round(price.top-rate.top)]
+   }
+   results.views++
+  }catch(error){results.failures.push(name+' '+error.message.slice(0,80))}
+ }
+
+ const check=(v,why)=>{if(!v)throw Error(why)}
+ window.confirm=()=>true
+ let store={role:'owner',edit:true,meRev:0,orgRev:0,me:{},org:{},history:[],staff:[{name:'Test',role:'owner',me:true}]}
+ let stale=false
+
+ let delegate=false,edited=null
+ const roster=()=>['owner','lead','advisor','pending','blocked'].map((m,i)=>{
+  const role=['owner','lead'][i]||'advisor',id=i===2?'adv':i===0?'op':m
+  return {role,id,name:i===2?'Przykładowy Doradca':'Osoba '+i,email:'test'+i+'@4climat.pl',
+    status:i>2?m:'active',me:store.role===role&&i===0,finance:i<2,delegate:false,cards:i===2?1:0,rev:'0',canInvite:i===3,
+    canEdit:i>0&&(store.role==='owner'||delegate&&role==='advisor')}
+ })
+ const rpc=async(url,method,p)=>{
+  if(url==='/rest/v1/rpc/crm_team_directory')return {members:roster(),history:[],role:store.role,canAdd:store.role==='owner'||delegate,actor:db.calendarOwner}
+  if(url==='/functions/v1/crm-team'){
+   edited=p
+   return p.action==='invite'?{ok:true,activation:'https://bartek4climat.github.io/4Climat/#crm-activate=SAMPLE_ACTIVATION_123456'}:{ok:true}
+  }
+  check(url==='/rest/v1/rpc/crm_preferences'&&method==='POST','request')
+  if(stale)return {error:'stale'}
+  if(p.p_section){
+   const key=['look','integrations','notifications','profile'].includes(p.p_section)?'me':'org'
+   check(p.p_revision===store[key+'Rev'],'revision')
+   store[key][p.p_section]={...store[key][p.p_section],...p.p_values}
+   store[key+'Rev']++
+  }
+  return structuredClone(store)
+ }
+ db.staffEmail='test@4climat.pl'
+ await CrmSettings.connect(db,rpc,'owner')
+ const change=(name,value)=>{const a=q('.st-form [name="'+name+'"]');a.value=value;a.dispatchEvent(new Event('input',{bubbles:true}))}
+ const save=async()=>{q('.st-form').requestSubmit();await tick()}
+ const tab=k=>q('.st [data-section="'+k+'"]').click()
+ work.navigate('Ustawienia')
+ for(const name of ['profile','look','notifications','integrations','company','quotes','letters','pricing','service','staff','security']){
+  await inspect('Settings '+name,async()=>{
+   tab(name)
+   check(q('.st [aria-current=page]').dataset.section===name,'settings navigation')
+   if(name==='profile'){
+    change('phone','+48 123 000 123');check(q('.st').unsaved(),'dirty')
+    await save();check(db.settings.profile.phone==='+48 123 000 123','profile')
+   }
+   if(name==='look'){
+    change('theme','dark');change('motion','off')
+    check(document.body.classList.contains('pref-dark'),'preview')
+    q('[data-st="reset"]').click()
+    check(!document.body.classList.contains('pref-dark'),'cancel preview')
+    change('theme','dark');change('motion','off');await save()
+    check(document.body.classList.contains('pref-still'),'motion')
+   }
+   if(name==='notifications'){
+    change('follow','3');change('hour','12');await save()
+    check(CrmSettings.next(db).endsWith('T12:00'),'next contact')
+   }
+   if(name==='quotes'){
+    change('validity','25');await save()
+    check(db.settings.quotes.validity===25,'validity')
+   }
+   if(name==='letters'){
+    change('closing','Test <img>');check(!q('.st-preview img'),'escape')
+    await save()
+    const old=CrmSettings.snapshot(db)
+    change('closing','Test 2');await save()
+    check(old.preferences.mail.closing==='Test <img>','snapshot')
+    q('[data-st="review"]').click()
+   }
+   if(name==='pricing'){
+    change('pump','615,20');await save();check(db.settings.pricing.pump===61520,'fee')
+    stale=true;change('pump','616');await save()
+    check(q('.st-error')&&db.settings.pricing.pump===61520,'stale')
+    stale=false;q('[data-st="reload"]').click();await tick()
+   }
+   if(name==='service'){change('acCycle','6');await save()}
+   if(name==='security')q('.st-more').open=true
+  })
+ }
+
+ const action=(a,id)=>q('[data-team-action="'+a+'"]'+(id?'[data-employee="'+id+'"]':''))
+ const rosterScreen=async(role='owner',allowed=false)=>{
+  delegate=allowed;store.role=role;store.edit=true
+  await CrmSettings.connect(db,rpc,role)
+  work.navigate('Ustawienia');tab('staff');await tick()
+  check(q('.tm-person')&&q('.tm-list').children.length===5,'directory')
+ }
+ await inspect('Konta właściciela',async()=>{
+  await rosterScreen()
+  check(!action('block','op')&&action('invite')&&action('block','adv'),'owner protected')
+  const search=q('[data-tm-search]')
+  search.value='doradca';search.dispatchEvent(new Event('input'))
+  check(q('.tm-list').children.length===3,'search')
+  search.value='';search.dispatchEvent(new Event('input'))
+ })
+ await inspect('Nowe konto',async()=>{
+  action('invite').click();check(q('dialog[open] [name=workEmail]'),'invite form')
+ })
+ await inspect('Aktywacja',async()=>{
+  const f=q('.tm-form')
+  f.elements.fullName.value='Nowy Pracownik'
+  f.elements.workEmail.value='test@example.invalid'
+  f.requestSubmit();await tick()
+  check(!edited,'domain guard')
+  f.elements.workEmail.value='konto.testowe@4climat.pl'
+  f.requestSubmit();await tick()
+  check(edited.action==='invite'&&action('copy')&&!q('.tm-box').innerHTML.includes('SAMPLE_ACTIVATION'),'activation')
+ })
+ await inspect('Zmiana roli',async()=>{
+  action('close').click()
+  action('edit','adv').click()
+  const f=q('.tm-form')
+  check(f.querySelector('[data-tm-grants]').hidden,'hidden access')
+  f.elements.staffRole.value='lead';f.elements.staffRole.dispatchEvent(new Event('change'))
+  f.elements.finance.checked=true;f.elements.delegate.checked=true
+  check(!f.querySelector('[data-tm-grants]').hidden,'show rights')
+ })
+ await inspect('Blokada',async()=>{
+  q('.tm-form').requestSubmit();await tick()
+  check(edited.action==='edit'&&edited.role==='lead'&&edited.finance&&edited.delegate,'save grants')
+  action('block','adv').click()
+  check(q('.tm-info').textContent.includes('Przypisane karty (1)'),'cards warning')
+ })
+ await inspect('Przywrócenie',async()=>{
+  q('.tm-form').requestSubmit();await tick()
+  check(edited.action==='block'&&edited.id==='adv','block')
+  action('restore','blocked').click();check(q('.tm-form'),'restore')
+ })
+ await inspect('Ponowny link',async()=>{
+  q('.tm-form').requestSubmit();await tick()
+  check(edited.action==='restore','restore save')
+  action('reissue','pending').click();check(q('.tm-form'),'reissue')
+ })
+ await inspect('Kierownik',async()=>{
+  action('close').click()
+  await rosterScreen('lead')
+  check(!action('invite')&&!action('block')&&!action('edit'),'read only lead')
+ })
+ await inspect('Kierownik z delegacją',async()=>{
+  await rosterScreen('lead',true)
+  check(action('invite')&&!action('edit','lead')&&!!action('edit','adv'),'delegation')
+  action('edit','adv').click()
+  check(!q('[name=staffRole]')&&!q('[name=finance]'),'cannot promote')
+ })
+ await inspect('Karty pracownika',async()=>{
+  action('close').click()
+  db.clients[2].owner_id='adv'
+  action('cards','adv').click()
+  check(db.staffFilter?.id==='adv','filter captured')
+  work.navigate('Klienci')
+  check(q('[data-team-owner]')&&root.querySelectorAll('[data-customer]').length===1,'filter by id')
+  q('[data-team-clear]').click()
+  check(root.querySelectorAll('[data-customer]').length===3,'clear filter')
+  db.clients[2].owner_id='op'
+ })
+ delegate=false
+
+ await inspect('Settings advisor',async()=>{
+  store.role='advisor';store.edit=false;store.me={};store.staff=[]
+  await CrmSettings.connect(db,rpc,'advisor')
+  work.navigate('Ustawienia')
+  check(!q('[data-section="staff"]'),'staff visible')
+  tab('pricing');check(q('.st-form [name="pump"]').disabled&&!q('.st-save'),'read only')
+ })
+ await inspect('Settings offline',async()=>{
+  await CrmSettings.connect(db,async()=>{throw Error('offline')},'advisor')
+  work.navigate('Ustawienia');check(q('.st [data-st="reload"]')&&!q('.st-form'),'offline')
+ })
+ await CrmSettings.connect(db,rpc,'advisor')
+
+ for(const v of ['Pulpit','Klienci','Inwestycje','Lejek sprzedaży','Kalendarz','Podwykonawcy','Serwis','Zadania','Oferty','Katalog produktów'])await inspect(v,()=>work.navigate(v))
+ work.open('A')
+ for(const t of ['Przegląd','Inwestycje','Oferty','Aktywność','Kontakty','Notatki','Dokumenty','Urządzenia','Serwis','Rozliczenia'])await inspect('Karta '+t,()=>cmd('tab',t))
+ await inspect('Inwestycja',async()=>{work.open('A');await cmd('pick','A1')})
+ await inspect('Karta kierownika',async()=>{
+  db.manageCrews=true;db.history=async()=>[];db.saveClient=async()=>{};db.manageCard=async()=>{}
+  work.open('A');await cmd('pick','A1')
+  check(q('[data-cmd=assignClient]')&&q('[data-cmd=mergeCards]'),'manager tools')
+ })
+ delete db.history;delete db.saveClient;delete db.manageCard
+
+ let allowed=false,viewer=false,writes=0,staleGrant=false
+ const colRpc=async(path,method,p)=>{
+  check(path.endsWith('/crm_collaboration')&&method==='POST','RPC')
+  const name='Doradca <test> z długim nazwiskiem',owner='Opiekun Testowy'
+  if(p.p_op==='index')return allowed?[{name,owner,client:'A',mine:viewer}]:[]
+  check(p.p_client==='A','card scope')
+  if(p.p_op==='credits')return {NotatkaA1:{actor:name,at:ago}}
+  if(p.p_op==='history')return [{revision:3,actor:name,action:'grant',changes:{},happened_at:ago,caption:'Doradca <img>'},{revision:2,actor:name,action:'Zadanie · zmieniono',fields:['due_at','done'],caption:'Kontakt',changes:{},happened_at:ago},{revision:1,actor:owner,action:'edited',changes:{phone:['123','456']},happened_at:ago}]
+  if(p.p_op==='grant'||p.p_op==='revoke'){
+   check(!viewer&&p.p_revision===0&&p.p_staff==='second','actor')
+   if(staleGrant)return {status:'stale'}
+   if(p.p_op==='revoke')check(p.p_token==='random','token')
+   allowed=p.p_op==='grant';writes++
+  }
+  return {status:'ok',client:'A',revision:0,owner,edit:!viewer,members:allowed?[{id:'second',name,mine:viewer,by:owner,token:'random',since:ago}]:[],choices:allowed||viewer?[]:[{id:'second',name}]}
+ }
+ const chooseAdvisor=()=>{
+  const select=q('[data-person]')
+  check(select&&q('[data-choose]').disabled,'no default grant')
+  select.value='0';select.dispatchEvent(new Event('change'))
+  q('[data-choose]').click()
+ }
+ const closeCollab=async()=>{q('dialog').close();await new Promise(r=>setTimeout(r,40))}
+ db.manageCrews=false
+ await CrmCollaboration.connect(db,colRpc)
+ await inspect('Udostępnienie karty',async()=>{
+  work.open('A');await cmd('collaboration','')
+  check(q('dialog[open] [data-person]')&&!q('dialog test'),'picker')
+ })
+ await inspect('Potwierdzenie',async()=>{
+  chooseAdvisor();check(!writes&&q('[data-commit]'),'confirmation')
+  q('[data-back]').click()
+  check(!writes,'back')
+  chooseAdvisor()
+ })
+ await inspect('Doradca dodany',async()=>{
+  q('[data-commit]').click();await tick()
+  check(allowed&&writes===1&&q('[data-remove-person]')&&!q('dialog test')&&clients[0].owner_id==='op','grant')
+  check(db.links.get('A')[0].name.includes('<test>'),'cache')
+ })
+ await closeCollab()
+ await inspect('Wspólne karty',async()=>{
+  work.navigate('Klienci')
+  q('[data-group="shared"]').click()
+  check(root.querySelectorAll('[data-customer]').length===1&&q('.co-badge')&&!q('test'),'list')
+  q('[data-clear]').click()
+ })
+ await inspect('Dostęp współpracownika',async()=>{
+  viewer=true;db.calendarOwner='second';clients[1].owner_id=clients[2].owner_id='second'
+  await CrmCollaboration.connect(db,colRpc)
+  work.open('A');await cmd('collaboration','')
+  check(q('.co-bar').textContent.includes('Udostępniono Ci'),'recipient bar')
+  check(!q('dialog [data-person]')&&!q('[data-remove-person]'),'recipient roster')
+  check(!q('[data-cmd=assignClient]'),'recipient assignment')
+  check(await db.checkShares()==='ok','existing')
+ })
+ await closeCollab()
+ await inspect('Autor notatki',async()=>{
+  work.open('A');await cmd('tab','Notatki')
+  check(q('[data-credit="NotatkaA1"]')?.textContent.includes('Doradca')&&!q('test'),'author')
+ })
+ await inspect('Historia współpracy',async()=>{
+  await cmd('cardHistory','')
+  check(q('dialog [data-log]').children.length===3&&q('dialog .life-diff')&&q('dialog').textContent.includes('termin, wykonanie')&&!q('dialog img'),'timeline')
+  allowed=false;check(await db.checkShares()==='revoked','revocation');allowed=true
+ })
+ await closeCollab()
+ await inspect('Odebranie dostępu',async()=>{
+  viewer=false;db.calendarOwner='op';clients[1].owner_id=clients[2].owner_id='op'
+  await CrmCollaboration.connect(db,colRpc)
+  work.open('A');await cmd('collaboration','')
+  q('[data-remove-person]').click()
+  check(writes===1&&allowed,'revoke confirmation')
+  q('[data-commit]').click();await tick()
+  check(!allowed&&writes===2&&!db.links.has('A'),'removed')
+ })
+ await inspect('Konflikt dostępu',async()=>{
+  staleGrant=true;chooseAdvisor()
+  q('[data-commit]').click();await tick()
+  check(!allowed&&writes===2&&q('dialog [role=status]').textContent.includes('odśwież')&&!q('[data-commit]'),'stale')
+ })
+ await closeCollab()
+ delete db.share;delete db.history;delete db.checkShares
+
+ const bell=document.querySelector('#nt-bell'),badge=bell.querySelector('span')
+ const inbox=Array.from({length:24},(_,n)=>({id:String(24-n),unread:n<21,stamp:ago,
+  actor:n===0?'Doradca <img>':'Test',message:n===0?'Dodano notatkę':'Zmieniono termin montażu',
+  category:n===0?'alertNotes':'alertInstall',customer:n===0?'Firma A <img> z wyjątkowo długą nazwą klienta':clients[1].name,
+  section:n===0?'Notatki':'Przegląd',client:n===0?'A':'B',investment:n===0?null:'B1'}))
+ let down=false,allow=true,gone=false,visited=null,marks=0
+ const mockInbox=async(url,method,p)=>{
+  check(url==='/rest/v1/rpc/crm_notifications'&&method==='POST','RPC')
+  if(down)throw Error('offline')
+  if(p.p_action==='read'||p.p_action==='unread'){
+   const item=inbox.find(r=>r.id===p.p_event)
+   if(!item)return {status:'gone'}
+   item.unread=p.p_action==='unread';marks++
+  }
+  if(p.p_action==='all')for(const row of inbox)if(Number(row.id)<=Number(p.p_event))row.unread=false
+  const page=inbox.filter(n=>(!p.p_before||Number(n.id)<Number(p.p_before))&&(!p.p_unread||n.unread))
+  return {status:'ok',top:inbox[0]?.id,count:inbox.filter(n=>n.unread).length,more:page.length>20,items:structuredClone(page.slice(0,20))}
+ }
+ const center=CrmNotifications.mount(mockInbox,async r=>{
+  if(!allow)return false
+  if(gone)return 'gone'
+  if(r){visited=r.client;work.open(r.client,r.investment||'',r.section)}
+  else{work.navigate('Ustawienia');tab('notifications')}
+  return true
+ })
+ const dialog=document.querySelector('#nt-center'),inside=s=>dialog.querySelector(s),press=async k=>{const target=inside('[data-nt="'+k+'"]');check(!!target,'missing '+k);await dialog.onclick({target});await tick()}
+ const checkPanel=()=>{
+  check(dialog.open,'dialog')
+  const box=rect(dialog)
+  check(box.left>=-1&&box.right<=innerWidth+1&&dialog.scrollWidth<=dialog.clientWidth+1,'dialog overflow')
+  for(const b of dialog.querySelectorAll('button')){
+   if(!yes(b))continue
+   const x=rect(b)
+   check(x.left>=-1&&x.right<=innerWidth+1&&b.scrollWidth<=b.clientWidth+2&&b.scrollHeight<=b.clientHeight+3,'control '+b.dataset.nt)
+   results.controls++
+  }
+ }
+ await inspect('Dzwonek',async()=>{
+  await tick();await center.refresh()
+  check(!badge.hidden&&badge.textContent==='21','badge')
+  check(inspectShell('bell','body>header button')===3,'header')
+  work.open('A');await bell.onclick()
+  checkPanel()
+  check(!inside('img')&&inside('.nt-client').textContent.includes('<img>'),'escaped')
+  check(dialog.querySelectorAll('.nt-row').length===20&&!inside('[data-nt=older]').hidden,'first page')
+ })
+ await inspect('Stronicowanie',async()=>{
+  await press('older');check(dialog.querySelectorAll('.nt-row').length===24&&inside('[data-nt=older]').hidden,'load more')
+  checkPanel()
+ })
+ await inspect('Przeczytane',async()=>{
+  await press('toggle');check(badge.textContent==='20'&&!inside('.nt-row').classList.contains('nt-new'),'mark read')
+  await press('toggle');check(badge.textContent==='21','undo')
+  await press('unread');check(inside('[data-nt=unread]').getAttribute('aria-pressed')==='true','unread filter')
+  checkPanel()
+ })
+ await inspect('Ochrona formularza',async()=>{
+  allow=false;await press('open')
+  check(dialog.open&&marks===2&&!visited,'cancel edit')
+  allow=true;gone=true;await press('open');gone=false
+  check(dialog.open&&marks===2&&inside('.nt-status').textContent.includes('niedostępna')===false&&inside('.nt-status').textContent.includes('dostępna'),'access lost')
+  checkPanel()
+ })
+ await inspect('Przejście do notatki',async()=>{
+  await press('open')
+  check(!dialog.open&&visited==='A'&&marks===3&&q('.client-head h1').textContent===clients[0].name,'open client')
+  check(q('.cx-tabs .cx-on').textContent.includes('Notatki'),'open tab')
+ })
+ await inspect('Wszystkie jako przeczytane',async()=>{
+  await bell.onclick();await press('unread')
+  inbox.unshift({...inbox[0],id:'25',unread:true})
+  await press('all')
+  check(badge.textContent==='1'&&inbox[0].unread&&dialog.querySelectorAll('.nt-row').length===1,'new event retained')
+  await press('all');check(badge.hidden&&inside('.nt-empty'),'empty')
+  checkPanel()
+ })
+ await inspect('Błąd i ponowienie',async()=>{
+  down=true;await press('list')
+  check(badge.textContent==='!'&&inside('.nt-status').textContent.includes('połączenie'),'offline')
+  down=false;await press('refresh')
+  check(!inside('.nt-empty')&&badge.hidden,'recovered')
+  checkPanel()
+ })
+ await inspect('Skrót do ustawień',async()=>{
+  await press('prefs')
+  check(!dialog.open&&q('.st [aria-current=page]').dataset.section==='notifications','settings')
+  check(root.querySelectorAll('.nt-choice').length===10&&q('[name=alertAccepted]').checked,'defaults')
+  q('[name=alertNotes]').click();await save()
+  check(db.settings.notifications.alertNotes===false&&db.settings.notifications.alertAccepted===true,'saved off')
+  q('[name=alertNotes]').click();await save()
+  check(db.settings.notifications.alertNotes===true,'saved on')
+ })
+ await inspect('Powiadomienia w trybie ciemnym',async()=>{
+  document.body.classList.add('pref-dark')
+  inbox[0].unread=true;await bell.onclick();checkPanel()
+  dialog.dispatchEvent(new Event('cancel',{cancelable:true}))
+  check(!dialog.open,'escape')
+  document.body.classList.remove('pref-dark')
+  center.destroy();check(!document.querySelector('#nt-center')&&badge.hidden,'cleanup')
+ })
+
+
+ await inspect('Notatka',async()=>{work.open('A');await cmd('activity','Notatka')})
+ await inspect('System',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceOpen','sysA2')})
+ await inspect('Wizyta',async()=>{work.open('A');await cmd('tab','Serwis');await cmd('serviceVisit','sysA1')})
+ await inspect('Nowy system',async()=>{work.open('A');await cmd('tab','Urządzenia');await cmd('serviceNew','A2');check(q('[name="period_months"]')?.value==="6","cycle")})
+ db.drafts={list:async()=>[]};db.catalogue=[['Pompa ciepła'],['Split'],['Klimatyzacja kanałowa']];db.readAcRates=()=>({})
+ const offer=scope=>openQuote(root,db,clients[0],{...investments[0],scope},null,()=>{},s=>String(s??''))
+ await inspect('heat',()=>offer(['Pompa ciepła']))
+ await inspect('quote',()=>offer(['Split','Pompa ciepła']))
+ await inspect('multi',()=>offer(['Multisplit','Klimatyzacja kanałowa','Rekuperacja','Inne']))
+ parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
+}
+const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
+const wrap='<!doctype html><meta charset="utf-8"><body><script>const sizes='+JSON.stringify(widths)+', results=[];function next(){const f=document.createElement("iframe");f.width=sizes.shift();f.height=920;f.style.border="0";f.srcdoc='+JSON.stringify(doc).replace(/</g,'\\u003c')+';document.body.replaceChildren(f)} window.onmessage=e=>{if(e.source!==document.querySelector("iframe")?.contentWindow)return;results.push(e.data);if(sizes.length)next();else document.body.textContent="MEASUREMENTS="+encodeURIComponent(JSON.stringify(results))+";END"};next()</script>'
+fs.writeFileSync('measure.html',wrap)
+const out=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--virtual-time-budget=90000','--dump-dom','file://'+process.cwd()+'/measure.html'],{encoding:'utf8',timeout:145000,maxBuffer:16000000})
+const data=out.match(/<body>MEASUREMENTS=([^;]+);END/)
+assert(data,'missing measurements')
+const rows=JSON.parse(decodeURIComponent(data[1]))
+for(const r of rows)console.log(JSON.stringify(r))
+assert.deepEqual(rows.map(r=>r.width),widths)
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===72&&!r.review.length&&r.controls>150))
