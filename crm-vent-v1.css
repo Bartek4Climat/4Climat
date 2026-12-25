@@ -94,3 +94,39 @@ dialog.cx.vn-zoom{box-sizing:border-box;width:min(940px,96vw);max-width:96vw;pad
  .cx.cb .cb-nav button{white-space:normal;padding:7px 3px;font-size:12px;min-width:0;line-height:1.2}
  .cx.cb .cb-nav button:last-child:nth-child(odd){grid-column:span 2}
 }
+
+/* Szczegóły central */
+.cx .vn-card .vn-profile{font-size:14px;line-height:1.55;color:#294a5e;min-width:0;margin:16px 0 8px;container-type:inline-size}
+.vn-profile .vn-profile-menu{display:grid;grid-template-columns:1fr 1.8fr 1fr;gap:3px;padding:4px;background:#edf3f6;border-radius:12px;position:sticky;top:0;z-index:2;scroll-margin-top:12px}
+.cx .vn-profile-menu button{min-width:0;box-shadow:none;border:0;border-radius:9px;color:#436071;background:transparent;white-space:normal;height:auto;padding:10px 3px;font-size:13px;font-weight:650;line-height:1.22}
+.cx .vn-profile-menu button[aria-pressed=true]{color:#006d65;background:#fff;box-shadow:0 1px 5px #123e561c}
+.cx .vn-profile-menu button:hover{color:#00655f}
+.cx .vn-profile-menu button:focus-visible,.vn-profile summary:focus-visible{outline:2px solid #00756c;outline-offset:1px}
+.cx .vn-card .vn-profile h3{margin:20px 0 9px;color:#0f3046;font-size:16px;letter-spacing:-.02em;line-height:1.35}
+.cx .vn-card .vn-profile p{margin:3px 0 0;color:inherit;line-height:1.56;font-size:14px}
+.cx .vn-card .vn-profile .vn-lead{margin:15px 0}
+.vn-profile .vn-highlights{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.vn-profile .vn-highlights span{font-size:13px;background:#eef8f7;color:#075b56;padding:9px 10px;border-radius:9px;display:flex;align-items:center;font-weight:650;line-height:1.35;font-variant-numeric:tabular-nums}
+.vn-profile ul{padding:0;margin:0;list-style:none}
+.vn-profile li{position:relative;padding-left:17px;margin:12px 0}
+.vn-profile li:before{content:'';position:absolute;top:8px;left:1px;width:7px;height:7px;border-radius:50%;background:#00877c}
+.vn-profile strong{color:#153449}
+.vn-profile aside{background:#f1f5f9;padding:12px 14px;border-radius:12px;margin:15px 0}
+.cx .vn-profile section{margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+.vn-profile dl{padding:0;margin:0}
+.vn-profile dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:10px;border-top:1px solid #e1eaef;padding:9px 0}
+.cx .vn-profile dl :is(dt,dd){margin:0;font-size:13px;line-height:1.45;text-align:left;color:#486475;overflow-wrap:anywhere}
+.cx .vn-profile dl dd{font-weight:620;color:#153449;font-variant-numeric:tabular-nums}
+.cx .vn-card .vn-profile details{margin:0;border:0;border-bottom:1px solid #dfe9ed;box-shadow:none;border-radius:0;padding:0 0 12px;background:white}
+.cx .vn-card .vn-profile summary{cursor:pointer;padding:13px 0 0;color:#153449;font-weight:650;font-size:14px;line-height:1.45;list-style-position:outside;margin-left:17px}
+.cx .vn-card .vn-profile summary::marker{color:#00756c}
+.cx .vn-card .vn-profile details p{margin:8px 0 0 17px}
+.vn-profile .vn-references{display:flex;flex-wrap:wrap;gap:7px 16px;margin:18px 0 10px}
+.cx .vn-profile .vn-references a{color:#006d65;text-decoration:underline;text-underline-offset:3px;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+@container(max-width:335px){
+ .cx .vn-profile-menu button{font-size:12px}
+ .vn-profile dl>div{grid-template-columns:1fr;gap:2px}
+ .vn-profile .vn-highlights span{font-size:12px;padding:8px}
+}
+@media(min-width:761px){.vn-profile .vn-profile-menu{top:-1px;box-shadow:0 -12px 0 10px white}}
+@media(max-width:760px){.vn-profile .vn-profile-menu{position:static}}

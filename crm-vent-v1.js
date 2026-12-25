@@ -95,6 +95,36 @@ const CrmVent=(()=>{
    })
   }catch{box.textContent='Nie udało się odczytać stawek. Ponów próbę.'}
  }
+ const technicalDomains=new Set(['thesslagreen.com','www.viessmann.pl','www.viessmann-projektant.pl','www.zehnder.pl','zehnder.hu','www.zehnder.ee','zehnder.lt','eprel.ec.europa.eu'])
+ function details(p,esc){
+  const d=p.detail
+  if(!p.device||d?.version!==1)return `<p>${esc(p.desc)}</p><div class="vn-tags">${facts(p,esc)}</div>`
+  const refs=d.sources.map(([label,href])=>{
+   try{
+    const u=new URL(href)
+    if(u.protocol==='https:'&&technicalDomains.has(u.hostname))return `<a target="_blank" rel="noopener noreferrer" href="${esc(u.href)}">${esc(label)} ↗</a>`
+   }catch{}
+   return ''
+  }).join('')
+  const features=d.highlights.map(([label,body])=>`<li><strong>${esc(label)}</strong><p>${esc(body)}</p></li>`).join('')
+  const groups=d.specs.map(([heading,...rows])=>`<section><h3>${esc(heading)}</h3><dl>${rows.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`).join('')
+  const faq=d.faq.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')
+  return `<div class="vn-profile">
+   <div class="vn-profile-menu" role="group" aria-label="Informacje o urządzeniu">
+    <button type="button" data-profile="overview" aria-pressed="true">Opis</button>
+    <button type="button" data-profile="specs" aria-pressed="false">Dane techniczne</button>
+    <button type="button" data-profile="answers" aria-pressed="false">Pytania</button>
+   </div>
+   <div data-content="overview"><p class="vn-lead">${esc(p.desc)}</p>
+    <div class="vn-highlights">${p.params.slice(0,4).map(v=>`<span>${esc(v)}</span>`).join('')}</div>
+    <h3>Co wyróżnia ten model?</h3><ul>${features}</ul>
+    ${d.opts?`<aside><strong>Przy wycenie</strong><p>${esc(d.opts)}</p></aside>`:''}
+   </div>
+   <div data-content="specs" hidden>${groups}</div>
+   <div data-content="answers" hidden>${faq}</div>
+   <div class="vn-references">${refs}</div>
+  </div>`
+ }
  async function panel(root,db,esc,pick,system=null,parts=false){
   root.classList.add('vn')
   root.innerHTML='<p role="status">Pobieranie katalogu rekuperacji…</p>'
@@ -109,7 +139,10 @@ const CrmVent=(()=>{
   const get=s=>root.querySelector(s),devs=all.filter(p=>p.device),byId=new Map(all.map(p=>[p.id,p]))
   const device=unit(system)
   const options=arr=>arr.map(([k,label])=>`<option value="${esc(k)}">${esc(label)}</option>`).join('')
-  const keys=new Map(all.map(p=>[p.id,normalize([p.brand,p.name,p.code,p.ean,p.section,p.compat,...p.params].join(' '))]))
+  const keys=new Map(all.map(p=>{
+   const details=p.detail?.specs?.flat(2)||[]
+   return [p.id,normalize([p.brand,p.name,p.code,p.ean,p.section,p.compat,...p.params,...details].join(' '))]
+  }))
   let chosen=null,more=24
   root.innerHTML=`<div class="vn-head"><div class="vn-tabs"><button type="button" data-dev>Urządzenia · ${devs.length}</button><button type="button" data-parts>Osprzęt · ${all.length-devs.length}</button></div><small>Ceny netto · bez rabatów sprzedażowych</small></div>
    ${!system&&db.setVentRate?'<details class="vn-rates"><summary>Rabaty zakupowe</summary><div></div></details>':''}
@@ -148,6 +181,16 @@ const CrmVent=(()=>{
    document.body.append(dlg);dlg.showModal()
   }
   card.addEventListener('click',e=>{if(e.target.closest('.vn-enlarge'))enlarge()})
+  card.addEventListener('click',e=>{
+   const b=e.target.closest('button[data-profile]')
+   if(!b)return
+   const menu=b.parentElement
+   const top=menu.parentElement.getBoundingClientRect().top-card.getBoundingClientRect().top
+   card.querySelectorAll('[data-profile]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))
+   card.querySelectorAll('[data-content]').forEach(x=>x.hidden=x.dataset.content!==b.dataset.profile)
+   if(!matchMedia('(max-width:760px)').matches)card.scrollTop=Math.max(0,card.scrollTop+top-16)
+   else if(menu.getBoundingClientRect().top<0)menu.scrollIntoView({block:'start'})
+  })
   let generation=0
   async function loadPictures(rows){
    const gen=++generation
@@ -176,7 +219,7 @@ const CrmVent=(()=>{
     ${warning(p,esc)}${mismatch?'<div class="vn-note">Osprzęt nie pasuje do centrali w tym systemie.</div>':''}
     <div class="vn-buttons"><button type="button" data-use class="cx-main" ${locked||mismatch?'disabled':''}>${locked?'Do weryfikacji':mismatch?'Niezgodny osprzęt':system?'Dodaj do systemu':'Utwórz ofertę'}</button>
     ${p.device&&!system?'<button type="button" data-related>Dobierz osprzęt</button>':''}</div>
-    <p>${esc(p.desc)}</p><div class="vn-tags">${facts(p,esc)}</div>
+    ${details(p,esc)}
     <small>${esc(sources[p.brand])} · str. ${p.pages.join(', ')}${p.ean?' · EAN '+esc(p.ean):''}</small>`
    get('[data-use]').onclick=async e=>{
     if(mismatch||blocked(p))return
@@ -202,13 +245,15 @@ const CrmVent=(()=>{
    get('[data-section]').hidden=get('[data-fit]').hidden=!parts
    get('[data-recovery]').hidden=parts
    const words=search.value.split(/\s+/).map(normalize).filter(Boolean)
+   const energy=search.value.match(/energy\s*(\+{1,2})/i)?.[1]
    const d=byId.get(fit.value)
    const today=datePL()
    if(today!==currentDay)return panel(root,db,esc,pick,system,parts)
    const result=all.filter(p=>{
     if(parts===!!p.device||brand.value&&p.brand!==brand.value)return false
+    if(energy&&!p.name.endsWith('Energy'+energy))return false
     if(parts&&(section.value&&p.section!==section.value||d&&!matches(p,d)))return false
-    if(!parts&&recovery.value&&/wilgo|entalpiczn/i.test(p.params.join(' '))!==(recovery.value==='humidity'))return false
+    if(!parts&&recovery.value&&(p.detail?.humidity??/wilgo|entalpiczn/i.test(p.params.join(' ')))!==(recovery.value==='humidity'))return false
     return words.every(w=>keys.get(p.id).includes(w))
    })
    if(!extend){more=24;list.scrollTop=0}
