@@ -936,13 +936,31 @@ async function tests(){
  parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
 }
 const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
-const wrap='<!doctype html><meta charset="utf-8"><body><script>const sizes='+JSON.stringify(widths)+', results=[];function next(){const f=document.createElement("iframe");f.width=sizes.shift();f.height=f.width==1366?720:f.width==1024?640:920;f.style.border="0";f.srcdoc='+JSON.stringify(doc).replace(/</g,'\\u003c')+';document.body.replaceChildren(f)} window.onmessage=e=>{if(e.source!==document.querySelector("iframe")?.contentWindow)return;results.push(e.data);if(sizes.length)next();else document.body.textContent="MEASUREMENTS="+encodeURIComponent(JSON.stringify(results))+";END"};next()</script>'
+const wrap='<!doctype html><meta charset="utf-8"><body><script>const sizes='+JSON.stringify(widths)+', results=[];function next(){const f=document.createElement("iframe");f.width=sizes.shift();f.height=f.width==1366?720:f.width==1024?640:920;f.style.border="0";f.srcdoc='+JSON.stringify(doc).replace(/</g,'\\u003c')+';document.body.replaceChildren(f)} window.onmessage=e=>{if(e.source!==document.querySelector("iframe")?.contentWindow)return;console.log("CRMTEST="+encodeURIComponent(JSON.stringify(e.data))+";END");results.push(e.data);if(sizes.length)next();else document.body.textContent="MEASUREMENTS="+encodeURIComponent(JSON.stringify(results))+";END"};next()</script>'
 fs.writeFileSync('measure.html',wrap)
-const out=execFileSync('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--virtual-time-budget=90000','--dump-dom','file://'+process.cwd()+'/measure.html'],{encoding:'utf8',timeout:145000,maxBuffer:16000000})
-const data=out.match(/<body>MEASUREMENTS=([^;]+);END/)
-assert(data,'missing measurements')
-const rows=JSON.parse(decodeURIComponent(data[1]))
-for(const r of rows)console.log(JSON.stringify(r))
+// Wait for real image decoding and canvas encoding, independent of the virtual clock.
+const {spawn}=require('node:child_process')
+const profile=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'prices-'))
+const chrome=spawn('google-chrome',['--headless','--disable-gpu','--disable-background-networking','--no-first-run','--disable-dev-shm-usage','--enable-logging=stderr','--user-data-dir='+profile,'file://'+process.cwd()+'/measure.html'],{stdio:['ignore','ignore','pipe']})
+const rows=[]
+const timer=setTimeout(()=>{console.error('Timeout at width',widths[rows.length]);chrome.kill();process.exitCode=1},200000)
+let pending=''
+chrome.stderr.setEncoding('utf8')
+chrome.stderr.on('data',data=>{
+  const parts=(pending+data).split('\n');pending=parts.pop()
+  for(const s of parts){
+   const match=s.match(/CRMTEST=([^;]+);END/)
+   if(!match){if(s.includes('CONSOLE')&&s.includes('Uncaught'))console.warn(s.slice(0,200));continue}
+   const r=JSON.parse(decodeURIComponent(match[1]))
+   console.log(JSON.stringify(r));rows.push(r)
+   if(rows.length===widths.length){
+    clearTimeout(timer);chrome.kill()
+    try{
 assert.deepEqual(rows.map(r=>r.width),widths)
 assert(rows.find(t=>t.width===1280)?.testPdf>150000)
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
+    }catch(e){console.error(e);process.exitCode=1}
+   }
+  }
+ })
+chrome.on("close",()=>{clearTimeout(timer);if(rows.length!==widths.length){console.error("Incomplete tests",rows.length);process.exitCode=1}})
