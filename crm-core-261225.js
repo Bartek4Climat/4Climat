@@ -933,7 +933,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const format=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('pl-PL'):'brak daty'
  const price=p=>'<div class="cb-money"><span>Katalog netto<b>'+C.money(p.cena_kat)+'</b></span><span>Rabat<b>'+C.num(p.discount)+'%</b></span><span>Sprzedaż netto<b>'+C.sale(p)+'</b></span></div>'
  root.innerHTML='<div class="cx cb"><div class="cb-heading"><div><h1>Katalog produktów</h1><p data-total></p></div><div class="cb-actions"><button data-multi type="button">Dobierz Multi Split</button>'+(manage?btn('new','+ Dodaj produkt','cx-main'):'')+'</div></div>'+
-  '<div class="cb-nav">'+[['list','Produkty'],...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
+  '<div class="cb-nav">'+[['list','Produkty'],...(db.loadVent?[['vent','Rekuperacja']]:[]),...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<p data-status role="status" hidden></p><div data-panel></div><dialog></dialog></div>'
  const app=el('.cb'),panel=el('[data-panel]'),status=el('[data-status]')
  app.addEventListener('error',e=>{
@@ -963,6 +963,12 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function switchTo(t){
   tab=t;nav();message('')
+  el('.cb-actions').hidden=t==='vent'
+  if(t==='vent'&&db.loadVent){
+   el('[data-total]').textContent='Rekuperacja · centrale i osprzęt'
+   panel.innerHTML='<section></section>'
+   return CrmVent.panel(panel.firstChild,db,esc,p=>pick({ventProduct:p}))
+  }
   if(t==='library'&&db.materials){panel.innerHTML='<section data-library></section>';el('[data-total]').textContent='Materiały dla klientów · PDF';return CrmMaterials.panel(el('[data-library]'),db.materials,esc)}
   if(t==='work')return services()
   if(t==='rules')return rules()
@@ -3415,7 +3421,7 @@ const Quote = (()=>{
  const variant=(n,scope=[])=>({name:'Wariant '+n,systems:scope.map(system)})
  function rows(s){
   const [name,base,limit,cost]=s.tariff||rates[s.rate]
-  const items=s.items.map((i,sourceIndex)=>({...i,sourceIndex,amount:Math.round(cents(i.price)*Math.round(i.qty*100)*(10000-cents(i.discount)-cents(i.extra))/1000000)}))
+  const items=s.items.map((i,sourceIndex)=>({...i,sourceIndex,amount:Math.round(cents(i.price)*Math.round(i.qty*100)*(i.vent?10000:10000-cents(i.discount)-cents(i.extra))/1000000)}))
   const result=items.filter(i=>i.device)
   if(s.rate!==7)result.push({name:s.rate===6?(s.type==='Pompa ciepła'?mount:'Montaż i uruchomienie'):mountName(s.rate,name,limit),qty:1,unit:'kpl.',amount:cents(s.rate===6?s.install:base)})
   if(limit&&s.length>limit){
@@ -3468,7 +3474,7 @@ const Quote = (()=>{
   return ''
  }
  function systemIssue(s){
-  return s.type==='Pompa ciepła'?Pumps.problem(s):acProblem(s)
+  return s.type==='Rekuperacja'?CrmVent.problem(s):s.type==='Pompa ciepła'?Pumps.problem(s):acProblem(s)
  }
  function breakdown(v,vat){
   const sums=total(v,vat)
@@ -3488,11 +3494,11 @@ const Quote = (()=>{
   const items=[],missing=[],sums=breakdown(v,vat)
   for(const s of v.systems){
    const hp=s.type==='Pompa ciepła'
-   if(!hp&&!['Split','Multisplit'].includes(s.type)||systemIssue(s)||!s.items.some(t=>t.device||t.component))return null
+   if(!hp&&!['Split','Multisplit','Rekuperacja'].includes(s.type)||systemIssue(s)||!s.items.some(t=>t.device||t.component))return null
    for(const row of s.items.filter(t=>t.device||t.component)){
-    const p=row.card||row.multi||row.pump||(row.component?{marka:row.brand,cena_kat:row.catalogPrice}:null)
+    const p=row.card||row.multi||row.pump||(row.component||row.vent?{marka:row.brand,cena_kat:row.catalogPrice}:null)
     const brand=String(p?.marka||'').trim().toUpperCase()
-    const discount=rates.get(brand)
+    const discount=rates.get(row.vent?'vent|'+brand:brand)
     if(!p||!(p.cena_kat>0)||!validNumber(p.cena_kat)||!validNumber(discount)||discount>=100){
      missing.push(row.name);continue
     }
@@ -3821,7 +3827,7 @@ function quotePages(q,no,esc,components=[],catalog){
  const sheets=[],cards=[],destinations=[]
  const band=(l,r)=>`<div class="qp-band"><b>${esc(l)}</b><strong>${esc(r)}</strong></div>`
  const all=q.variants.flatMap(v=>v.systems)
- const current=q.hpTerms===2
+ const current=q.hpTerms===2||CrmVent.has(q)
  const isPump=s=>s.type==='Pompa ciepła'&&(!current||s.items.some(t=>t.device))
  const categoryName=s=>s.type==='Multisplit'?'Multi Split':s.type==='Pompa ciepła'&&!isPump(s)?'Komponenty i prace':s.type
  const types=[...new Set(all.map(categoryName))]
@@ -3861,7 +3867,7 @@ function quotePages(q,no,esc,components=[],catalog){
    const back=sheets.length+2
    if(!current||weight<=21)summary+=`<div class="qp-list"><a href="#card-${id}">${esc(label)} <span>Karta produktu · str. <i data-sheet="${id}"></i> →</span></a>${lineBlock(lines,position)}</div>`
    const product=s.items.find(r=>r.device)||s.items[0],image=linePhotoKey(product)||product.photo
-   const spec=product.card?splitSpec(product.card,esc):quoteSpec(image),title=product.named?product.name:spec?.title||Quote.lineName(product)
+   const spec=product.vent?null:product.card?splitSpec(product.card,esc):quoteSpec(image),title=product.named?product.name:spec?.title||Quote.lineName(product)
    const link=r=>Q.productUrl(r.url)?`<a href="${esc(Q.productUrl(r.url))}" target="_blank" rel="noopener noreferrer">Opis na stronie producenta　›</a>`:''
    const single=v.systems.length===1
    const pump=product.pump&&Pumps.printCard(product.pump,esc,lines,components,current)
@@ -3949,22 +3955,22 @@ function quotePages(q,no,esc,components=[],catalog){
    }
    const series=title
    const moreParts=[]
-   if(lines.some(t=>t.component)&&detail.length>(pump?2:5)){
+   if(product.vent?detail.length>3:lines.some(t=>t.component)&&detail.length>(pump?2:5)){
     while(detail.length)moreParts.push(detail.splice(0,6))
    }
    destinations.push({name:room||s.type,next:moreParts.length?{label:'Zakres dostawy i prac'}:v.systems[i+1]})
 
    const warranty=isPump(s)?esc(product.pump?.warranty||pumpWarranty(product.pump?.marka||product.brand||product.marka)):spec?.warranty
    const service=isPump(s)?esc(product.pump?.service||'Wymagany jeden przegląd serwisowy w roku'):spec?.service
-   cards.push(`<div class="qc${pump?' hp-print'+(detail.length||pump?.compact?' hp-tight':''):''}"><h3>System ${i+1} z ${v.systems.length}　 /　 ${esc(current?categoryName(s):s.type)}</h3><h2>${esc(room||pump?.title||(product.card?offerName(product):title))}</h2>
+   cards.push(`<div class="qc${pump?' hp-print'+(detail.length||pump?.compact?' hp-tight':''):''}"><h3>System ${i+1} z ${v.systems.length}　 /　 ${esc(current?categoryName(s):s.type)}</h3><h2>${esc(room||product.vent?.name||pump?.title||(product.card?offerName(product):title))}</h2>
    <div class="qc-note">${range}　 ·　 ${pump&&s.rate===6?Pumps.mount:installation}</div>
    <div class="qp-hero">
    ${image&&quoteAssets[image]&&Object.hasOwn(quoteAssets,image)?'<img referrerpolicy="no-referrer" class="qp-device" alt="" src="'+quoteAssets[image]+'">':''}
-   <div><b>${esc(product.component?product.code:pump?(room?pump.title:pump.heading):series)}</b>
+   <div><b>${esc(product.vent?[product.brand,room&&product.vent.name,product.code].filter(Boolean).join(' · '):product.component?product.code:pump?(room?pump.title:pump.heading):series)}</b>
    ${pump?pump.hero:spec?'<p>'+spec.model+'</p><p>Moc chłodnicza　·　'+(spec.power||'5,0')+' kW</p>':''}${!product.named&&product.card?.color?'<p>Kolor　·　'+esc(product.card.color)+'</p>':''}${link(product)}</div></div>
-   ${pump?pump.body:spec?spec.html:quoteFeatures(image,esc)}
+   ${product.vent?CrmVent.print(product.vent,esc):pump?pump.body:spec?spec.html:quoteFeatures(image,esc)}
    ${detail.length?'<h3>'+(spec&&!q.details?'Pozostałe pozycje':'Zakres dostawy i prac')+'</h3>':''}${detail.map(r=>`<div class="qp-row"><span>${esc(offerName(r))} ${r!==lines[0]?link(r):''}</span><b>${r.qty} ${esc(r.unit)}${q.details?' × '+M(Math.round(r.amount/r.qty))+' netto':''}</b></div>`).join('')}</div>
-   <div class="qp-end">${current&&s.type==='Pompa ciepła'&&!isPump(s)?'<div class="qc-guarantee">Warunki gwarancji zgodnie z dokumentacją dostarczonych elementów.</div>':guaranteeBox(s,warranty,service)}
+   <div class="qp-end">${((current&&s.type==='Pompa ciepła'&&!isPump(s))||(product.vent&&!product.device))?'<div class="qc-guarantee">Warunki gwarancji zgodnie z dokumentacją dostarczonych elementów.</div>':guaranteeBox(s,warranty,service)}
    ${band((room||(current?categoryName(s):s.type))+'　 /　 '+M(sum.gross)+' brutto',v.name+'　 /　 '+M(total.gross)+' brutto')}<div class="qc-nav"><a href="#page-${back}">‹　Zestawienie kosztów</a>__NEXT_CARD__</div></div>`)
    moreParts.forEach((batch,j)=>{
     destinations.push({name:'Zakres dostawy i prac',next:j+1<moreParts.length?{label:'Kolejne pozycje'}:v.systems[i+1]})
@@ -4376,7 +4382,7 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
  return {...t,name,photo:photo||t.photo,[field]:product}
 }
 function mailDescription(t){
- const full=String(t.card?.opis||t.multi?.desc||t.pump?.specs?.opis||t.pump?.opis||'').trim()
+ const full=String(t.vent?.desc||t.card?.opis||t.multi?.desc||t.pump?.specs?.opis||t.pump?.opis||'').trim()
  const short=(t.card||t.multi||t.pump)?.mailText?.trim()
  if(t.pump?.specs?.typ==='Nie oferować'||/^Nie oferować/i.test(full||short||''))return ''
  if(full)return full
@@ -4914,9 +4920,10 @@ async function crmPrintArt(){
  if(!quoteAssets['raty.jpg'])throw Error('print-art')
 }
 async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
- if(db.ensurePhotos||!quoteAssets['raty.jpg']){
+ const ventMedia=db.ventPhotos&&(CrmVent.has(record?.quote)||CrmVent.has(resumed?.payload)||seed?.ventProduct)
+ if(db.ensurePhotos||ventMedia||!quoteAssets['raty.jpg']){
   root.innerHTML='<div class="cx" role="status">Przygotowuję ofertę…</div>'
-  try{await Promise.all([db.ensurePhotos?.(),quoteAssets['raty.jpg']||crmPrintArt()])}catch{
+  try{await Promise.all([db.ensurePhotos?.(),ventMedia&&db.ventPhotos(),quoteAssets['raty.jpg']||crmPrintArt()])}catch{
    root.innerHTML='<div class="cx">Nie udało się pobrać materiałów do oferty. <button>Ponów próbę</button> <button>Wróć</button></div>'
    root.querySelector('button').onclick=()=>quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory)
    root.querySelector('button:last-child').onclick=back
@@ -4931,6 +4938,7 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  try{
   const rows=await db.drafts.list(x.id)
   if(rows.length){
+   if(rows.some(r=>CrmVent.has(r.payload)))await db.ventPhotos?.()
    root.innerHTML='<div class="cx"><article><h2>Twoje szkice · '+esc(x.title)+'</h2>'+rows.map((r,i)=>'<p><button data-load="'+i+'">Wznów · '+esc(r.payload.title)+' · '+esc(new Date(r.updated_at).toLocaleString("pl-PL"))+' · warianty '+r.payload.variants.length+'</button></p>').join('')+'<button class="cx-main" data-start>Nowa oferta</button> <button data-close>Wróć</button></article></div>'
    root.querySelector('[data-close]').onclick=back
    root.querySelector('[data-start]').onclick=()=>openQuote(root,db,c,x,null,back,esc,seed)
@@ -5027,13 +5035,15 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   const hp=s.type==='Pompa ciepła',hasPump=hp&&s.items.some(t=>t.device)
   const hasSplit=s.type==='Split'&&s.items.some(t=>t.device)&&s.rate!==7
   const indoor=s.items.filter(t=>t.multi&&!t.multi.out).length
-  const available=s.type!=='Multisplit'&&catalogue.some(row=>row[0]===s.type)
+  const vent=s.type==='Rekuperacja'
+  const available=!vent&&s.type!=='Multisplit'&&catalogue.some(row=>row[0]===s.type)
   const profiles=Q.rates.map(([n,p],j)=>[j,j===6&&s.type==='Pompa ciepła'?'Montaż pompy ciepła':j===6&&s.type==='Rekuperacja'?'Montaż rekuperacji':(j<=2?Q.mountName(j,n,Q.rates[j][2]):n)+(p?' · '+p+' zł':'')]).filter(([j])=>j>=6||(s.type==='Split'&&j<3)||(s.type==='Multisplit'&&j>=3&&j<6&&(!indoor||j===Q.multiRate(indoor)||j===s.rate)))
   return `<article data-system="${i}"><div class="cx-row"><h2>${i+1}. ${esc(s.type)}</h2><div class="cx-buttons">${btn('Kopiuj system','copySys',i)}${btn('Usuń','delSys',i)}</div></div>
-  ${s.type==='Multisplit'&&!s.label?'':field(s,'label',hp?'Opis systemu (opcjonalnie)':'Pomieszczenie','text',hp?'placeholder="np. Budynek główny"':'placeholder="np. Salon"')}
+  ${s.type==='Multisplit'&&!s.label?'':field(s,'label',hp||vent?'Opis systemu (opcjonalnie)':'Pomieszczenie','text',hp||vent?'placeholder="np. Budynek główny"':'placeholder="np. Salon"')}
   ${hp&&s.rate===6?'<small>Połączenie jednostek do 6 m · podłączenie do rozdzielnicy do 5 m. Komponenty wybierasz ręcznie.</small>':''}
 
   <h3>Urządzenia i prace</h3>
+  ${vent&&db.loadVent?'<div class="cx-buttons">'+btn(s.items.some(t=>t.device)?'Wybierz centralę':'+ Dodaj centralę','vent',i,'cx-main')+btn('+ Dobierz osprzęt','ventParts',i)+'</div><small>Ceny katalogowe netto · bez rabatów sprzedażowych</small>':''}
   ${s.type==='Multisplit'?btn(s.multiBrand?'Zmień zestaw Multi Split':'Dobierz zestaw Multi Split','multi',i,'cx-main')+'<p>'+esc(s.multiBrand?'Producent · '+s.multiBrand:'Wybierz agregat i jednostki do poszczególnych pomieszczeń.')+'</p>':''}
   ${s.items.some(t=>t.multi)?'<details><summary>Gwarancja i serwis · '+esc(s.multiWarranty||'Uzupełnij gwarancję')+' · '+esc(s.multiService||'Uzupełnij przeglądy')+'</summary><div class="q-fields">'+field(s,"multiWarranty","Gwarancja urządzeń Multi Split","text","required")+field(s,"multiService","Wymagane przeglądy w roku","text","required")+'</div></details>':''}
   ${s.items.map((it,j)=>`<div class="q-item" data-item="${j}"><div class="cx-row"><b>${esc(it.component?it.brand+' · '+it.code:it.brand||'Pozycja '+(j+1))}</b>${it.multi?esc(it.multi.kod):btn('Usuń pozycję','delItem',i+':'+j)}</div>
@@ -5044,11 +5054,11 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   ${it.card&&splitConflict(it.card)?'<p class="price-alert">Netto w źródle · '+M(Math.round(it.card.cena_netto*100))+'. Wycena korzysta z ceny katalogowej i rabatu. Sprawdź różnicę.</p>':''}
   ${it.pump?'<details><summary>'+esc(Pumps.name(it.pump))+' · '+esc(it.pump.kod)+'</summary>'+Pumps.facts(it.pump,esc)+'</details>':''}
   ${it.multi?'<details><summary>Karta urządzenia · '+esc(it.multi.kod)+'</summary>'+Multi.card(it.multi,esc,true)+'</details>':''}
-  ${descriptionView(it)}
+  ${it.vent?CrmVent.item(it,esc):descriptionView(it)}
   ${it.kind?manualFields(it):field(it,'name',it.named?'Nazwa w ofercie':'Nazwa urządzenia lub usługi','text',it.named?'readonly':'required')}
   ${it.device?field(it,'url','Strona produktu u producenta (opcjonalnie)','url','placeholder="https://…"'):''}
-  <div class="q-fields">${field(it,'qty','Ilość','number',it.multi||hasSplit&&it.device&&+it.qty===1?'readonly':'required')}${field(it,'unit','Jedn.','text','required')}${field(it,'price','Netto / jedn. (zł)','number','required')}
-  ${it.device||it.component?field(it,'discount','Rabat (%)','number','required')+field(it,'extra','Dodatkowy (pp)','number','required'):''}</div>
+  <div class="q-fields">${field(it,'qty','Ilość','number',it.multi||hasSplit&&it.device&&+it.qty===1?'readonly':'required')}${field(it,'unit','Jedn.','text',it.vent?'readonly':'required')}${field(it,'price','Netto / jedn. (zł)','number',it.vent?'readonly':'required')}
+  ${!vent&&(it.device||it.component)?field(it,'discount','Rabat (%)','number','required')+field(it,'extra','Dodatkowy (pp)','number','required'):''}</div>
   <small data-sub></small></div>`).join('')}
 
   <div class="cx-buttons quote-actions">${hasPump?btn('+ Kolejna pompa','add',Q.types.indexOf('Pompa ciepła')):hasSplit?btn("+ Kolejne pomieszczenie","nextSplit",i,"cx-main"):available?btn("+ Dodaj urządzenie","pickDevice",i,"cx-main"):""}
@@ -5385,7 +5395,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
     const previous=estimates.get(v)
     const entry=previous?.noInstall===noInstall?previous:{materials:previous?.materials??0,labor:noInstall?0:'',noInstall}
     estimates.set(v,entry)
-    detail=error?'':!costs?'<p>Rentowność wymaga urządzeń Split, Multi Split lub pomp ciepła i ich komponentów z katalogu.</p>':
+    detail=error?'':!costs?'<p>Do obliczenia rentowności wybierz w katalogu urządzenia lub osprzęt do klimatyzacji, pomp ciepła bądź rekuperacji.</p>':
      costs.missing?'<p>Brak ceny katalogowej lub rabatu dla pozycji · '+esc(costs.missing.join(', '))+'</p>':
      '<div class="q-numbers">'+label('Sprzedaż netto',costs.net)+label('Zakup urządzeń netto',costs.purchase)+'</div>'+
      '<details><summary>Koszty zakupu i rabaty</summary>'+costs.items.map(p=>'<div>'+esc(p.name)+' × '+p.qty+' · rabat '+p.discount+'% · '+M(p.cost)+'</div>').join('')+'</details>'+
@@ -5443,6 +5453,9 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    return
   }
   if(op==='refreshClient'&&!locked){q.client=offerSnapshot(c,x);draw();return}
+  if((op==='vent'||op==='ventParts')&&!locked&&db.loadVent){
+   return CrmVent.picker(db,esc,v.systems[i],op==='ventParts',draw)
+  }
   if(op==='multi'){
    const s=v.systems[i]
    if(s.items.some(t=>t.device&&!t.multi)&&!confirm('Zastosowanie zestawu zastąpi ręcznie wpisane urządzenia. Prace dodatkowe pozostaną.'))return
@@ -5576,11 +5589,15 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    if(fresh)q.subtitle=type
   }
  }else if(seed){
-  const v=selected(),s=Q.system(seed.hp||seed.component?'Pompa ciepła':seed.multiSet?'Multisplit':'Split')
+  const v=selected(),s=Q.system(seed.ventProduct?'Rekuperacja':seed.hp||seed.component?'Pompa ciepła':seed.multiSet?'Multisplit':'Split')
   if(!v.systems.some(t=>t.items.length)){
    v.systems=[s];q.subtitle=s.type;q.title=x.title
   }else v.systems.push(s)
-  if(seed.component){s.rate=7;s.install=0;Parts.add(s,seed)}
+  if(seed.ventProduct){
+   if(!seed.ventProduct.device){s.rate=7;s.install=0}
+   CrmVent.add(s,seed.ventProduct)
+  }
+  else if(seed.component){s.rate=7;s.install=0;Parts.add(s,seed)}
   else if(seed.multiSet)applyMulti(s,seed)
   else{
   s.rate=seed.hp?6:tariff(seed)
@@ -6161,7 +6178,7 @@ function caseWorkspace(root,db){
    b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Wczytuję…'
    try{
     if(protocol)await crmScript(crmFiles.extra.fonts)
-    else await Promise.all([db.ensurePhotos?.(),crmScript(crmFiles.extra.salon)])
+    else await Promise.all([db.ensurePhotos?.(),CrmVent.has(db.actions.find(a=>a.id===key)?.quote)&&db.ventPhotos?.(),crmScript(crmFiles.extra.salon)])
    }catch{
     if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
     return
@@ -6228,8 +6245,8 @@ function caseWorkspace(root,db){
    b.disabled=true;b.textContent='Tworzę PDF…'
    try{
     let missing=0
-    if(db.ensurePhotos){
-     await db.ensurePhotos()
+    if(db.ensurePhotos||CrmVent.has(a.quote)){
+     await Promise.all([db.ensurePhotos?.(),CrmVent.has(a.quote)&&db.ventPhotos?.()])
      if(!b.isConnected)return
     }
     const pdf=await automaticOfferPdf(a,esc,Parts.rows(db),()=>b.isConnected,n=>missing=n,undefined,quoteCatalog(db.catalogRows))
@@ -6364,10 +6381,13 @@ async function loadTeam(target=null){
  db.readCrews=readCrews
  db.contractors=contractors
  db.manageCrews=manager
+ CrmVent.connect(db,pages,request,manager&&shared.manage===true,keepCatalogImage,()=>!!session&&workspace===owner)
  if(db.manageCrews&&shared.manage===true)db.readAcRates=async()=>{
   const values=await request('/rest/v1/ac_purchase_rates?select=brand,discount_pct')
   if(!values.length)throw Error('rates')
-  return new Map(values.map(row=>[row.brand,Number(row.discount_pct)]))
+  const all=new Map(values.map(row=>[row.brand,Number(row.discount_pct)]))
+  for(const row of await db.ventRates())all.set('vent|'+row.brand.toUpperCase(),Number(row.discount_pct))
+  return all
  }
  if(db.manageCrews&&shared.manage===true)db.settle=(p_job,p_mode,p_data={})=>request('/rest/v1/rpc/crm_settle','POST',{p_job,p_mode,p_data})
  db.saveCrew=async(c,row)=>{

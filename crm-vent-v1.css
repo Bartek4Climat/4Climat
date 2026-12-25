@@ -1,0 +1,64 @@
+/* Rekuperacja */
+.cb .cb-actions[hidden],.vn [hidden]{display:none!important}
+.vn,.vn-modal{--vn-edge:#d6e5e9;--vn-accent:#00756c;--vn-text:#122f43;--vn-muted:#506c7a;--vn-soft:#eef8f7;color:var(--vn-text);min-width:0}
+dialog.cx.vn-modal{width:min(1080px,96vw);height:auto;max-height:94dvh;padding:20px 24px;border:1px solid var(--vn-edge);border-radius:20px;margin:auto;background:white;overflow:auto;overscroll-behavior:contain}
+.vn-modal::backdrop{background:#102e4370;backdrop-filter:blur(4px)}
+.vn-head,.vn-tabs,.vn-buttons,.vn-tags,.vn-rates form{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.vn-head{justify-content:space-between;margin:9px 0}
+.vn-head h2{margin:0}
+.vn-tabs{border-radius:13px;background:#edf3f6;gap:2px;padding:4px}
+.cx .vn-tabs button,.cx .vn [data-clear]{border:0;background:transparent;color:var(--vn-muted);box-shadow:none;padding:9px 13px;font-size:13px}
+.cx .vn-tabs button[aria-pressed=true]{color:var(--vn-accent);background:white;box-shadow:0 2px 6px #173e5514}
+.vn .vn-filter,.vn-grid{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:12px;min-width:0}
+.vn label,.vn-grid>*{min-width:0}
+.vn label{font-size:13px}
+.vn [data-fit]{display:grid;gap:4px;margin-top:10px}
+.cx .vn :is(select,input){width:100%;margin:4px 0 0;min-width:0;max-width:100%;height:42px;font-size:14px}
+.vn .vn-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:18px}
+.vn .vn-list,.vn .vn-card{max-height:min(65vh,740px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+.vn-modal .vn-list,.vn-modal .vn-card{max-height:54vh}
+.cx .vn-list button[data-product]{width:100%;padding:12px;display:grid;grid-template-columns:68px minmax(0,1fr) auto;align-items:center;gap:13px;text-align:left;background:white;border-radius:14px;border:1px solid var(--vn-edge);color:var(--vn-text);font-size:14px;line-height:1.35;margin:0 0 8px;box-shadow:none;white-space:normal;height:auto}
+.cx .vn-list button[data-product]:hover,.cx .vn-list button[data-product][aria-pressed=true]{background:var(--vn-soft);border-color:var(--vn-accent)}
+.cx .vn-list button[data-product][aria-pressed=true]{box-shadow:inset 3px 0 var(--vn-accent)}
+.vn-list img,.vn-list .vn-empty{width:68px;height:60px;border-radius:9px;object-fit:contain;background:white;padding:3px}
+.vn-list b{display:block;margin:4px 0;overflow-wrap:anywhere}
+.vn-list strong,.vn-price strong{color:var(--vn-accent);font-variant-numeric:tabular-nums}
+.vn-list strong{white-space:nowrap}
+.cx .vn small,.vn-empty{color:var(--vn-muted);font-size:12px;line-height:1.45;font-weight:500;display:block}
+.vn-empty{display:grid;place-items:center;text-align:center}
+.cx .vn article.vn-card{border:1px solid var(--vn-edge);border-radius:18px;padding:20px;box-shadow:0 4px 16px #163c5808;background:white;margin:0;overflow-wrap:anywhere}
+.cx .vn-card h2{font-size:21px;letter-spacing:-.03em;line-height:1.2;margin:5px 0 10px}
+.vn-id{font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--vn-accent)}
+.vn-picture{display:grid;place-items:center;min-height:44px}
+.vn-picture img{display:block;width:100%;height:clamp(110px,18vh,182px);object-fit:contain}
+.vn-picture + small{text-align:center;margin-top:5px}
+.vn-price{font-size:21px;margin:12px 0}
+.vn .vn-card p,.vn-info p{font-size:14px;line-height:1.55;margin:13px 0}
+.vn .vn-fit,.vn-note{background:#ebf6f7;color:#185263;font-size:13px;font-weight:600;line-height:1.5;padding:10px 12px;border-radius:10px;margin:9px 0}
+.vn-note,.vn-list em{color:#87460e;background:#fff2dc}
+.vn-list em{font-size:12px;font-style:normal;padding:2px 5px}
+.vn-tags{gap:6px;margin-bottom:12px}
+.vn-tags span{font-size:12px;background:#eef3f6;color:#214254;border-radius:7px;line-height:1.45;padding:5px 8px}
+.vn-buttons button{flex:1}
+.vn .vn-buttons [disabled]{opacity:.64;cursor:default}
+.cx .vn-rates{padding:10px 13px;border:1px solid var(--vn-edge);border-radius:12px;margin:12px 0}
+.vn-rates summary,.vn-info summary{font-weight:700;cursor:pointer;color:#00665f;font-size:14px}
+.vn-rates>div{margin-top:10px}
+.vn-rates form{padding:5px 0}
+.vn-rates form label{display:grid;grid-template-columns:145px 90px;align-items:center}
+@media(max-width:980px){
+ .cx .vn-list button[data-product]{grid-template-columns:58px 1fr;gap:3px 10px}
+ .vn-list img,.vn-list .vn-empty{grid-row:span 2;width:56px;height:56px}
+ .vn-list strong{grid-column:2}
+}
+@media(max-width:760px){
+ dialog.cx.vn-modal{padding:12px}
+ .vn .vn-filter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .vn .vn-filter label:first-child{grid-column:1/-1}
+ .vn .vn-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+ .vn .vn-list{max-height:34vh}
+ .vn .vn-card{max-height:none}
+ .cx .vn article.vn-card{padding:15px}
+ .cx .vn-tabs button{font-size:12px;padding:8px}
+ .vn-rates form label{grid-template-columns:115px 80px}
+}
