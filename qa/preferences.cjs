@@ -36,6 +36,14 @@ async function tests(){
  const reveal=document.querySelector('#ac-reveal').getBoundingClientRect(),pass=document.querySelector('#ac-pass').getBoundingClientRect()
  if(reveal.left<pass.left+110||reveal.width<40||reveal.right>pass.right||reveal.top<pass.top||reveal.bottom>pass.bottom)shell.push('reveal layout')
  if(document.querySelector('#sign-in').scrollWidth>document.querySelector('#sign-in').clientWidth+1)shell.push('form overflow')
+ const brandRect=sel=>document.querySelector(sel).getBoundingClientRect()
+ const panelRect=brandRect('.ac-brand'),wordRect=brandRect('.ac-word'),artRect=brandRect('.ac-drawing')
+ const compactLogin=innerWidth<=790&&artRect.width>0
+ const wordCenter=wordRect.left+wordRect.width/2
+ const expectedCenter=panelRect.left+panelRect.width*(compactLogin?.3:.5)
+ if(Math.abs(wordCenter-expectedCenter)>1||wordRect.left<panelRect.left||wordRect.top<panelRect.top)shell.push('brand not centered')
+ if(artRect.width&&(compactLogin?wordRect.right>artRect.left:wordRect.bottom>artRect.top))shell.push('brand overlap')
+ if(document.querySelector('.ac-fields')||/Klimatyzacja|Pompy ciepła|Rekuperacja/.test(document.querySelector('.ac-brand').textContent))shell.push('old footer')
  document.body.classList.add('online')
  document.querySelector('#notice').textContent=''
  const nav=document.querySelector('.mobile-nav')

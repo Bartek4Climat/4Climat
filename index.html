@@ -8,7 +8,7 @@ body:not(.online)>div#access.ac-screen{
  color:var(--ink);font:16px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
 }
 .ac-brand{
- position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:auto 1fr auto;
+ position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:1fr auto 1fr;
  padding:clamp(36px,6.6vh,88px) clamp(36px,5.25vw,110px);
  background:radial-gradient(ellipse at 86% 76%,#00697766,transparent 58%),linear-gradient(145deg,#071d34,#0c334e 64%,#073045);
  color:white;
@@ -20,13 +20,10 @@ body:not(.online)>div#access.ac-screen{
  mask-image:linear-gradient(transparent,#000 25%,#000 73%,transparent)
 }
 .ac-brand:after{background:radial-gradient(ellipse at 51% 47%,#10a5aa30,transparent 60%)}
-.ac-word,.ac-fields{display:flex;align-items:center}
+.ac-word{display:flex;align-items:center;place-self:center}
 .ac-word img{width:clamp(130px,11vw,190px);display:block;height:auto;aspect-ratio:1024/286}
 .ac-word span{font-size:14px;letter-spacing:3.4px;font-weight:600;color:#9be9df;border-left:1px solid #6b95a9;margin-left:24px;padding:3px 0 3px 24px}
 .ac-drawing{width:119%;max-width:810px;max-height:62vh;align-self:center;justify-self:center;color:#a6e2eb;filter:drop-shadow(0 9px 24px #02203990)}
-.ac-fields{gap:clamp(12px,1.5vw,36px);color:#e1f3f8;font-size:clamp(13px,1.05vw,17px);font-weight:500;letter-spacing:.02em;white-space:nowrap}
-.ac-fields span+span{display:flex;align-items:center;gap:inherit}
-.ac-fields span+span:before{content:"";width:4px;height:4px;border-radius:50%;background:#48d8c9}
 .ac-panel{display:grid;place-items:center;padding:56px clamp(36px,5vw,130px)}
 #access #sign-in{width:100%;max-width:406px;margin:0;padding:0;box-shadow:none;border:0;background:transparent;min-width:0;color:var(--ink);border-radius:0}
 #sign-in small{display:flex;gap:11px;align-items:center;color:var(--green);font-size:11.5px;letter-spacing:1.8px;font-weight:700;text-transform:uppercase}
@@ -69,15 +66,14 @@ body:not(.online)>div#access.ac-screen{
  @keyframes ac-spin{to{transform:rotate(360deg)}}
 }
 @media(max-width:980px){
- .ac-brand{padding-inline:32px}.ac-panel{padding-inline:32px}.ac-fields{gap:10px;font-size:12px}.ac-drawing{width:112%}
+ .ac-brand{padding-inline:32px}.ac-panel{padding-inline:32px}.ac-drawing{width:112%}
 }
 @media(max-width:790px){
  body:not(.online)>div#access.ac-screen{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
- .ac-brand{height:clamp(106px,21vh,166px);grid-template-rows:1fr;padding:0 clamp(22px,7vw,55px)}
+ .ac-brand{height:clamp(106px,21vh,166px);grid-template:1fr / 3fr 2fr;padding:0}
  .ac-drawing{position:absolute;right:3.8%;height:95%;width:40%;max-height:none;top:2.5%}
  .ac-word img{width:clamp(104px,27vw,147px)}
  .ac-word span{font-size:11px;letter-spacing:2px;padding:2px 0 2px 11px;margin-left:11px}
- .ac-fields{display:none}
  .ac-panel{padding:40px clamp(22px,7vw,44px) max(40px,env(safe-area-inset-bottom));align-items:start}
  #sign-in h1{margin-bottom:28px;font-size:clamp(27px,7.7vw,34px)}
  #sign-in label{margin-top:18px}
@@ -88,7 +84,7 @@ body:not(.online)>div#access.ac-screen{
  #sign-in h1{margin:8px 0 16px;font-size:28px}#sign-in label{margin:12px 0 5px}
  #access #sign-in button{margin-top:18px}.ac-session{margin-top:16px}
 }
-@media(max-width:790px) and (max-height:560px){.ac-brand{height:68px;padding-block:0}.ac-drawing{display:none}}
+@media(max-width:790px) and (max-height:560px){.ac-brand{height:68px;grid-template-columns:1fr;padding-block:0}.ac-drawing{display:none}}
 @media(max-width:345px){.ac-drawing{right:1%}.ac-word span{padding-left:8px;margin-left:8px}}
 </style><body>
 <div id="access" class="ac-screen">
@@ -143,7 +139,6 @@ body:not(.online)>div#access.ac-screen{
     <path d="M102 147h.2M342 147h.2M102 337h.2M342 337h.2M454 337h.2M454 147h.2" stroke-width="4"/>
    </g>
   </svg>
-  <div class="ac-fields"><span>Klimatyzacja</span><span>Pompy ciepła</span><span>Rekuperacja</span></div>
  </div>
  <div class="ac-panel">
   <form id="sign-in" method="post">
