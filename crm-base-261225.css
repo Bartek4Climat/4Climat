@@ -1715,3 +1715,27 @@ header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
 }
 
 .qp .qc.sp-card .qc-grid.sp-pair>div{grid-template-columns:1fr 1fr}
+
+/* Materiały do oferty */
+.cx .mat-browser{min-width:0;max-width:100%;margin:12px 0 0;overflow-wrap:anywhere}
+.cx .mat-controls{display:grid;grid-template-columns: minmax(0,2fr) minmax(0,1fr);gap:12px;margin:12px 0}
+.cx .mat-browser [hidden]{display:none!important}
+.cx .mat-controls label,.cx .mat-controls select,.cx .mat-controls input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+.cx .mat-info{font-size:13px;font-weight:650;color:#386077;margin:10px 0}
+.cx .mat-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr));gap:10px}
+.cx .mat-item{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;gap:12px;background:white;border:1px solid #d6e4e6;padding:15px;border-radius:12px;min-width:0}
+.cx .mat-item b,.cx .mat-item small{display:block;color:#14344d;line-height:1.4;margin:2px 0}
+.cx .mat-item small{font-size:12px;color:#516778}
+.cx .mat-item small:first-child{color:#006e69;font-weight:650}
+.cx .mat-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%}
+.cx .mat-actions button,.cx .mat-toggle{font-size:13px;min-height:34px;padding:7px 12px;white-space:normal;height:auto;max-width:100%}
+.cx .mat-actions button:last-child{background:#e2f5f2;color:#006560;border-color:#a1dbd4}
+.cx .mat-actions button:hover:not(:disabled){background:#006c67;color:white}
+.cx .mat-browser[aria-busy=true] .mat-item button{opacity:.55;cursor:progress}
+.cx .mail-dialog .mat-controls{grid-template-columns:minmax(0,1fr)}
+.cx .mail-dialog .mat-items,.cx .sc-card .mat-items{grid-template-columns:minmax(0,1fr)}
+.cx .mail-dialog .mat-items{max-height:360px;overflow:auto;overscroll-behavior:contain}
+.cx .mail-dialog .mat-item,.cx .sc-card .mat-item{padding:10px;gap:7px}
+.cx .mail-dialog .mat-item b{font-size:14px}
+.cx .mail-dialog .mat-browser{margin:0}
+@media (max-width:720px){.cx .mat-controls{grid-template-columns:minmax(0,1fr)}.cx .mat-actions button{flex:1 1 86px}}
