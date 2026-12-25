@@ -15,3 +15,22 @@ jobs:
           persist-credentials: false
       - run: node qa/preferences.cjs
         name: Chrome • pulpit po zalogowaniu, plan dnia i szczegóły inwestycji
+      - name: Weryfikacja pulpitu na GitHub Pages
+        run: |
+          set -eu
+          for path in index.html crm-dashboard-v2.js crm-dashboard-v2.css; do
+            case "$path" in
+              index.html) request="" ;;
+              *) request="$path?v=plan3" ;;
+            esac
+            ok=0
+            for pass in 1 2 3 4 5 6 7 8; do
+              if curl --fail --silent --show-error --max-time 15 -H "Cache-Control: no-cache" "https://bartek4climat.github.io/4Climat/$request" -o "$RUNNER_TEMP/$path" && cmp -s "$path" "$RUNNER_TEMP/$path"; then
+                ok=1
+                echo "Verified $path on Pages"
+                break
+              fi
+              sleep 10
+            done
+            test "$ok" = 1
+          done
