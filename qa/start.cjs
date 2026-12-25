@@ -21,7 +21,9 @@ function test(){
  window.addEventListener('error',e=>errors.push(String(e.message).slice(0,170)))
  window.addEventListener('unhandledrejection',e=>errors.push(String(e.reason).slice(0,170)))
  const slow=/(old|new)/.test(scenario),advisor=scenario==='advisor'
- let failAsset=scenario==='retry'
+ let failAsset=scenario==='retry',releasePhotos
+ const waitingPhotos=new Promise(r=>releasePhotos=r)
+ const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
  window.fetch=async (target,init={})=>{
   const url=new URL(target,location.href)
   if(url.origin===location.origin){
@@ -40,7 +42,11 @@ function test(){
   }
   if(path==='user'||path==='logout')return json({})
   if((init.headers||{}).Authorization!=='Bearer only-fixture')throw Error('missing fixture')
-  if(path==='split_catalog')return json([{revision:1,product:{id:'1',marka:'Daikin',kod:'ABC',model:'ABC',moc_kw:2.5,seria:'Test',typ:'scienny',cena_kat:2550}}])
+  if(path==='split_images'&&advisor){
+   await waitingPhotos
+   return json(url.searchParams.has('key')?[]:[{key:'ac-photo',data:pixel}])
+  }
+  if(path==='split_catalog')return json([{revision:1,product:{id:'1',photo_key:advisor?'ac-photo':'',marka:'Daikin',kod:'ABC',model:'ABC',moc_kw:2.5,seria:'Test',typ:'scienny',cena_kat:2550}}])
   if(path==='split_sales')return json([{marka:'DAIKIN',sell_discount:0.1}])
   if(path==='crm_catalog_state')return json({rows:[],manage:!advisor})
   if(path==='crm_preferences')return json({role:advisor?'advisor':'lead',meRev:1,orgRev:1,me:{look:{home:advisor?'Klienci':'Pulpit'}},org:{}})
@@ -102,6 +108,18 @@ function test(){
      check(!performance.getEntriesByType('resource').some(r=>/service-fonts|crm-salon|crm-print-art/.test(r.name)),'early assets')
      check(offerPrintCss().includes('.qp .q-house'),'missing print styles')
      if(advisor){
+      await until(()=>calls.includes('split_images'))
+      check(!quoteAssets['ac-photo']&&q('main').textContent.includes('Klient testowy'),'nonblocking photos')
+      workspace.openHit({product:'split|1'})
+      check(q('main').textContent.includes('Wczytuję zdjęcia'),'catalog pending')
+      workspace.navigate('Klienci')
+      releasePhotos()
+      await until(()=>quoteAssets['ac-photo']===pixel)
+      await wait(25)
+      check(q('main').textContent.includes('Klient testowy'),'late catalog navigation')
+      workspace.navigate('Katalog produktów')
+      await until(()=>q('.cb-thumb img'))
+      check(q('.cb-thumb img').src===pixel&&calls.filter(p=>p==='split_images').length===2,'catalog photo and paging')
       await Promise.all([crmPrintArt(),crmPrintArt(),crmScript(crmFiles.extra.salon),crmScript(crmFiles.extra.fonts)])
       check(quoteAssets['raty.jpg']?.length>300000&&mailSalon.length===2&&!!ServiceFonts,'deferred files')
       check(performance.getEntriesByType('resource').filter(r=>r.name.includes('crm-print-art')).length===1,'duplicate art')

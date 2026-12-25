@@ -694,6 +694,48 @@ const Catalog=(()=>{
  return {types,families,workGroups,workGroup,workFits,reviews,kind,family,id,code,name,src,desc,money,cents,sale,date,norm,num,ruleKey,terms,stats,init,refresh,filter,change,commit,plan,csv,parseMoney,build}
 })()
 
+// Produkt i cena są dostępne od razu. Obrazy nie blokują pulpitu, zadań ani kart klientów.
+function prepareCatalogPhotos(db,source,states,read,current){
+ let task
+ async function readCurrent(url){
+  if(!current())throw Error('obsolete')
+  const rows=await read(url)
+  if(!current())throw Error('obsolete')
+  return rows
+ }
+ async function load(){
+  const images=await loadCatalogImages(readCurrent)
+  if(!current())throw Error('obsolete')
+  images.forEach(keepCatalogImage)
+  await bindCatalogImages(source,states,readCurrent)
+  if(!current())throw Error('obsolete')
+  for(const p of source.splits)p.img=quoteAssets[catalogPhotoKey(p)]||p.img||''
+  Catalog.refresh(db)
+  db.ensurePhotos=null
+ }
+ db.ensurePhotos=()=>task??=load().catch(error=>{task=null;throw error})
+ // Na łączu z włączonym oszczędzaniem danych pobierz zdjęcia dopiero przy otwarciu katalogu lub oferty.
+ if(!navigator.connection?.saveData)setTimeout(()=>{
+  if(current())db.ensurePhotos?.().catch(()=>{})
+ },0)
+}
+function openCatalogueWithPhotos(root,db,esc,pick,key){
+ const open=()=>openCatalogueWithPhotos(root,db,esc,pick,key)
+ if(!db.ensurePhotos)return splitCatalogue(root,db,esc,pick,key)
+ const waiting=document.createElement('div')
+ waiting.className='cx';waiting.setAttribute('role','status')
+ waiting.textContent='Wczytuję zdjęcia urządzeń…'
+ root.replaceChildren(waiting)
+ return db.ensurePhotos().then(()=>{
+  if(!waiting.isConnected)return
+  splitCatalogue(root,db,esc,pick,key)
+  if(key&&innerWidth<900)root.querySelector('.sc-card')?.scrollIntoView({block:'start'})
+ },()=>{
+  if(!waiting.isConnected)return
+  waiting.innerHTML='Nie udało się pobrać zdjęć urządzeń. <button>Ponów próbę</button>'
+  waiting.querySelector('button').onclick=open
+ })
+}
 function splitCatalogue(root,db,esc,pick,productKey){
  const C=Catalog
  if(!db.catalogStates){
@@ -4395,10 +4437,10 @@ async function crmPrintArt(){
  if(!quoteAssets['raty.jpg'])throw Error('print-art')
 }
 async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
- if(!quoteAssets['raty.jpg']){
+ if(db.ensurePhotos||!quoteAssets['raty.jpg']){
   root.innerHTML='<div class="cx" role="status">Przygotowuję ofertę…</div>'
-  try{await crmPrintArt()}catch{
-   root.innerHTML='<div class="cx">Nie udało się pobrać szablonu oferty. <button>Ponów próbę</button> <button>Wróć</button></div>'
+  try{await Promise.all([db.ensurePhotos?.(),quoteAssets['raty.jpg']||crmPrintArt()])}catch{
+   root.innerHTML='<div class="cx">Nie udało się pobrać materiałów do oferty. <button>Ponów próbę</button> <button>Wróć</button></div>'
    root.querySelector('button').onclick=()=>quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory)
    root.querySelector('button:last-child').onclick=back
    return
@@ -5254,7 +5296,7 @@ function caseWorkspace(root,db){
    if(typeof CrmSettings!=='undefined'&&db.settings)return CrmSettings.show(root,db)
    root.innerHTML='<div class="cx"><article>Nie wczytano panelu. Odśwież CRM po zapisaniu pracy.</article></div>';return
   }
-  if(page==='Katalog produktów'&&db.splits)return splitCatalogue(root,db,esc,p=>chooseProject(db.investments,p,true),productKey)
+  if(page==='Katalog produktów'&&db.splits)return openCatalogueWithPhotos(root,db,esc,p=>chooseProject(db.investments,p,true),productKey)
   const x=current(),items=actions().sort((a,b)=>b.created_at.localeCompare(a.created_at)),todo=pending([...items,...serviceAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id)),...installationAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id))])
   const list=db.investments
   let content=''
@@ -5637,9 +5679,9 @@ function caseWorkspace(root,db){
    b.disabled=true;b.setAttribute('aria-busy','true');b.textContent='Wczytuję…'
    try{
     if(protocol)await crmScript(crmFiles.extra.fonts)
-    else await crmScript(crmFiles.extra.salon)
+    else await Promise.all([db.ensurePhotos?.(),crmScript(crmFiles.extra.salon)])
    }catch{
-    if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć salonu. Spróbuj ponownie.')
+    if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
     return
    }finally{b.disabled=false;b.removeAttribute('aria-busy');b.replaceChildren(...nodes)}
    if(!b.isConnected)return
@@ -5704,6 +5746,10 @@ function caseWorkspace(root,db){
    b.disabled=true;b.textContent='Tworzę PDF…'
    try{
     let missing=0
+    if(db.ensurePhotos){
+     await db.ensurePhotos()
+     if(!b.isConnected)return
+    }
     const pdf=await automaticOfferPdf(a,esc,Parts.rows(db),()=>b.isConnected,n=>missing=n,undefined,quoteCatalog(db.catalogRows))
     if(!b.isConnected||missing&&!confirm('Pominięte grafiki · '+missing+'. Pobrać dokument bez tych grafik?'))return
     const link=document.createElement('a')
@@ -5808,8 +5854,8 @@ async function loadTeam(target=null){
  const manager=role==='lead'||role==='owner'
  const readCrews=()=>pages('crm_contractors?select=*&order=id')
  const crewPlans=()=>pages('installation_plans?select=*&order=id')
- const [images,components,db,rows,rates,multi,pumps,shared,contractors,plans,staff]=await Promise.all([
-  loadCatalogImages(request),pages('hp_components?select=product&order=source_id'),loadCaseDatabase(request),
+ const [components,db,rows,rates,multi,pumps,shared,contractors,plans,staff]=await Promise.all([
+  pages('hp_components?select=product&order=source_id'),loadCaseDatabase(request),
   pages('split_catalog?select=product,revision&order=source_id'),request('/rest/v1/split_sales?select=*'),
   pages('multi_catalog?select=product&order=source_id'),pages('hp_catalog?select=product&order=source_id'),
   request('/rest/v1/rpc/crm_catalog_state','POST',{}),readCrews(),crewPlans(),
@@ -5869,7 +5915,7 @@ async function loadTeam(target=null){
  db.calendarOwner=user.id
  db.staffEmail=user.email
  db.advisor=user.app_metadata.crm_name||user.email
- db.splits=loadSplits(rows.map(r=>({...r.product,revision:r.revision})),images,rates,true)
+ db.splits=loadSplits(rows.map(r=>({...r.product,revision:r.revision})),[],rates,true)
  db.rates=new Map(rates.map(x=>[x.marka,Number(x.sell_discount)]))
  if(!Array.isArray(shared?.rows))throw Error('catalog')
  if(shared.manage===true&&db.manageCrews){
@@ -5877,16 +5923,18 @@ async function loadTeam(target=null){
   db.catalogHistory=p_key=>request('/rest/v1/rpc/crm_catalog_history','POST',{p_key})
  }
  await Promise.all([
-  bindCatalogImages(db,shared.rows,request),
   ServiceDesk.connect(db,request,pages),
   CrmCollaboration.connect(db,request),
   CrmSettings.connect(db,request,role)
  ])
  if(!session||session.user.id!==user.id)return
+ const {splits,components:parts,multi:units,pumps:heat}=db
  Catalog.init(db,shared.rows)
  if(!workspace)active=db.settings.look.home
  if(!crmNavigation)crmNavigation=setupCrmNavigation()
  workspace=caseWorkspace(main,db)
+ const owner=workspace
+ prepareCatalogPhotos(db,{splits,components:parts,multi:units,pumps:heat},shared.rows,request,()=>!!session&&workspace===owner)
  if(target){
   active='Klienci'
   const job=target.investment&&db.investments.find(x=>x.id===target.investment&&x.client_id===target.client)
