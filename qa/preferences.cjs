@@ -1002,6 +1002,84 @@ async function tests(){
       }
      }
     }
+    // Powtarzające się urządzenia, własne ceny i kolejność w zestawieniu.
+    const repeated=(n,opts={})=>{
+     const sample=fixture(n,opts),items=sample.variants[0].systems[0].items
+     for(let i=1;i<=n;i++){
+      const room=items[i].multi.room
+      const next=structuredClone(items[1])
+      next.multi.room=room
+      next.name='Model TEST-01 · '+room
+      next.discount=2*i
+      next.price=3150+50*i
+      items[i]=next
+     }
+     return sample
+    }
+    const grouped=sample=>{
+     const before=JSON.stringify(sample),source=quotePages(sample,'TEST-GROUP',esc)
+     doc.body.innerHTML=source
+     const sections=[...doc.querySelectorAll('section:has(>.mu-page)')]
+     check(sections.length&&sections.every(el=>el.getBoundingClientRect().height<=1119&&el.scrollWidth<=795&&el.querySelector('.ms-device,.qp-row')),'grouped A4')
+     check(JSON.stringify(sample)===before,'immutable grouping')
+     check([...doc.querySelectorAll('a[href^="#"]')].every(a=>doc.getElementById(a.hash.slice(1))),'grouped navigation')
+     check([...doc.querySelectorAll('[data-sheet]')].every(t=>+t.textContent===[...doc.querySelectorAll('section')].findIndex(x=>x.id==='card-'+t.dataset.sheet)+1),'grouped contents')
+     return {source,sections,devices:[...doc.querySelectorAll('.ms-device')],rows:[...doc.querySelectorAll('.ms-rooms tbody tr')],tables:[...doc.querySelectorAll('.ms-rooms')]}
+    }
+    results.grouping=[]
+    for(const n of (innerWidth===1280?[2,3,4,5]:[3])){
+     const sample=repeated(n,{details:n===5}),system=sample.variants[0].systems[0],items=system.items
+     const {source,sections,devices,rows,tables}=grouped(sample)
+     results.grouping.push([n,sections.length,devices.length,rows.length,Math.ceil(sections[0].getBoundingClientRect().height)])
+     check(sections.length===1&&devices.length===2&&tables.length===1&&rows.length===n,'one card / '+n)
+     check(devices[1].querySelector('.ms-room').textContent.includes(n+' szt.')&&devices[1].querySelectorAll('img').length===1&&devices[1].querySelectorAll('.ms-detail').length===1,'one picture and description')
+     check(doc.querySelectorAll('.qp-list .qp-row').length===n+2&&doc.querySelectorAll('.mu-page .qp-row').length===1,'summary and mount')
+     check(sections[0].querySelector('.qp-band').textContent.includes(Quote.money(Quote.total(sample.variants[0],8).gross)),'same totals')
+     const billed=Quote.rows(system)
+     rows.forEach((tr,i)=>{
+      const idx=i+1,cells=[...tr.cells].map(el=>el.textContent)
+      check(+cells[0]===idx+1&&cells[1]===items[idx].multi.room&&cells[2]==='TEST-01'&&cells[3]==='3,5 kW','room values')
+      check(doc.querySelectorAll('.qp-list .qp-row')[idx].textContent.includes(cells[1]),'room in summary')
+      check(sample.details?cells[4]===Quote.money(billed[idx].amount):cells.length===4&&!tr.textContent.includes('zł'),'private or discounted net price')
+     })
+     if(n===3){
+      const host=document.createElement('div')
+      host.className='cx';host.style.cssText='position:fixed;top:0;left:-6000px;width:'+(innerWidth-32)+'px;visibility:hidden'
+      document.body.append(host);host.innerHTML=source
+      const sec=host.querySelector('section:has(>.mu-page)')
+      check([sec,...sec.querySelectorAll('.ms-device,.ms-rooms,tbody,tbody tr,td')].every(el=>el.scrollWidth<=el.clientWidth+2),'grouped preview overflow '+innerWidth)
+      host.remove()
+      if(innerWidth===1280){
+       const pdf=await automaticOfferPdf({title:'TEST-GROUP',quote:sample},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
+       const info=await pdf.text()
+       results.groupPdf=pdf.size
+       check(pdf.size>150000&&info.includes('/Count 5 /Kids')&&info.split('/Subtype /Link').length>10,'grouped PDF')
+      }
+     }
+    }
+    if(innerWidth===1280){
+     for(const change of [{color:'czarny'},{kod:'TEST-OTHER'},{moc_kw:5},{panel:'Inna obudowa'},{marka:'Inna marka'},{kod:''},{seria:'Inna seria'},{typ:'kaseta'}]){
+      const sample=repeated(3),items=sample.variants[0].systems[0].items
+      Object.assign(items[2].multi,change)
+      const {devices,tables,rows}=grouped(sample)
+      check(devices.length===3&&tables.length===1&&rows.map(t=>t.cells[0].textContent).join()==='2,4','split variations '+JSON.stringify(change))
+     }
+     const sample=repeated(5,{details:true,works:12}),items=sample.variants[0].systems[0].items
+     items[1].multi.pic='';items[1].multi.desc=''
+     items[2].multi.room='Biblioteka <img id=unsafe>'
+     items[3].multi.room=''
+     Object.assign(items[4].multi,{color:' BIAŁY ',moc_kw:'3,50',kod:' test-01 '})
+     items[5].multi.room=items[1].multi.room
+     const {sections,rows,devices}=grouped(sample)
+     check(rows.length===5&&rows[1].textContent.includes('<img')&&!doc.querySelector('#unsafe')&&rows[2].textContent.includes('Pomieszczenie 3'),'escape and fallback')
+     check(devices[1].querySelector('img')&&devices[1].querySelector('.ms-detail'),'fallback data')
+     check(sections.length>1&&doc.querySelectorAll('.mu-page .qp-row').length===13,'all extras once')
+     const compound=repeated(2),pair=compound.variants[0]
+     pair.systems.push(structuredClone(pair.systems[0]))
+     compound.variants.push({...structuredClone(pair),name:'Wariant 2'})
+     const packed=grouped(compound)
+     check(packed.tables.length===4&&packed.rows.map(tr=>tr.cells[0].textContent).join()==='2,3,6,7,2,3,6,7','separate systems and variants')
+    }
    }finally{frame.remove();delete quoteAssets.testpic0;delete quoteAssets.testpic1}
   }
  }
@@ -1031,6 +1109,7 @@ chrome.stderr.on('data',data=>{
 assert.deepEqual(rows.map(r=>r.width),widths)
 assert(rows.find(t=>t.width===1280)?.testPdf>150000)
 assert(rows.find(t=>t.width===1280)?.multiPdf>150000)
+assert(rows.find(t=>t.width===1280)?.groupPdf>150000)
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }
