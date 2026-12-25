@@ -1659,3 +1659,59 @@ header{flex-wrap:wrap;gap:8px}#notice{margin-right:auto}
 .cd-flags button:hover{text-decoration:underline}
 .cx .cd-dialog .cd-line small{overflow-wrap:anywhere}
 .cd-dialog .cd-row strong{min-width:0}
+
+/* Karta Split. Te same rozmiary w podglądzie, druku i automatycznym PDF. */
+.qp section:has(>.sp-card){padding:7mm 12mm;color:#103450;font:13px/1.35 "Segoe UI",Arial,sans-serif}
+.qp section:has(>.sp-card)>.qc-top{height:48px;line-height:1.45}
+.qp section:has(>.sp-card)>.qc-top img{width:109px;height:40px;object-fit:contain;object-position:left center;max-width:32%}
+.qp section:has(>.sp-card)>.qc-client{padding:9px 13px;gap:2px 20px;margin:6px 0 12px}
+.qp section:has(>.sp-card)>.qc-client div:empty{display:none}
+.qp .sp-card{container:split / inline-size;font:13px/1.38 "Segoe UI",Arial,sans-serif;color:#103450}
+.qp .sp-card .sp-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:2px solid #0a827b;padding:3px 0 9px}
+.qp .sp-head strong,.qp .sp-card h3{color:#006e69;font:700 12px/1.35 "Segoe UI",Arial,sans-serif;letter-spacing:.55px;text-transform:uppercase;margin:0}
+.qp .sp-head span{font-size:12px;color:#36546c;font-weight:600;text-align:right}
+.qp .sp-card .sp-hero{display:flex;gap:30px;align-items:center;margin:12px 0 14px}
+.qp .sp-card .sp-hero img{display:block;width:39%;height:150px;object-fit:contain;margin:0;background:#fff}
+.qp .sp-hero>div{display:grid;gap:6px;min-width:0;color:#36546c}
+.qp .sp-card h2{color:#103450;font:700 25px/1.17 "Segoe UI",Arial,sans-serif;letter-spacing:-.3px;margin:0}
+.qp .sp-card>h2{margin:16px 0}
+.qp .sp-code{font-size:15px;line-height:1.3;color:#143953;font-weight:650}
+.qp .sp-card a{font-size:12.5px}
+.qp .sp-card .qc-grid>div{align-items:center}
+.qp .sp-card .sp-description,.qp .sp-card .sp-work{margin:16px 0 0}
+.qp .sp-card .qc-desc{margin-top:7px;white-space:normal;display:grid;gap:7px}
+.qp .sp-card .qc-desc p{display:grid;grid-template-columns:6px minmax(0,1fr);gap:10px;text-align:left;color:#233f55;font:400 13.5px/1.44 "Segoe UI",Arial,sans-serif;margin:0;padding:0}
+.qp .sp-card .qc-desc p:before{content:"";width:5px;height:5px;margin-top:.52em;background:#149486;border-radius:50%}
+.qp .sp-card .qc-desc p:only-child{display:block}
+.qp .sp-card .qc-desc p:only-child:before{display:none}
+.qp .sp-work h3{padding-bottom:5px;border-bottom:1px solid #abcfcf}
+.qp .sp-line{display:grid;align-items:baseline;grid-template-columns:minmax(0,1fr) auto;gap:16px;border-bottom:1px solid #d5e5ea;padding:5px 0;break-inside:avoid}
+.qp .sp-line b{text-align:right;font-variant-numeric:tabular-nums}
+.qp .sp-card+.qp-end .qc-guarantee{font-size:12px;line-height:1.35;margin:12px 0 7px;padding:8px 12px}
+.qp .sp-card+.qp-end .qp-band{font-size:14px;line-height:1.35;padding:10px 13px;margin:7px 0}
+.qp .sp-card+.qp-end .qc-nav{line-height:1.4}
+.qp .sp-card+.qp-end .qc-nav a:last-child:not(:only-child){text-align:right}
+.qp .sp-compact .sp-hero{margin:7px 0}
+.qp .sp-compact .sp-hero img{height:115px;width:34%}
+.qp .sp-compact .sp-hero>div{gap:4px}
+.qp .sp-compact .qc-grid>div{padding-block:3px}
+.qp .sp-compact .sp-description,.qp .sp-compact .sp-work{margin-top:10px}
+.qp .sp-compact .qc-desc{gap:5px;margin-top:5px}
+.qp .sp-compact .qc-desc p{font-size:13px;line-height:1.38}
+.qp .sp-compact .sp-line{padding:3px 0}
+@container split (max-width:530px){
+ .qp .sp-card .sp-hero{flex-direction:column;align-items:start;gap:10px}
+ .qp .sp-card .sp-hero img{align-self:center;width:78%;height:125px}
+ .qp .sp-card h2{font-size:21px}
+ .qp .sp-card .sp-head{display:grid;gap:3px}
+ .qp .sp-head span{text-align:left}
+ .qp .sp-card .sp-line{grid-template-columns:minmax(0,1fr);gap:2px}
+ .qp .sp-card .sp-line b{text-align:left}
+ .qp .qc.sp-card .qc-grid>div{padding-inline:5px;font-size:12px;gap:4px;grid-template-columns:1fr 1fr 1fr}
+}
+@media screen and (max-width:640px){
+ .qp section:has(>.sp-card){padding:12px}
+ .qp .sp-card+.qp-end .qp-band{flex-wrap:wrap}
+}
+
+.qp .qc.sp-card .qc-grid.sp-pair>div{grid-template-columns:1fr 1fr}
