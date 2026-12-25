@@ -1141,6 +1141,13 @@ async function tests(){
       const h=grouped(y)
       check(h.devices.length===3&&h.rows.map(r=>r.cells[0].textContent).join()==='2,4','boundaries '+JSON.stringify(change))
      }
+     const coolant=seriesFixture('Test',false),members=coolant.variants[0].systems[0].items
+     members[2].multi.gas=''
+     const singleGas=grouped(coolant)
+     check(singleGas.devices[0].textContent.includes('R32')&&!singleGas.devices[1].textContent.includes('R32'),'no partial gas repeats')
+     members[2].multi.gas='R410A'
+     const differing=grouped(coolant)
+     check(differing.rows[1].textContent.includes('R410A')&&differing.rows[0].textContent.includes('R32'),'distinct refrigerants preserved')
      const z=seriesFixture('Test',false),zitems=z.variants[0].systems[0].items
      zitems[2].multi.desc='Tylko ten model.'
      check(grouped(z).devices[1].querySelector('.ms-detail').textContent.includes('w tabeli'),'safe fallback')

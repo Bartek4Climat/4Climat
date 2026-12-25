@@ -4926,7 +4926,7 @@ function multiRooms(group,esc,price,common){
   const model=!common.url&&facts.url?'<a href="'+esc(facts.url)+'" target="_blank" rel="noopener noreferrer">'+esc(p.kod)+'</a>':esc(p.kod)
   const extra=(!common.dim&&facts.dim?small('Szer. × wys. × gł. '+facts.dim):'')+
    (!common.sound&&facts.sound?small(facts.sound):'')
-  const data=[String(position),room+extra,model+(!common.gas?small(facts.gas):''),
+  const data=[String(position),room+extra,model+(!common.gas&&!common.gasAtOutdoor?small(facts.gas):''),
    esc(kw.toLocaleString('pl-PL',{minimumFractionDigits:1,maximumFractionDigits:3})+' kW')+(!common.heat&&facts.heat?small('Grzanie '+facts.heat):'')]
   if(detailed)data.push(esc(price(t)))
   return '<tr>'+data.map((v,i)=>'<td data-label="'+head[i]+'"><span>'+v+'</span></td>').join('')+'</tr>'
@@ -4934,7 +4934,7 @@ function multiRooms(group,esc,price,common){
  return '<table class="ms-rooms" aria-label="Rozmieszczenie jednostek wewnętrznych"><thead><tr>'+
   head.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>'
 }
-function multiDevice(group,esc,price){
+function multiDevice(group,esc,price,systemGas){
  const {t,index}=group[0],shared=group.length>1
  const p=t.multi,room=shared?'Jednostki · '+group.length+' szt.':p.out?'Agregat zewnętrzny':p.room?.trim()||'Jednostka wewnętrzna '+index
  const model=[p.marka||t.brand,p.seria].filter(Boolean).join(' ')
@@ -4955,6 +4955,11 @@ function multiDevice(group,esc,price){
  })
  const common={}
  for(const [key,value] of Object.entries(entries[0].facts))common[key]=entries.every(r=>r.facts[key]===value)?value:''
+ // Gdy czynnik podano przy agregacie, nie duplikuj go w wybranych wierszach tabeli.
+ if(mixed&&systemGas&&entries.every(r=>!r.facts.gas||r.facts.gas===systemGas)){
+  common.gas=''
+  common.gasAtOutdoor=true
+ }
  const {url,gas,heat,dim,sound}=common
  const meta=[p.out?'':Multi.info(p).kind,p.color||p.finish,gas,p.panel==='Kolor panelu do wyboru'&&p.color?'':p.panel].filter(Boolean)
  const desc=mixed?multiCommonText(group,common):group.find(e=>e.t.multi.desc?.trim())?.t.multi.desc.trim()
@@ -5090,7 +5095,8 @@ function quotePages(q,no,esc,components=[],catalog){
     const {groups,rooms}=multiCardGroups(lines,position-lines.length)
     const extras=lines.filter(t=>!t.multi)
     const price=t=>q.details?M(Math.round(t.amount/t.qty)):''
-    const blocks=groups.map(group=>multiDevice(group,esc,price))
+    const systemGas=String(lines.find(r=>r.multi?.out)?.multi.gas||'').trim()
+    const blocks=groups.map(group=>multiDevice(group,esc,price,systemGas))
     const count='1 agregat + '+rooms+(rooms===1?' jednostka wewnętrzna':rooms<=4?' jednostki wewnętrzne':' jednostek wewnętrznych')
     const jobs=extras.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+esc(String(t.qty))+' '+esc(t.unit)+(q.details?' × '+price(t)+' netto':'')+'</b></div>')
     const workTitle=jobs.length>1?'<div class="ms-works">'+(s.rate===7?'Pozostałe pozycje':'Montaż i pozostałe pozycje')+'</div>':''
