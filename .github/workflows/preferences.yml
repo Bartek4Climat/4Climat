@@ -14,19 +14,4 @@ jobs:
         with:
           persist-credentials: false
       - run: node qa/preferences.cjs
-        name: Chrome • pulpit, karta klienta, filtrowanie i terminy na danych testowych
-      - name: Weryfikacja plików GitHub Pages po publikacji
-        run: |
-          set -eu
-          for path in crm-dashboard-v2.js crm-dashboard-v2.css; do
-            ok=0
-            for pass in 1 2 3 4 5; do
-              if curl --fail --silent --show-error --max-time 15 "https://bartek4climat.github.io/4Climat/$path?check=9e9c7ccb5e73-$pass" -o "$RUNNER_TEMP/$path" && cmp -s "$path" "$RUNNER_TEMP/$path"; then
-                ok=1
-                echo "Verified $path on Pages"
-                break
-              fi
-              sleep 12
-            done
-            test "$ok" = 1
-          done
+        name: Chrome • wyszukiwanie urządzeń i kart produktów

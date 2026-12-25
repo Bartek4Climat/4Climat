@@ -16,10 +16,13 @@ const ClimatUI=(()=>{
  function entries(source){
   if(!source)return []
   const all=[],clients=new Map(),jobs=new Map()
+  function entry(label,title,sub,route,keywords=[],codes=[]){
+   const ids=[...new Set(codes.map(norm).filter(Boolean))]
+   all.push({label,title,sub,...route,first:norm(title),ids,
+    text:[title,sub,...keywords].map(norm).concat(ids).join(' ')})
+  }
   function add(label,title,sub,client,job='',tab='Przegląd',keywords=[]){
-   if(!client)return
-   all.push({label,title,sub,client:client.id,job,tab,first:norm(title),
-    text:[title,sub,...keywords].map(norm).join(' ')})
+   if(client)entry(label,title,sub,{client:client.id,job,tab},keywords)
   }
   for(const c of source.clients||[]){
    if(c.archived_at||c.merged_into)continue
@@ -30,15 +33,32 @@ const ClimatUI=(()=>{
    const c=clients.get(x.client_id)
    if(!c)continue
    jobs.set(x.id,{x,c})
-   add('Inwestycja',x.title,[c.name,x.address].filter(Boolean).join(' · '),c,x.id,'Przegląd',x.scope||[])
+   add('Inwestycja',x.title,[c.name,x.address].filter(Boolean).join(' · '),c,x.id,'Przegląd',Array.isArray(x.scope)?x.scope:[x.scope])
   }
   for(const a of source.actions||[]){
    const j=jobs.get(a.investment_id)
-   if(a.kind==='Oferta'&&j&&j.c.id===a.client_id)add('Oferta',a.title,j.c.name+' · '+j.x.title,j.c,j.x.id,'Oferty')
+   if(!j||j.c.id!==a.client_id)continue
+   if(a.kind==='Oferta')add('Oferta',a.title,j.c.name+' · '+j.x.title,j.c,j.x.id,'Oferty')
+   if(a.kind==='Urządzenie')add('Urządzenie',a.title,j.c.name+' · '+j.x.title,j.c,j.x.id,'Urządzenia')
   }
   for(const s of source.svcSystems||[]){
    const j=jobs.get(s.investment_id)
-   if(j&&!s.archived)add('Urządzenie',[s.brand,s.label||s.category].filter(Boolean).join(' · '),j.c.name+' · '+j.x.title,j.c,j.x.id,'Urządzenia',(s.units||[]).flatMap(u=>[u.model,u.serial]))
+   if(!j||s.archived||source.svcError||s.client_id&&s.client_id!==j.c.id)continue
+   for(const u of s.units?.length?s.units:[{}]){
+    const title=[s.brand,u.model||s.label||s.category,u.serial&&'SN '+u.serial].filter(Boolean).join(' · ')
+    const sub=[j.c.name,j.x.title,s.label,u.role,u.room].filter(Boolean).join(' · ')
+    entry('Urządzenie',title,sub,{client:j.c.id,job:j.x.id,tab:'Urządzenia',system:s.id},
+     [s.category,j.x.address],[u.serial,u.model])
+   }
+  }
+  for(const {key,t,p} of source.catalogRows||[]){
+   if(p.archived)continue
+   const spec=p.specs||{},code=Catalog.code(p),title=Catalog.name(p)
+   const labels=[Catalog.types[t],code,p.out&&spec.catalog_number,spec.order_code,spec.kit_code].filter((v,i,a)=>v&&a.indexOf(v)===i)
+   const ids=[code,p.kod,spec.catalog_number,spec.order_code,spec.kit_code,spec.in,spec.out]
+   entry('Katalog',title,labels.join(' · '),{product:key},
+    [p.marka,p.seria,p.nazwa,p.model,p.typ,p.color,p.moc_kw,p.moc_kw&&p.moc_kw+' kW'],
+    ids.flatMap(v=>typeof v==='string'?[v,...v.split(/[+/]/)]:[]))
   }
   return all
  }
@@ -47,7 +67,8 @@ const ClimatUI=(()=>{
   const whole=norm(query)
   if(!whole)return []
   return all.filter(r=>r.text.includes(whole)||words.every(w=>r.text.includes(w))).map(r=>({r,
-   score:r.first===whole?0:r.first.startsWith(whole)?1:r.first.includes(whole)?2:r.text.includes(whole)?3:4}))
+   score:r.ids.includes(whole)||r.first===whole?0:r.first.startsWith(whole)||r.ids.some(id=>id.startsWith(whole))?1:
+     r.first.includes(whole)||r.ids.some(id=>id.includes(whole))?2:r.text.includes(whole)?3:4}))
    .sort((a,b)=>a.score-b.score||a.r.title.localeCompare(b.r.title,'pl',{numeric:true})).map(v=>v.r)
  }
  function focusResult(i,scroll=true){
@@ -63,7 +84,7 @@ const ClimatUI=(()=>{
   const raw=search.value
   const hits=match(index,raw)
   found=hits.slice(0,30)
-  q('#ui-count').textContent=!norm(raw)?'Wpisz nazwę, telefon, adres, numer oferty lub oznaczenie urządzenia.':hits.length>30?'Pierwsze 30 z '+hits.length+' wyników. Doprecyzuj wyszukiwanie.':hits.length?'Wyniki · '+hits.length:'Brak wyników w dostępnych kartach. Spróbuj innego hasła.'
+  q('#ui-count').textContent=!norm(raw)?'Wpisz klienta, adres, telefon, numer oferty, serię, model lub numer seryjny urządzenia.':hits.length>30?'Pierwsze 30 z '+hits.length+' wyników. Doprecyzuj wyszukiwanie.':hits.length?'Wyniki · '+hits.length:'Brak wyników w kartach i katalogu. Spróbuj innego hasła.'
   results.innerHTML=found.map((r,i)=>'<div id="ui-hit-'+i+'" role="option" data-hit="'+i+'"><span class="ui-kind">'+r.label+'</span><span><b>'+escape(r.title)+'</b><small>'+escape(r.sub)+'</small></span>'+arrow+'</div>').join('')
   results.scrollTop=0
   focusResult(found.length?0:-1,false)

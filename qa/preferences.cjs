@@ -138,7 +138,7 @@ async function tests(){
   }
   return structuredClone(store)
  }
- ClimatUI.bind(db,r=>work.open(r.client,r.job,r.tab))
+ ClimatUI.bind(db,work.openHit)
  const globalFind=document.querySelector('#ui-global'),finder=document.querySelector('#ui-find'),input=finder.querySelector('input')
  await inspect('Menu i karta',async()=>{
   db.history=async()=>[];db.saveClient=async()=>{}
@@ -746,6 +746,59 @@ async function tests(){
    q('dialog').close()
   })
  }
+ {
+  const product=(id,kod,specs={},extra={})=>({id,kod,specs,marka:'Marka',seria:'Żagiel',typ:'nascienny',nazwa:'Sprzęt '+id,moc_kw:'3.5',cena_kat:1000,discount:10,...extra})
+  const d=caseStore({advisor:'Tester',clients:[...clients,{...clients[0],id:'X',archived_at:ago}],investments:[...investments,{...investments[0],id:'X1',client_id:'X'}],actions:[],plans:[],contractors:[],events:[],
+   splits:[product('s','AB-21.N + AB-21.U',{catalog_number:'AB-21.N + AB-21.U',order_code:'ZPR-99'}),product('old','HIDDEN01',{},{archived:true})],
+   multi:[product('m','MM-32',{},{out:true,ports:3}),product('i','IX.N1',{},{out:false,seria:'Ścienna'})],
+   pumps:[product('h','HP-KIT',{out:'HEAT-AX',in:'HYD-A',typ:'Split'},{hp:true})],
+   components:[product('c','BU-F100',{},{component:true,grupa:'bufor',nazwa:'Bufor wody'})]},async()=>{})
+  const unit=(id,investment_id,model,archived=false)=>({id,investment_id,archived,brand:'Marka',label:'System testowy',category:'Split',units:[{role:'Wewnętrzna',room:'Pokój',model,serial:'NUM-'+id}]})
+  await ServiceDesk.connect(d,async()=>[],async t=>t.startsWith('crm_service_systems')?[unit('A','A1','W-1'),unit('B','A2','X-75'),unit('C','X1','HIDDEN02'),unit('D','A2','HIDDEN03',true),unit('E','OTHER','HIDDEN04')]:[])
+  await d.loadService()
+  d.svcSystems[1].units.push({role:'Zewnętrzna',model:'ZX-88',serial:'SER-88/7',room:'Balkon'})
+  Catalog.init(d,[{key:'out|m',body:{cena_kat:1200,specs:{catalog_number:'MM-32.U001'}}},{key:'split|s',body:{cena_kat:1250}}])
+  const w=caseWorkspace(root,d)
+  ClimatUI.bind(d,w.openHit)
+  const lookup=term=>{
+   if(!finder.open)globalFind.click()
+   check(finder.open,'no finder')
+   input.value=term;input.oninput()
+   return finder.querySelector('[data-hit="0"]')
+  }
+  await inspect('Karta konkretnej instalacji',async()=>{
+   check(!lookup('HIDDEN')&&!lookup('  - . / '),'archived, detached or empty search')
+   const a=lookup('balkon ser887')
+   check(a?.textContent.includes('ZX-88')&&a.textContent.includes('SER-88/7'),'serial and model')
+   a.click()
+   check(q('.client-head h1')?.textContent==='Firma A'&&q('.cx-tabs .cx-on')?.textContent.includes('Urządzenia'),'device card')
+   check(document.activeElement.dataset.key==='B'&&q('.case-record')?.textContent.includes('ZX-88')&&!q('.case-record')?.textContent.includes('W-1'),'correct system')
+  })
+  for(const [term,expected,kind] of [['ab21u','AB-21.N + AB-21.U','split'],['zpr 99','ZPR-99','split'],['MM32.U001','MM-32','out'],['scienna Marka','IX.N1','in'],['heat ax','HP-KIT','hp'],['hyd-a','HP-KIT','hp'],['bufor wody','BU-F100','parts']]){
+   await inspect('Katalog '+term,async()=>{
+    const a=lookup(term)
+    check(a?.querySelector('.ui-kind').textContent==='Katalog'&&a.textContent.includes(expected),'product result')
+    check(a.scrollWidth<=a.clientWidth+2&&rect(a).right<innerWidth+2,'hit layout')
+    if(kind==='out')input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))
+    else a.click()
+    check(!finder.open&&q('.sc-card .cb-code')?.textContent.includes(expected)&&q('.cb-cats [aria-pressed=true]')?.dataset.type===kind,'product card')
+    check(q('.sc-card [data-use]')&&!q('.sc-card [data-ca=edit]'),'offer, read-only catalogue')
+    if(kind==='split'||kind==='out'){
+     const v=kind==='split'?1250:1200
+     check(q('.sc-card .cb-money')?.textContent.includes(Catalog.money(v))&&q('.sc-card .cb-money')?.textContent.includes(Catalog.money(v*.9)),'list and discounted prices')
+    }
+   })
+  }
+  await inspect('Odświeżanie indeksu',async()=>{
+   d.catalogStates.set('in|i',{key:'in|i',body:{kod:'NEW-22',seria:'Test <img>'}})
+   Catalog.refresh(d)
+   check(!lookup('IX.N1'),'old code')
+   const row=lookup('new22')
+   check(row&&row.textContent.includes('Test <img>')&&!row.querySelector('img'),'new code and escaped label')
+   row.click()
+   check(q('.sc-card .cb-code')?.textContent==='NEW-22','new card')
+  })
+ }
  parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
 }
 const doc=local+'\n;('+tests.toString()+')().catch(e=>parent.postMessage({error:e.message},"*"))</script></body></html>'
@@ -757,4 +810,4 @@ assert(data,'missing measurements')
 const rows=JSON.parse(decodeURIComponent(data[1]))
 for(const r of rows)console.log(JSON.stringify(r))
 assert.deepEqual(rows.map(r=>r.width),widths)
-assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===94&&!r.review.length&&r.controls>150))
+assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===103&&!r.review.length&&r.controls>150))
