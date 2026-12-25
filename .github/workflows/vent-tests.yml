@@ -1,0 +1,17 @@
+name: Test opisów i danych technicznych pomp ciepła
+on:
+  push:
+    branches:
+      - qa/opisy-pomp-09636858a
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: node qa/vent-tests.cjs
+        name: Chrome • zdjęcia, przyciski, charakterystyki i wydruk 22 kart A4
