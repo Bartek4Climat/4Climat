@@ -15,3 +15,18 @@ jobs:
           persist-credentials: false
       - run: node qa/preferences.cjs
         name: Chrome • powiadomienia i ustawienia na kontach testowych
+      - name: Weryfikacja plików GitHub Pages po publikacji
+        run: |
+          set -eu
+          for path in index.html crm-notifications-v1.js crm-notifications-v1.css crm-settings-v1.js; do
+            ok=0
+            for pass in 1 2 3 4 5; do
+              if curl --fail --silent --show-error --max-time 15 "https://bartek4climat.github.io/4Climat/$path?check=e36595c92737-$pass" -o "$RUNNER_TEMP/$path" && cmp -s "$path" "$RUNNER_TEMP/$path"; then
+                ok=1
+                echo "Verified $path on Pages"
+                break
+              fi
+              sleep 12
+            done
+            test "$ok" = 1
+          done
