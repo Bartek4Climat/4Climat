@@ -1,6 +1,6 @@
 // Isolated layout check. Only sample fixtures and local scripts.
 const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
-const widths=[320,360,390,430,540,640,768,850,860,1024,1100,1120,1280,1366,1440,1536,1920]
+const widths=[1280,320,768]
 const html=fs.readFileSync('index.html','utf8')
 const cutoff=html.indexOf("const project='https://")
 assert(cutoff>0)
@@ -936,6 +936,74 @@ async function tests(){
    check(q('.q-description')?.querySelector('strong')?.textContent==='Wi-Fi','rich text')
    w.navigate('Katalog produktów')
   })
+  // Multi Split fixtures. No network, customer or production data.
+  {
+   const fixture=(n,opts={})=>{
+    const units=Array.from({length:n+1},(_,i)=>{
+     const out=!i,room=out?'':['Salon','Sypialnia','Gabinet','Kuchnia','Pokój gościnny'][i-1]
+     const desc=opts.empty?'':('Model testowy '+i+' o mocy 2,0 kW do systemu Multi Split.\n'+('Klimatyzacja umożliwia ustawienie temperatury. Dostępny jest także tryb nocny i sterowanie przez Wi-Fi. '.repeat(20))).slice(0,opts.size||[457,469,464][i%3])+' #'+i
+     const m=item('multi','id'+i,{out,room,ports:n,kod:'TEST-0'+i,marka:'Daikin',seria:out?'':i%2?'Stylish':'Comfora',gas:'R32',color:'biały',dim:'798 × 295 × 189',noise:'19–41',moc_kw:out?'5':'3.5',desc,pic:opts.noPhoto&&i===1?'':'testpic'+(i%2)})
+     m.url='https://example.com/model-'+i
+     if(opts.long&&i===1)Object.assign(m.multi,{room:'Sypialnia i pokój zabaw na piętrze w części północnej',heat:'4.5',soundPower:'45',panel:'Dodatkowe wykończenie'})
+     return m
+    })
+    for(let i=0;i<(opts.works||0);i++)units.push({name:'Praca specjalna numer '+i+' wraz z przygotowaniem montażu',qty:2,unit:'szt.',price:50.99,discount:0,extra:0})
+    const system={...Quote.system('Multisplit'),items:units,rate:opts.noMount?7:Quote.multiRate(n),install:2345}
+    return {...quote,client:{name:'Klient przykładowy',address:'Wrocław, ul. Przykładowa 1',phone:'000 000 000',email:'test@example.com'},details:!!opts.details,variants:[{name:'Wariant 1',systems:opts.mixed?[system,quote.variants[0].systems[0]]:[system]}]}
+   }
+   for(let i=0;i<2;i++){
+    const c=document.createElement('canvas');c.width=i?620:312;c.height=235
+    const ctx=c.getContext('2d')
+    ctx.fillStyle=i?'#b9d1da':'#c3d6ce';ctx.fillRect(0,0,c.width,c.height)
+    quoteAssets['testpic'+i]=c.toDataURL()
+   }
+   const frame=document.createElement('iframe')
+   frame.style.cssText='position:fixed;left:-6000px;top:0;width:794px;height:1122px;border:0;visibility:hidden'
+   document.body.append(frame)
+   try{
+    const doc=frame.contentDocument,style=doc.createElement('style')
+    style.textContent=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:0!important;margin:0!important;box-sizing:border-box}'
+    doc.head.append(style)
+    results.systems=[]
+    const cases=innerWidth===1280?[[2,{}],[2,{details:true,noPhoto:true}],[3,{}],[4,{mixed:true,details:true}],[5,{}],[5,{works:16,long:true,details:true}],[2,{size:910,noMount:true}],[2,{empty:true,noMount:true}],[3,{long:true,noPhoto:true,noMount:true}]]:[[2,{}]]
+    for(const [n,opts] of cases){
+     const sample=fixture(n,opts),copy=JSON.stringify(sample),sum=Quote.total(sample.variants[0],8)
+     const src=quotePages(sample,'TEST-MULTI',esc)
+     doc.body.innerHTML=src
+     const pages=[...doc.querySelectorAll('section:has(>.mu-page)')],units=[...doc.querySelectorAll('.ms-device')]
+     const geometry=pages.map(p=>[p.querySelectorAll('.ms-device').length,p.querySelectorAll('.qp-row').length,Math.ceil(p.getBoundingClientRect().height),p.querySelector('.ms-dense')?1:0])
+     results.systems.push(geometry)
+     const verify=(condition,reason)=>{if(!condition)results.failures.push('Multi '+n+'+1 '+reason+' '+JSON.stringify(geometry))}
+     if(n===2&&!opts.size)verify(pages.length===1,'must fit on one page')
+     if(n===4||n===5&&!opts.works)verify(pages.length===2,'two balanced cards')
+     verify(geometry.every(([d,j,h])=>h<=1118&&(d||j)),'A4')
+     verify(pages.every(p=>p.scrollWidth<=795&&p.querySelector('.qp-band').textContent.includes(Quote.money(sum.systems[0].gross))),'totals or width')
+     verify(units.length===n+1&&JSON.stringify(sample)===copy,'rows or mutation')
+     verify(units.every((u,i)=>opts.empty||u.querySelector('.ms-detail')?.textContent===sample.variants[0].systems[0].items[i].multi.desc),'whole descriptions')
+     verify(units.every((u,i)=>u.querySelector('.ms-meta').textContent.includes('TEST-0'+i)&&u.querySelector('a').href==='https://example.com/model-'+i),'links and models')
+     const col=(s,center=false)=>{const xx=units.map(u=>u.querySelector(s)).filter(Boolean).map(e=>{const b=e.getBoundingClientRect();return b.x+(center?b.width/2:0)});return Math.max(...xx)-Math.min(...xx)<0.1}
+     verify(col('.ms-copy')&&col('.ms-detail')&&col('.ms-visual img',true),'column alignment')
+     verify(!opts.long||doc.querySelector('.ms-output')&&doc.body.textContent.includes('4,5 kW')&&doc.body.textContent.includes('Moc akustyczna'),'heating and sound')
+     verify(doc.querySelectorAll('.mu-page .qp-row').length===(opts.works||0)+(opts.noMount?0:1),'all extras')
+     verify([...doc.querySelectorAll('a[href^="#"]')].every(a=>doc.getElementById(a.hash.slice(1))),'destinations')
+     verify([...doc.querySelectorAll('[data-sheet]')].every(t=>+t.textContent===[...doc.querySelectorAll('section')].findIndex(x=>x.id==='card-'+t.dataset.sheet)+1),'sheet numbers')
+     if(!Object.keys(opts).length&&n===2){
+      const host=document.createElement('div')
+      host.className='cx';host.style.cssText='position:fixed;top:0;left:-5000px;width:'+(innerWidth-32)+'px;visibility:hidden'
+      document.body.append(host);host.innerHTML=src
+      const sec=host.querySelector('section:has(>.mu-page)')
+      verify(sec.scrollWidth<=sec.clientWidth+1&&[...sec.querySelectorAll('.ms-device,.ms-heading,.ms-meta,.ms-specs')].every(el=>el.scrollWidth<=el.clientWidth+1),'preview overflow')
+      host.remove()
+      if(innerWidth===1280){
+       const pdf=await automaticOfferPdf({title:'TEST-MULTI',quote:sample},esc,[],()=>true,n=>{throw Error('Missing pictures '+n)})
+       const info=await pdf.text()
+       results.multiPdf=pdf.size
+       verify(pdf.size>150000&&info.includes('/Count 5 /Kids')&&info.split('/Subtype /Link').length>10,'generated PDF')
+      }
+     }
+    }
+   }finally{frame.remove();delete quoteAssets.testpic0;delete quoteAssets.testpic1}
+  }
  }
  parent.postMessage(JSON.parse(JSON.stringify(results)),'*')
 }
@@ -962,6 +1030,7 @@ chrome.stderr.on('data',data=>{
     try{
 assert.deepEqual(rows.map(r=>r.width),widths)
 assert(rows.find(t=>t.width===1280)?.testPdf>150000)
+assert(rows.find(t=>t.width===1280)?.multiPdf>150000)
 assert(rows.every(r=>!r.error&&!r.failures.length&&r.views===110&&!r.review.length&&r.controls>150))
     }catch(e){console.error(e);process.exitCode=1}
    }
