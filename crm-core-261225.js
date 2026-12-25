@@ -744,10 +744,10 @@ function openCatalogueWithPhotos(root,db,esc,pick,key){
 // Pliki PDF dostępne dopiero po zalogowaniu. Bez adresów Dysku i bez trwałej kopii w przeglądarce.
 const CrmMaterials=(()=>{
  const areas={ac:'Klimatyzacja',multi:'Multi Split',hp:'Pompy ciepła',vent:'Rekuperacja',all:'Wspólne'}
- const names={card:'Karta katalogowa',brochure:'Broszura',guide:'Poradnik'}
+ const names={card:'Karta katalogowa',brochure:'Broszura'}
  const clean=v=>String(v||'').toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim()
  const size=b=>(b>=1048576?(b/1048576).toFixed(1).replace('.',',')+' MB':Math.ceil(b/1024)+' KB')
- const label=d=>d.kind==='guide'?d.title:d.brand+' '+d.title
+ const label=d=>d.brand+' '+d.title
  function connect(read,current){
   let pending
   async function index(){
@@ -773,7 +773,7 @@ const CrmMaterials=(()=>{
     progress(Math.round(100*total/d.bytes))
    }
    const stem=clean(d.brand+' '+d.title).replace(/ /g,'-').slice(0,125)
-   const f=new File(parts,[d.kind==='guide'?'Poradnik':'Katalog',stem,d.id].join('-')+'.pdf',{type:'application/pdf'})
+   const f=new File(parts,['Katalog',stem,d.id].join('-')+'.pdf',{type:'application/pdf'})
    if(f.size!==d.bytes||await f.slice(0,5).text()!=='%PDF-')throw Error('PDF')
    const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer())
    if(!valid()||[...new Uint8Array(hash)].map(t=>t.toString(16).padStart(2,'0')).join('')!==d.fingerprint)throw Error('integrity')
@@ -819,17 +819,15 @@ const CrmMaterials=(()=>{
   return id?[id]:[]
  }
  function relevant(q){
-  const ids=new Set(),areas=new Set()
+  const ids=new Set()
   for(const v of q.variants)for(const sys of v.systems){
-   const area=({'Split':'ac','Klimatyzacja kanałowa':'ac','Multisplit':'ac','Multi Split':'ac','Pompa ciepła':'hp','Rekuperacja':'vent'})[sys.type]
-   if(area)areas.add(area)
    for(const t of sys.items){
     const p=t.card||t.multi||t.pump
     for(const id of matches(p,t.card?'split':t.multi?t.multi.out?'out':'in':'hp'))ids.add(id)
-    if(area==='vent'&&/\bzehnder\b.*\bcomfoair standard vv r\b/.test(clean([t.brand,t.name,t.code].join(' '))))ids.add(29)
+    if(sys.type==='Rekuperacja'&&/\bzehnder\b.*\bcomfoair standard vv r\b/.test(clean([t.brand,t.name,t.code].join(' '))))ids.add(29)
    }
   }
-  return d=>d.kind==='guide'?d.area==='all'||areas.has(d.area):ids.has(d.id)
+  return d=>Object.hasOwn(names,d.kind)&&ids.has(d.id)
  }
  function panel(target,source,esc,{offer,product,attach,has,busy,allowed}={}){
   if(!source||!target)return
@@ -839,9 +837,9 @@ const CrmMaterials=(()=>{
   let rows=[],group='all',query='',inFlight=false,showOther=false
   const suitable=inMail?relevant(offer):onCard?d=>matches(product.p,product.t).includes(d.id):()=>true
   target.classList.add('mat-browser')
-  const header=onPage?'<h2>Karty katalogowe i poradniki</h2><p>Otwórz dokument serii i sprawdź oznaczenie modelu. Pliki możesz dodać do szkicu wiadomości z ofertą.</p>':''
+  const header=onPage?'<h2>Karty katalogowe i broszury</h2><p>Otwórz dokument serii i sprawdź oznaczenie modelu. Pliki możesz dodać do szkicu wiadomości z ofertą.</p>':''
   target.innerHTML=header+(onCard?'':(inMail?'<p>Dokumenty proponowane dla całej oferty. Sprawdź model w PDF i wybierz, co dołączyć.</p><button type="button" class="mat-toggle">Pokaż wszystkie materiały</button>':'')+
-   '<div class="mat-controls" '+(inMail?'hidden':'')+'><label>Szukaj<input type="search" placeholder="Marka, seria lub temat…"></label><label>Rodzaj<select><option value="all">Wszystkie materiały</option><option value="card">Karty katalogowe</option><option value="brochure">Broszury</option><option value="guide">Poradniki 4Climat</option></select></label></div>')+
+   '<div class="mat-controls" '+(inMail?'hidden':'')+'><label>Szukaj<input type="search" placeholder="Marka lub seria…"></label><label>Rodzaj<select><option value="all">Wszystkie materiały</option><option value="card">Karty katalogowe</option><option value="brochure">Broszury</option></select></label></div>')+
    '<div class="mat-info" role="status">Pobieram listę materiałów…</div><div class="mat-items"></div>'
   const el=k=>target.querySelector(k),status=el('.mat-info'),items=el('.mat-items')
   const queryInput=el('input')
@@ -935,7 +933,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const format=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('pl-PL'):'brak daty'
  const price=p=>'<div class="cb-money"><span>Katalog netto<b>'+C.money(p.cena_kat)+'</b></span><span>Rabat<b>'+C.num(p.discount)+'%</b></span><span>Sprzedaż netto<b>'+C.sale(p)+'</b></span></div>'
  root.innerHTML='<div class="cx cb"><div class="cb-heading"><div><h1>Katalog produktów</h1><p data-total></p></div><div class="cb-actions"><button data-multi type="button">Dobierz Multi Split</button>'+(manage?btn('new','+ Dodaj produkt','cx-main'):'')+'</div></div>'+
-  '<div class="cb-nav">'+[['list','Produkty'],...(db.materials?[['library','Karty i poradniki']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
+  '<div class="cb-nav">'+[['list','Produkty'],...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
   '<p data-status role="status" hidden></p><div data-panel></div><dialog></dialog></div>'
  const app=el('.cb'),panel=el('[data-panel]'),status=el('[data-status]')
  app.addEventListener('error',e=>{
@@ -4440,7 +4438,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <small>Zmiany dotyczą tego szkicu. Domyślne stanowisko edytujesz w Ustawieniach.</small>
  <label>Adres autora oferty<input name="authorEmail" type="email" required maxlength="120" value="${esc(person.email)}" ${person.fallback?'':'readonly'}></label>
  <p>${esc(person.phone)}</p></details>
- ${materials?'<fieldset><legend>Karty i poradniki</legend><div data-mail-materials></div></fieldset>':''}
+ ${materials?'<fieldset><legend>Karty i broszury</legend><div data-mail-materials></div></fieldset>':''}
  <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><label>Dodaj PDF, OWS lub kartę produktu<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
  </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp, aby napisać kilka słów od siebie. Możesz też edytować akapity o firmie i zamówieniu. Modele pochodzą z oferty. Pełne opisy i zdjęcia pobieramy z pasujących kart katalogu.</p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć treść</button></div>
