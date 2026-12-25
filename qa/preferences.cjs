@@ -1,6 +1,6 @@
 // Isolated layout check. Only sample fixtures and local scripts.
 const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
-const widths=[1280,320,768]
+const widths=[320,360,390,430,540,640,768,850,860,1024,1100,1120,1280,1366,1440,1536,1920]
 const html=fs.readFileSync('index.html','utf8')
 const cutoff=html.indexOf("const project='https://")
 assert(cutoff>0)
@@ -965,7 +965,7 @@ async function tests(){
     style.textContent=offerPrintCss()+'\nbody{margin:0}.qp section{width:794px!important;min-height:0!important;margin:0!important;box-sizing:border-box}'
     doc.head.append(style)
     results.systems=[]
-    const cases=innerWidth===1280?[[2,{}],[2,{details:true,noPhoto:true}],[3,{}],[4,{mixed:true,details:true}],[5,{}],[5,{works:16,long:true,details:true}],[2,{size:910,noMount:true}],[2,{empty:true,noMount:true}],[3,{long:true,noPhoto:true,noMount:true}]]:[[2,{}]]
+    const cases=innerWidth===1280?[[2,{}],[2,{details:true,noPhoto:true}],[3,{}],[4,{mixed:true,details:true}],[5,{}],[5,{works:16,long:true,details:true}],[2,{size:910,noMount:true}],[2,{size:545,details:true}],[2,{size:420,details:true,works:2,long:true}],[2,{empty:true,noMount:true}],[3,{long:true,noPhoto:true,noMount:true}]]:[[2,{}]]
     for(const [n,opts] of cases){
      const sample=fixture(n,opts),copy=JSON.stringify(sample),sum=Quote.total(sample.variants[0],8)
      const src=quotePages(sample,'TEST-MULTI',esc)
@@ -974,7 +974,7 @@ async function tests(){
      const geometry=pages.map(p=>[p.querySelectorAll('.ms-device').length,p.querySelectorAll('.qp-row').length,Math.ceil(p.getBoundingClientRect().height),p.querySelector('.ms-dense')?1:0])
      results.systems.push(geometry)
      const verify=(condition,reason)=>{if(!condition)results.failures.push('Multi '+n+'+1 '+reason+' '+JSON.stringify(geometry))}
-     if(n===2&&!opts.size)verify(pages.length===1,'must fit on one page')
+     if(n===2&&(!opts.size||opts.size===545))verify(pages.length===1,'must fit on one page')
      if(n===4||n===5&&!opts.works)verify(pages.length===2,'two balanced cards')
      verify(geometry.every(([d,j,h])=>h<=1118&&(d||j)),'A4')
      verify(pages.every(p=>p.scrollWidth<=795&&p.querySelector('.qp-band').textContent.includes(Quote.money(sum.systems[0].gross))),'totals or width')
@@ -982,7 +982,7 @@ async function tests(){
      verify(units.every((u,i)=>opts.empty||u.querySelector('.ms-detail')?.textContent===sample.variants[0].systems[0].items[i].multi.desc),'whole descriptions')
      verify(units.every((u,i)=>u.querySelector('.ms-meta').textContent.includes('TEST-0'+i)&&u.querySelector('a').href==='https://example.com/model-'+i),'links and models')
      const col=(s,center=false)=>{const xx=units.map(u=>u.querySelector(s)).filter(Boolean).map(e=>{const b=e.getBoundingClientRect();return b.x+(center?b.width/2:0)});return Math.max(...xx)-Math.min(...xx)<0.1}
-     verify(col('.ms-copy')&&col('.ms-detail')&&col('.ms-visual img',true),'column alignment')
+     verify(col('.ms-copy')&&col('.ms-heading>b:nth-child(2)')&&col('.ms-specs span:last-child')&&col('.ms-detail')&&col('.ms-visual img',true),'column alignment')
      verify(!opts.long||doc.querySelector('.ms-output')&&doc.body.textContent.includes('4,5 kW')&&doc.body.textContent.includes('Moc akustyczna'),'heating and sound')
      verify(doc.querySelectorAll('.mu-page .qp-row').length===(opts.works||0)+(opts.noMount?0:1),'all extras')
      verify([...doc.querySelectorAll('a[href^="#"]')].every(a=>doc.getElementById(a.hash.slice(1))),'destinations')

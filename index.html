@@ -1504,7 +1504,7 @@ nav{overflow-y:auto}
 .qp .mu-page .ms-count{color:#33556a;text-align:right;font-size:12px;flex-shrink:0}
 .qp .mu-page .ms-count b{display:block;font-size:13px;color:#103450}
 .qp .mu-page .ms-device{display:grid;grid-template-columns:142px minmax(0,1fr);align-items:center;column-gap:17px;border-bottom:1px solid #cbdee3;padding:13px 0;break-inside:avoid}
-.qp .mu-page .ms-visual{display:grid;align-content:center;justify-items:center;gap:5px;text-align:center;min-width:0}
+.qp .mu-page .ms-visual{display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:5px;text-align:center;min-width:0}
 .qp .mu-page .ms-visual img{display:block;width:100%;height:93px;object-fit:contain;object-position:center}
 .qp .mu-page .ms-visual a{font-size:11.5px;line-height:1.4;border-bottom:1px solid #88c8c0}
 .qp .mu-page .ms-visual .ms-fallback{display:none}
@@ -1512,7 +1512,8 @@ nav{overflow-y:auto}
 .qp .mu-page .ms-copy{min-width:0;overflow-wrap:anywhere}
 .qp .mu-page .ms-heading,.qp .mu-page .ms-specs{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
 .qp .mu-page .ms-heading{font-size:17px;line-height:1.22}
-.qp .mu-page .ms-room{font-size:14px;line-height:1.35;background:#e4f5f2;color:#006962;border-radius:4px;padding:3px 8px;max-width:100%}
+.qp .mu-page .ms-heading>b:nth-child(2){flex:1;min-width:120px}
+.qp .mu-page .ms-room{box-sizing:border-box;width:162px;font-size:14px;line-height:1.35;background:#e4f5f2;color:#006962;border-radius:4px;padding:3px 8px;max-width:100%}
 .qp .mu-page .ms-output{display:flex;flex-wrap:wrap;align-items:center;gap:3px 9px;margin-left:auto;font-size:12px;color:#345268}
 .qp .mu-page .ms-output b{color:#006d68;font-size:15px}
 .qp .mu-page .ms-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 9px;color:#3d5d72;font-size:12.5px;line-height:1.35;margin-top:4px}
@@ -1520,6 +1521,7 @@ nav{overflow-y:auto}
 .qp .mu-page .ms-detail,.qp .mu-page .ms-detail.ac-narrative{color:#214158;font-size:13px;line-height:1.37;margin:6px 0 0;white-space:normal;text-align:left}
 .qp .mu-page .ms-specs{color:#405f71;font-size:12px;line-height:1.35;column-gap:17px;margin-top:7px}
 .qp .mu-page .ms-specs b{margin-left:3px}
+.qp .mu-page .ms-specs span:first-child:not(:only-child){min-width:221px}
 .qp .mu-page .ms-works{padding:11px 0 2px}
 .qp .mu-page .qp-row{font-size:13px;line-height:1.35;padding:6px 0}
 .qp .mu-page .qp-row b{flex-shrink:0;max-width:47%;text-align:right}
@@ -1535,6 +1537,8 @@ nav{overflow-y:auto}
 @container ms-card (max-width:565px){
  .qp .mu-page .ms-head,.qp .mu-page .ms-heading{align-items:flex-start;flex-direction:column;gap:5px}
  .qp .mu-page .ms-count{text-align:left}
+ .qp .mu-page .ms-room{width:auto}
+ .qp .mu-page .ms-heading>b:nth-child(2),.qp .mu-page .ms-specs span:first-child:not(:only-child){min-width:0}
  .qp .mu-page .ms-output{margin:0}
  .qp .mu-page .ms-device{grid-template-columns:110px minmax(0,1fr);gap:10px}
  .qp .mu-page .ms-specs b{display:block;margin-left:0}
@@ -4991,7 +4995,7 @@ function quotePages(q,no,esc,components=[],catalog){
     let rooms=0
     const blocks=units.map(t=>multiDevice(t,t.multi.out?0:++rooms,esc,price(t)))
     const count='1 agregat + '+rooms+(rooms===1?' jednostka wewnętrzna':rooms<=4?' jednostki wewnętrzne':' jednostek wewnętrznych')
-    const jobs=extras.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+esc(t.qty)+' '+esc(t.unit)+(q.details?' × '+price(t):'')+'</b></div>')
+    const jobs=extras.map(t=>'<div class="qp-row"><span>'+esc(t.name)+'</span><b>'+esc(String(t.qty))+' '+esc(t.unit)+(q.details?' × '+price(t):'')+'</b></div>')
     const workTitle=jobs.length>1?'<div class="ms-works">'+(s.rate===7?'Pozostałe pozycje':'Montaż i pozostałe pozycje')+'</div>':''
     const title=room||['Multi Split',product.multi.marka||product.brand].filter(Boolean).join(' ')
     const amounts=single?band(v.name,M(total.gross)+' brutto'):band('System · '+M(sum.gross)+' brutto',v.name+' · '+M(total.gross)+' brutto')
@@ -6046,7 +6050,10 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    <p>${db.demo?'Podgląd lokalny. Sprawdź aktualność cen. ':''}Rabaty liczone od ceny katalogowej netto. Sprawdź klasę montażu i VAT przed zapisem.</p>
    ${db.demo?btn('Zapisz szkic lokalnie','draft'):''}<p data-feedback></p></aside></form>`}
   </div>`
-  if(preview)schedule()
+  if(preview){
+   for(const img of root.querySelectorAll(".mu-page .ms-visual img"))img.addEventListener("error",()=>img.remove(),{once:true})
+   schedule()
+  }
   if(!preview){root.querySelector('form').onsubmit=e=>e.preventDefault();recalc()}
  }
  function warn(msg){const p=root.querySelector('[role=alert]');p.textContent=msg;p.scrollIntoView({block:'center'})}
