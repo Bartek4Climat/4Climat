@@ -2,16 +2,16 @@
 const fs=require('node:fs'),{execFileSync}=require('node:child_process'),assert=require('node:assert')
 const widths=[320,360,390,430,540,640,768,850,860,1024,1100,1120,1280,1366,1440,1536,1920]
 const html=fs.readFileSync('index.html','utf8')
-const cutoff=html.indexOf("const project='https://")
-assert(cutoff>0)
-const local=html.slice(0,cutoff).replace('<meta charset="UTF-8">','<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; connect-src \'none\'">')
-.replace(/<script src="\.\/([^"?]+)(?:\?[^"]*)?"><\/script>/g,(_,name)=>'<script>'+fs.readFileSync(name,'utf8')+'</script>')
-.replace(/<link rel="stylesheet" href="\.\/crm-visual-v1\.css" media="screen">/,()=>'<style>'+fs.readFileSync('crm-visual-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-settings-v1.css?v=alerts1" media="screen">',()=>'<style>'+fs.readFileSync('crm-settings-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-collaboration-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-collaboration-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-notifications-v1.css" media="screen">',()=>'<style>'+fs.readFileSync('crm-notifications-v1.css','utf8')+'</style>')
- .replace('<link rel="stylesheet" href="./crm-interface-v1.css" media="all">',()=>'<style>'+fs.readFileSync('crm-interface-v1.css','utf8')+'</style>')
- .replace(/<link rel="stylesheet" href="\.\/crm-dashboard-v2\.css(?:\?[^"]*)?" media="screen">/,()=>'<style>'+fs.readFileSync('crm-dashboard-v2.css','utf8')+'</style>')
+const files=JSON.parse(html.match(/const crmFiles=(.*)/)[1])
+const read=path=>fs.readFileSync(path.split('?')[0],'utf8')
+const style=path=>'<style>'+read(path)+'</style>'
+const script=path=>'<script>'+read(path)+'</script>'
+const local=html.slice(0,html.indexOf('<script>'))
+ .replace('<meta charset="UTF-8">','<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; connect-src \'none\'">')
+ .replace('<style id="crm-base"></style>',()=>style(files.base))
+ .replace('<body>',()=>files.styles.map(([f])=>style(f)).join('')+'<body>')
+ +files.scripts.concat([files.core,...Object.values(files.extra)]).map(script).join('')
+ +'<script>crmNavigation=setupCrmNavigation();document.querySelector("#ac-submit").disabled=false;'
 assert(!local.includes('supabase.co/'))
 async function tests(){
  const root=document.querySelector('main'),q=s=>root.querySelector(s)
@@ -31,8 +31,11 @@ async function tests(){
   }
   return items.length
  }
- const login=inspectShell('login','#sign-in button,#sign-in input')
+ const login=inspectShell('login','#ac-submit,#sign-in input')
  if(login!==3)shell.push('login controls')
+ const reveal=document.querySelector('#ac-reveal').getBoundingClientRect(),pass=document.querySelector('#ac-pass').getBoundingClientRect()
+ if(reveal.left<pass.left+110||reveal.width<40||reveal.right>pass.right||reveal.top<pass.top||reveal.bottom>pass.bottom)shell.push('reveal layout')
+ if(document.querySelector('#sign-in').scrollWidth>document.querySelector('#sign-in').clientWidth+1)shell.push('form overflow')
  document.body.classList.add('online')
  document.querySelector('#notice').textContent=''
  const nav=document.querySelector('.mobile-nav')
