@@ -43,6 +43,23 @@ const CrmProduct=(()=>{
   if(!entries.length)return ''
   return `<section><h3>${esc(title)}</h3><dl>${entries.map(([k,v])=>`<div><dt>${esc(String(k))}</dt><dd>${esc(String(v))}</dd></div>`).join('')}</dl></section>`
  }
+ // W starszych rekordach pole features zawierało niezweryfikowane hasła reklamowe.
+ // Nowe listy są przypisane do konkretnych produktów przez katalog.
+ function airFunctions(p){
+  const values=p.specs?.features
+  if(p.out||!Array.isArray(values))return []
+  const clean=values.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean)
+  return [...new Set(clean)].slice(0,4)
+ }
+ function functionList(values,esc){
+  if(!values?.length)return ''
+  const items=values.map(value=>{
+   const [label,...rest]=value.split(' – ')
+   const text=rest.length?'<strong>'+esc(label)+'</strong> – '+esc(rest.join(' – ')):esc(value)
+   return '<li>'+text+'</li>'
+  })
+  return '<section class="cp-functions"><h3>Najważniejsze funkcje</h3><ul>'+items.join('')+'</ul></section>'
+ }
  function profile(d,esc,{lead='',tags=[],kit='',extra='',more='',heading='Co wyróżnia ten model?'}={}){
   const refs=d.sources.map(([label,href])=>{
    try{
@@ -51,6 +68,7 @@ const CrmProduct=(()=>{
    }catch{}
    return ''
   }).join('')
+  const functions=functionList(d.functions,esc)
   const features=d.highlights.map(([label,body])=>`<li><strong>${esc(label)}</strong><p>${esc(body)}</p></li>`).join('')
   const groups=d.specs.map(r=>fields(r,esc)).join('')
   const faq=d.faq.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')
@@ -63,12 +81,14 @@ const CrmProduct=(()=>{
    <div data-content="overview">
     ${lead?'<p class="vn-lead">'+esc(lead)+'</p>':''}
     ${tags.length?`<div class="vn-highlights">${tags.map(v=>`<span>${esc(v)}</span>`).join('')}</div>`:''}
+    ${functions}
+    ${d.description?`<details><summary>Pełny opis produktu</summary><p>${esc(d.description)}</p></details>`:""}
     ${features?'<h3>'+esc(heading)+'</h3><ul>'+features+'</ul>':''}
     ${kit}
     ${d.opts?`<aside><strong>Przy wycenie</strong><p>${esc(d.opts)}</p></aside>`:''}
     ${more}
    </div>
-   <div data-content="specs" hidden>${extra}${groups}</div>
+   <div data-content="specs" hidden>${extra}${groups}${functions}</div>
    <div data-content="answers" hidden>${faq}</div>
    ${refs?'<div class="vn-references">'+refs+'</div>':''}
   </div>`
@@ -342,11 +362,14 @@ const CrmProduct=(()=>{
    const summary=[mode+(cool?' o mocy chłodniczej '+cool:'')+'.',
      split?(heat?'Moc grzewcza wynosi '+heat+'.':''):out?(size?'Obsługuje maksymalnie '+ports+' jednostek wewnętrznych.':'Wymaga doboru jednostek wewnętrznych.'):'Do pracy wymaga zgodnego agregatu zewnętrznego.'].filter(Boolean).join(' ')
    lead=description&&description.length<=234?description:summary
-   if(description&&lead!==description)add('Charakterystyka',description)
-   if(s.features)add('Funkcje',String(s.features).trim().replace(/,\s*$/,''))
+   d.functions=airFunctions(p)
+   if(description&&lead!==description){
+    if(d.functions.length)d.description=description
+    else add('Charakterystyka',description)
+   }
    if(!split)add('Dobór zestawu',out?'Wybierz jednostki do poszczególnych pomieszczeń. Porównaj ich moce z tabelą dozwolonych kombinacji dla tego agregatu.':'Dobierz agregat do liczby pomieszczeń i sprawdź oznaczenie jednostki w tabeli kombinacji producenta.')
    if(p.panel)add('Panel',p.panel)
-   if(split&&!d.highlights.length)add('Konfiguracja','Zestaw obejmuje jednostkę wewnętrzną i agregat. '+(cool?'Moc chłodnicza zestawu wynosi '+cool+'.':''))
+   if(split&&!d.functions.length&&!d.highlights.length)add('Konfiguracja','Zestaw obejmuje jednostkę wewnętrzną i agregat. '+(cool?'Moc chłodnicza zestawu wynosi '+cool+'.':''))
    if(split&&!different&&inside&&outside)items.push(['Jednostka wewnętrzna',inside],['Jednostka zewnętrzna',outside])
    tag(cool&&'Chłodzenie '+cool)
    tag(size)
@@ -359,7 +382,7 @@ const CrmProduct=(()=>{
    if(split){
     rows('Wydajność i efektywność',...tech.filter(([k])=>['Moc chłodnicza','Moc grzewcza','Klasa chłodzenia','Klasa grzania','SEER','SCOP','Zakres mocy'].includes(k)),['Dolna granica grzania',temp(p.heat_min)])
     rows('Wymiary i akustyka',...tech.filter(([k])=>/Wymiary|Hałas/.test(k)))
-    rows('Wersja zestawu',...meta,['Kod zestawu',s.kit_code],...items,['Typ',type],['Kolor',p.color],['Czynnik chłodniczy',gas],['Zasilanie',s.zasilanie],['Grzałka tacy ociekowej',typeof s.grzalka_tacy_ociekowej==='boolean'?(s.grzalka_tacy_ociekowej?'Tak':'Nie'):''],['Funkcje',s.features])
+    rows('Wersja zestawu',...meta,['Kod zestawu',s.kit_code],...items,['Typ',type],['Kolor',p.color],['Czynnik chłodniczy',gas],['Zasilanie',s.zasilanie],['Grzałka tacy ociekowej',typeof s.grzalka_tacy_ociekowej==='boolean'?(s.grzalka_tacy_ociekowej?'Tak':'Nie'):''])
     ask('Co zawiera zestaw Split?',items.length?'Jednostkę wewnętrzną '+inside+' i jednostkę zewnętrzną '+outside+'.':'Jednostkę wewnętrzną i jednostkę zewnętrzną. Zakres prac montażowych jest określony w ofercie.')
     if(heat)ask('Czy urządzenie może ogrzewać pomieszczenie?','Moc grzewcza zestawu wynosi '+heat+'.'+(p.heat_min?' Dolna granica pracy w tym trybie to '+temp(p.heat_min)+'. Wydajność zależy od warunków zewnętrznych.':''))
     if(s.seer&&s.scop)ask('Co oznaczają SEER i SCOP?','SEER opisuje efektywność chłodzenia w sezonie ('+num(s.seer)+'), a SCOP efektywność ogrzewania ('+num(s.scop)+'). Porównuj urządzenia w tych samych warunkach klimatycznych.')
@@ -397,5 +420,5 @@ const CrmProduct=(()=>{
   return profile({sources:[],specs,faq,highlights},esc,{tags:[name,p.fits?.length?'Osprzęt dedykowany':p.compat?'Do wskazanej serii':p.device?'':'Dobór według projektu'].filter(Boolean),heading:p.device?'Dane urządzenia':'Dobór elementu'})
  }
 
- return {pump,productInfo,ventilation,prices,sheet,image,zoom,switchPane}
+ return {pump,productInfo,airFunctions,ventilation,prices,sheet,image,zoom,switchPane}
 })()

@@ -576,7 +576,7 @@ const Catalog=(()=>{
    const promo=!!(setup?.start&&day>=setup.start&&day<=setup.end&&setup.promo!=null)
    p.discount=promo?setup.promo:setup?.discount??db.catalogRules.get(rule)??0
    const idx=t+'|'+norm(p.marka)+'|'+compact(code(p))+(p.specs?.order_code?'|'+compact(p.specs.order_code):'')
-   const text=norm([types[t],name(p),code(p),p.specs?.catalog_number,p.marka,p.seria,p.color,p.moc_kw,p.specs?.out,p.specs?.in,p.specs?.zbiornik_l,p.specs?.czynnik,p.gas,p.typ,p.component?Parts.groups[p.grupa]:'',p.nazwa,p.specs?.kit_code,p.specs?.order_code,p.component?'':desc(p)].filter(Boolean).join(' '))
+   const text=norm([types[t],name(p),code(p),p.specs?.catalog_number,p.marka,p.seria,p.color,p.moc_kw,p.specs?.out,p.specs?.in,p.specs?.zbiornik_l,p.specs?.czynnik,p.gas,p.typ,p.component?Parts.groups[p.grupa]:'',p.nazwa,p.specs?.kit_code,p.specs?.order_code,p.component?'':desc(p),...(['split','in'].includes(t)?CrmProduct.airFunctions(p):[])].filter(Boolean).join(' '))
    const row={key,t,p,promo,rule,idx,text,flat:compact(text),verified:p.checked||String(p.updated_at||'').slice(0,10),issues:[]}
    records.push(row)
    if(!p.archived)codes.set(idx,(codes.get(idx)||0)+1)
