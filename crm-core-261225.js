@@ -935,7 +935,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
  const url=(href,text)=>Quote.productUrl(href)?'<a href="'+esc(Quote.productUrl(href))+'" target="_blank" rel="noopener noreferrer">'+text+' ↗</a>':''
  const member=k=>db.catalogRows.find(r=>r.key===k)
  const format=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString('pl-PL'):'brak daty'
- const price=p=>'<div class="cb-money"><span>Katalog netto<b>'+C.money(p.cena_kat)+'</b></span><span>Rabat<b>'+C.num(p.discount)+'%</b></span><span>Sprzedaż netto<b>'+C.sale(p)+'</b></span></div>'
+ const price=p=>CrmProduct.prices(C.money(p.cena_kat),C.num(p.discount)+'%',C.sale(p),esc)
  root.innerHTML='<div class="cx cb"><div class="cb-heading"><div><h1>Katalog produktów</h1><p data-total></p></div><div class="cb-actions"><button data-multi type="button">Dobierz Multi Split</button>'+(manage?btn('new','+ Dodaj produkt','cx-main'):'')+'</div></div>'+
   '<div class="cb-segments" role="group" aria-label="Rodzaj instalacji">'+segments.map(([k,label,path])=>'<button type="button" data-tab="'+k+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" aria-hidden="true"><path d="'+path+'"/></svg>'+label+'</button>').join('')+'</div>'+
   '<div class="cb-nav">'+[...(db.materials?[['library','Karty i broszury']]:[]),['work','Cenniki usług'],['rules','Ceny i promocje'],['compare','Porównanie'],['quality','Do sprawdzenia'],...(manage?[['import','Import cen']]:[])].map(([k,v])=>'<button type="button" data-tab="'+k+'">'+v+'</button>').join('')+'</div>'+
@@ -1040,25 +1040,30 @@ function splitCatalogue(root,db,esc,pick,productKey){
  }
  function card(){
   const target=el('.sc-card'),r=member(selected)
-  if(!r){target.innerHTML='<h2>Brak produktów</h2><p>Zmień zapytanie lub wyczyść filtry.</p>';return}
+  if(!r){target.classList.remove('cp-card','vn-card','cp-pump');target.innerHTML='<h2>Brak produktów</h2><p>Zmień zapytanie lub wyczyść filtry.</p>';return}
   const {p,t,promo,key,issues}=r,term=C.terms(p,db)
-  const links=[url(p.link,'Strona produktu'),url(p.doc,'Dokumentacja')].filter(Boolean).join('　')
+  const links=[url(p.link,'Strona produktu'),url(p.doc,'Dokumentacja')].filter(Boolean).join('')
   const tech=C.stats(p).filter(([,v])=>v!=null&&v!=='')
-  const hp=t==='hp'?CrmProduct.pump(p,esc):null
+  const info=t==='hp'?CrmProduct.pump(p,esc):CrmProduct.productInfo(p,t,tech,esc)
   const shot=photo(p,true),caption=p.specs?.foto_przyblizone?'Zdjęcie poglądowe':''
-  const media=hp&&C.src(p)?CrmProduct.image(shot,caption):shot+(caption?'<small>'+caption+'</small>':'')
-  target.classList.toggle('cp-pump',!!hp)
-  target.innerHTML='<div class="cb-row"><small>'+esc(C.types[t])+(p.archived?' · Archiwum':promo?' · Cena promocyjna':'')+'</small>'+btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione')+'</div>'+
-   '<h2>'+esc(hp?C.name(p).replace(/(\d) (l|kW)\b/g,'$1\u00a0$2'):C.name(p))+'</h2><span class="cb-code">'+esc([p.specs?.order_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · '))+'</span>'+
-   '<div class="cb-hero"><div>'+media+'</div><div><p>'+(hp?esc(hp.lead):!p.component&&C.desc(p)?airText(p,C.desc(p),esc):esc(p.mailText||C.desc(p)||'Brak opisu produktu'))+'</p>'+links+'</div></div>'+
-   (db.materials&&CrmMaterials.matches(p,t).length?'<div data-product-docs></div>':'')+price(p)+'<div class="cb-actions">'+(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'+ Do nowej oferty')+'</button>':'')+
-   (!p.archived?btn('compare',compare.has(key)?'Usuń z porównania':'+ Porównaj'):'')+(compare.size?btn('showcompare','Porównanie · '+compare.size):'')+'</div>'+
-   (hp?'<div class="vn-card">'+hp.html+'</div>':'<h3>Specyfikacja</h3><dl class="cb-facts">'+tech.map(([a,v])=>'<div><dt>'+esc(a)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>')+
-   '<div class="cb-support"><b>Gwarancja</b><span>'+esc(term[0]||'Według dokumentacji producenta')+'</span><b>Serwis</b><span>'+esc(term[1]||'Według dokumentacji producenta')+'</span></div>'+
-   (p.component&&p.mailText&&C.desc(p)?'<details><summary>Pełny opis</summary>'+esc(C.desc(p))+'</details>':'')+
-   '<small>'+(p.checked?'Cena sprawdzona · ':'Aktualizacja źródła · ')+format(r.verified)+'</small>'+(issues.length?'<div class="cb-tags">'+issues.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
-   (p.review||colorReview(p)?'<p class="cb-note">'+esc(p.review||colorReview(p))+'</p>':'')+
-   (manage?'<div class="cb-actions cb-admin">'+(p.archived?'':'<button type="button" data-edit>Edytuj produkt</button>')+btn('copy','Duplikuj')+btn('archive',p.archived?'Przywróć':'Archiwizuj')+btn('history','Historia zmian')+'</div>':'')
+  const media=C.src(p)?CrmProduct.image(shot,caption):shot
+  const code=[p.specs?.order_code,p.specs?.kit_code,p.out&&p.specs?.catalog_number,C.code(p)].filter((v,i,a)=>v&&a.indexOf(v)===i).join(' · ')
+  const docs=db.materials&&CrmMaterials.matches(p,t).length?'<div data-product-docs></div>':''
+  const description=C.types[t]+(p.archived?' · Archiwum':promo?' · Cena promocyjna':'')
+  const actions=(!p.archived&&p.cena_kat?'<button type="button" data-use class="cx-main">'+(t==='out'?'Dobierz jednostki':t==='in'?'Dobierz agregat':'Utwórz ofertę')+'</button>':'')+
+    (!p.archived?btn('compare',compare.has(key)?'Usuń z porównania':'Porównaj'):'')+(compare.size?btn('showcompare','Porównanie · '+compare.size):'')
+  const notice=info.notice?'<div class="'+(t==='parts'?'vn-fit':'vn-note')+'">'+esc(info.notice)+'</div>':''
+  const footer=docs+
+    '<div class="cb-support"><b>Gwarancja</b><span>'+esc(term[0]||'Według dokumentacji producenta')+'</span><b>Serwis</b><span>'+esc(term[1]||'Według dokumentacji producenta')+'</span></div>'+
+    '<small>'+(p.checked?'Cena sprawdzona · ':'Aktualizacja źródła · ')+format(r.verified)+'</small>'+(issues.length?'<div class="cb-tags">'+issues.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':'')+
+    (p.review||colorReview(p)?'<p class="cb-note">'+esc(p.review||colorReview(p))+'</p>':'')+
+    (manage?'<div class="cb-actions cb-admin">'+(p.archived?'':'<button type="button" data-edit>Edytuj produkt</button>')+btn('copy','Duplikuj')+btn('archive',p.archived?'Przywróć':'Archiwizuj')+btn('history','Historia zmian')+'</div>':'')
+  target.classList.add('cp-card','vn-card')
+  target.classList.toggle('cp-pump',t==='hp')
+  target.innerHTML=CrmProduct.sheet({
+   category:description,brand:p.marka,title:C.name(p),code,tool:btn('fav',fav.has(key)?'★ W ulubionych':'☆ Ulubione'),
+   photo:media,intro:info.lead,links,notice,price:price(p),actions,body:info.html,footer
+  },esc)
   if(el('[data-product-docs]'))CrmMaterials.panel(el('[data-product-docs]'),db.materials,esc,{product:r})
   if(el('[data-use]'))el('[data-use]').onclick=()=>use(r)
   if(el('[data-edit]'))el('[data-edit]').onclick=()=>editProduct(r,false)
@@ -1340,7 +1345,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const d=b.dataset,action=d.ca,r=member(selected)
   if(d.tab)return switchTo(d.tab)
   if(tab==='vent')return
-  if(b.closest('.cp-pump')){
+  if(b.closest('.cp-card')){
    if(b.matches('.vn-enlarge')&&r)return CrmProduct.zoom(b,C.name(r.p),C.code(r.p)+(r.p.specs?.foto_przyblizone?' · Zdjęcie poglądowe':''))
    if(d.profile||d.water)return CrmProduct.switchPane(b)
   }

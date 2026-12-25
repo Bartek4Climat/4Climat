@@ -32,7 +32,7 @@ const CrmProduct=(()=>{
   }
   profile.querySelectorAll('[data-profile]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)))
   profile.querySelectorAll('[data-content]').forEach(x=>x.hidden=x.dataset.content!==b.dataset.profile)
-  const card=profile.closest('article.vn-card')
+  const card=profile.closest('.vn-modal article.vn-card')
   if(card&&card.scrollHeight>card.clientHeight&&matchMedia('(min-width:761px)').matches){
    card.scrollTop=Math.max(0,card.scrollTop+menu.getBoundingClientRect().top-card.getBoundingClientRect().top-16)
   }else if(menu.getBoundingClientRect().top<0)menu.scrollIntoView({block:'start'})
@@ -55,7 +55,7 @@ const CrmProduct=(()=>{
   const groups=d.specs.map(r=>fields(r,esc)).join('')
   const faq=d.faq.map(([q,a],i)=>`<details ${i===0?'open':''}><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')
   return `<div class="vn-profile">
-   <div class="vn-profile-menu" role="group" aria-label="Informacje o urządzeniu">
+   <div class="vn-profile-menu" role="group" aria-label="Informacje o produkcie">
     <button type="button" data-profile="overview" aria-pressed="true">Opis</button>
     <button type="button" data-profile="specs" aria-pressed="false">Dane techniczne</button>
     <button type="button" data-profile="answers" aria-pressed="false">Pytania</button>
@@ -245,5 +245,157 @@ const CrmProduct=(()=>{
   const more=text&&text!==lead?'<details><summary>Pełny opis katalogowy</summary><p>'+esc(text)+'</p></details>':''
   return {lead,html:profile(d,esc,{tags:labels,kit:fields(kit,esc),extra:curves(s,esc),more,heading:only?'Zastosowanie i wyposażenie':'Zastosowanie i funkcje'})}
  }
- return {pump,profile,image,zoom,switchPane}
+
+ // Jeden układ dla wszystkich kart w katalogu. Zdarzenia pozostają w module danej kategorii.
+ function prices(list,discount,sale,esc){
+  return `<div class="cb-money"><span>Katalog netto<b>${esc(list)}</b></span><span>Rabat<b>${esc(discount)}</b></span><span>Sprzedaż netto<b>${esc(sale)}</b></span></div>`
+ }
+ function sheet({category,brand,title,code,tool='',photo='',intro,links='',price,notice='',actions='',body,footer=''},esc){
+  const label=brand&&!String(title).toLowerCase().includes(String(brand).toLowerCase())?[category,brand].join(' · '):category
+  const heading=String(title||code||category).replace(/(\d) (l|kW|mm|m³\/h)(?=\s|$|[),])/g,'$1\u00a0$2')
+  return `<div class="cb-row cp-head"><small>${esc(label)}</small>${tool}</div>
+   <h2>${esc(heading)}</h2>${code?'<span class="cb-code">'+esc(code)+'</span>':''}
+   <div class="cb-hero"><div class="cp-photo">${photo||'<span class="cb-empty">Brak zdjęcia</span>'}</div>
+    <div>${intro?'<p>'+esc(intro)+'</p>':''}${links?'<div class="cp-links">'+links+'</div>':''}</div>
+   </div>
+   ${notice}${price}
+   ${actions?'<div class="cb-actions cp-actions vn-buttons">'+actions+'</div>':''}
+   ${body}
+   ${footer?'<div class="cp-footer">'+footer+'</div>':''}`
+ }
+ function productInfo(p,t,tech,esc){
+  const s=p.specs||{},values=new Map(tech)
+  const get=label=>values.get(label)
+  const coded=String(p.kod||'')
+  const description=String((t==='parts'?s.opis:t==='split'?p.opis:p.desc)||'').trim()
+  const d={specs:[],highlights:[],faq:[],sources:[],opts:''}
+  const tags=[],items=[]
+  const tag=(v)=>{if(v&&!tags.includes(v))tags.push(v)}
+  const add=(name,body)=>{if(body)d.highlights.push([name,String(body)])}
+  const ask=(question,answer)=>{if(answer)d.faq.push([question,String(answer)])}
+  const rows=(label,...r)=>d.specs.push([label,...r])
+  const meta=[['Producent',p.marka],['Seria',p.seria],['Kod produktu',coded],['Nr katalogowy',s.catalog_number!==coded?s.catalog_number:''],['Kod zamówieniowy',s.order_code]]
+  let lead='',notice='',heading='Właściwości urządzenia'
+  if(t==='parts'){
+   const group=get('Grupa')||'Osprzęt pomp ciepła'
+   const internal=p.grupa==='pompa_jedn_wew',external=p.grupa==='pompa_jedn_zew'
+   const context=String(s.dotyczy||'').trim()
+   const volume=withUnit(s.pojemnosc_l||s.zbiornik_l,'l'),gas=s.czynnik
+   const typed=p.grupa==='bufor_co'?'Bufor CO':s.ech2o?'Magazyn ciepła ECH₂O':'Zasobnik CWU'
+   const details=Array.isArray(s.dane)?s.dane.filter(v=>Array.isArray(v)&&v.length>=2&&v[1]!=null&&String(v[1]).trim()):[]
+   const alt=String(p.mailText||s.zastosowanie||'').trim()
+   const brief=description||alt
+   const sentence=brief.match(/^.{50,218}?[.!?](?=\s+[A-ZĄĆĘŁŃÓŚŹŻ]|$)/u)?.[0]
+   lead=brief.length>245?(sentence||[group,p.seria,coded].filter(Boolean).join(' · ')):(brief||[group,p.seria,coded].filter(Boolean).join(' · '))
+   if(context)notice='Do '+context
+   heading='Zastosowanie i dobór'
+   tag(group)
+   tag(get('Moc')&&'Moc '+get('Moc'))
+   tag(volume&&typed+' '+volume)
+   tag(gas)
+   tag(s.grzalka_kw&&'Grzałka '+kw(s.grzalka_kw))
+   tag(s.material)
+   tag(s.kolor)
+   if(!volume&&tags.length<3)for(const [k,v] of details)if(String(k).length+String(v).length<42)tag(k+' · '+v)
+   tag(p.seria&&p.seria!==group?p.seria:'')
+   if(description&&lead!==description)add('Opis produktu',description)
+   if(alt&&alt!==lead&&alt!==description&&!description.startsWith(alt))add('Zastosowanie',alt)
+   if(internal||external){
+    add('Zakres dostawy','Pozycja obejmuje jednostkę '+(external?'zewnętrzną':'wewnętrzną')+'. Przy kompletowaniu układu porównaj oba kody z zawartością wybranego zestawu.')
+    ask('Czy ten kod oznacza kompletną pompę ciepła?','To osobna jednostka. W dokumentacji zestawu sprawdź, z jakim modułem współpracuje i czy nie został już doliczony.')
+   }else if(context){
+    add('Dopasowanie do pompy',context)
+   }
+   if(s.chlodzenie===true)add('Tryb chłodzenia','Moduł obsługuje chłodzenie. Przed wyceną potwierdź zgodność z pozostałymi elementami systemu.')
+   const checks={
+    sterowanie:'Sprawdź wersję sterownika, rodzaj połączenia i wymagane moduły komunikacyjne.',
+    hydraulika:'Porównaj przyłącza i zakres pracy elementu z parametrami projektowanej instalacji.',
+    zasobnik_cwu:'Sprawdź wymaganą pojemność, przyłącza i zgodność wymiennika ze źródłem ciepła.',
+    bufor_co:'Sprawdź pojemność wymaganą przez projekt, liczbę króćców i dostępną przestrzeń montażową.',
+    osprzet_montazowy:'Porównaj model urządzenia, wymiary i sposób montażu z dokumentacją producenta.',
+    klimakonwektor:'Porównaj oznaczenie i wielkość klimakonwektora z kodem zamawianego wariantu.',
+    solar:'Zweryfikuj typ układu solarnego, przyłącza i zakres dostawy zestawu.'
+   }
+   const check=checks[p.grupa]||'Porównaj pełny kod i wariant urządzenia z listą wyposażenia producenta.'
+   if(!d.highlights.length)add('Przed zamówieniem',check)
+   ask('Jak potwierdzić zgodność?',context?'Producent wskazuje zastosowanie do '+context+'. Sprawdź również dokładny wariant urządzenia.':check)
+   if(volume)ask('Jaka jest pojemność?',typed+' ma pojemność '+volume+'.')
+   if(!internal&&!external)ask('Jak sprawdzić, czy doliczać tę pozycję?','Porównaj kod '+(coded||'wybranego produktu')+' z zakresem dostawy urządzenia i materiałami uwzględnionymi w montażu.')
+   if(!p.cena_kat)d.opts='Cena wymaga potwierdzenia. Dodaj pozycję w kreatorze i wpisz uzgodnioną kwotę netto.'
+   rows('Dane produktu',...meta,['Grupa',group],['Zastosowanie',context],['Moc',get('Moc')],['Oznaczenie jednostki',s.out],['Wykończenie',s.kolor])
+   rows('Parametry techniczne',
+    [typed+' · pojemność',volume],['Bufor CO',withUnit(s.bufor_l,'l')],['Materiał',s.material],['Liczba wężownic',s.wezownice],['Powierzchnia wężownicy',withUnit(s.wezownica_m2??s.powierzchnia_wezownicy_m2,'m²')],
+    ['Klasa energetyczna',s.klasa_energetyczna],['Straty postojowe',withUnit(s.straty_postojowe_w,'W')],['Ciśnienie robocze',withUnit(s.ciśnienie_robocze_bar,'bar')],['Temperatura maksymalna',temp(s.temp_max_c)],['Czynnik chłodniczy',gas],
+    ['Liczba faz',s.faza],['Grzałka',s.grzalka_kw===0?'Bez grzałki':kw(s.grzalka_kw)],['Chłodzenie',typeof s.chlodzenie==='boolean'?(s.chlodzenie?'Tak':'Nie'):''],['Sterowanie dwustrefowe',s.dwustrefowy?'Tak':''],['Minimalna temperatura pracy',temp(s.t_min)],['Maks. temperatura zasilania',temp(s.t_zasilania)],['COP przy A7/W35',cop(s.cop_a7w35)],['SCOP przy 35°C',cop(s.scop35)],['SCOP przy 55°C',cop(s.scop55)],['Wymiary',s.wymiary],['Wysokość',withUnit(s.wysokosc_m,'m')],['Masa',withUnit(s.waga_kg,'kg')])
+   rows('Specyfikacja producenta',...details)
+  }else{
+   const split=t==='split',out=t==='out'
+   const type=out?'Agregat Multi Split':({kaseta:'Jednostka kasetonowa',kanalowy:'Jednostka kanałowa',przypodlogowy:'Jednostka przypodłogowa',podstropowy:'Jednostka podstropowa',nascienny:'Jednostka ścienna',scienny:'Jednostka ścienna'})[p.typ]||'Jednostka wewnętrzna'
+   const cool=get('Moc chłodnicza'),heat=get('Moc grzewcza'),gas=get('Czynnik'),ports=Number(p.ports)
+   const size=out&&ports>0?'Do '+ports+' jednostek':''
+   const mode=split?'Zestaw Split':out?'Agregat Multi Split':'Jednostka wewnętrzna Multi Split'
+   const pair=coded.split(/\s+\+\s+/)
+   const different=split&&pair.length===2&&s.catalog_number&&s.catalog_number!==coded&&/\s\+\s/.test(s.catalog_number)
+   if(different)notice='Kod zestawu i numer katalogowy różnią się. Sprawdź oba oznaczenia w danych technicznych przed zamówieniem.'
+   const inside=s.iu_code||s.iu_kod||(pair.length===2?pair[0]:'')
+   const outside=s.ou_code||s.ou_kod||(pair.length===2?pair[1]:'')
+   const summary=[mode+(cool?' o mocy chłodniczej '+cool:'')+'.',
+     split?(heat?'Moc grzewcza wynosi '+heat+'.':''):out?(size?'Obsługuje maksymalnie '+ports+' jednostek wewnętrznych.':'Wymaga doboru jednostek wewnętrznych.'):'Do pracy wymaga zgodnego agregatu zewnętrznego.'].filter(Boolean).join(' ')
+   lead=description&&description.length<=234?description:summary
+   if(description&&lead!==description)add('Charakterystyka',description)
+   if(s.features)add('Funkcje',String(s.features).trim().replace(/,\s*$/,''))
+   if(!split)add('Dobór zestawu',out?'Wybierz jednostki do poszczególnych pomieszczeń. Porównaj ich moce z tabelą dozwolonych kombinacji dla tego agregatu.':'Dobierz agregat do liczby pomieszczeń i sprawdź oznaczenie jednostki w tabeli kombinacji producenta.')
+   if(p.panel)add('Panel',p.panel)
+   if(split&&!d.highlights.length)add('Konfiguracja','Zestaw obejmuje jednostkę wewnętrzną i agregat. '+(cool?'Moc chłodnicza zestawu wynosi '+cool+'.':''))
+   if(split&&!different&&inside&&outside)items.push(['Jednostka wewnętrzna',inside],['Jednostka zewnętrzna',outside])
+   tag(cool&&'Chłodzenie '+cool)
+   tag(size)
+   tag(heat&&'Grzanie '+heat)
+   tag(s.class_cool&&'Klasa chłodzenia '+s.class_cool)
+   tag(gas)
+   tag(s.class_heat&&'Klasa grzania '+s.class_heat)
+   tag(p.color||p.finish)
+   tag(type)
+   if(split){
+    rows('Wydajność i efektywność',...tech.filter(([k])=>['Moc chłodnicza','Moc grzewcza','Klasa chłodzenia','Klasa grzania','SEER','SCOP','Zakres mocy'].includes(k)),['Dolna granica grzania',temp(p.heat_min)])
+    rows('Wymiary i akustyka',...tech.filter(([k])=>/Wymiary|Hałas/.test(k)))
+    rows('Wersja zestawu',...meta,['Kod zestawu',s.kit_code],...items,['Typ',type],['Kolor',p.color],['Czynnik chłodniczy',gas],['Zasilanie',s.zasilanie],['Grzałka tacy ociekowej',typeof s.grzalka_tacy_ociekowej==='boolean'?(s.grzalka_tacy_ociekowej?'Tak':'Nie'):''],['Funkcje',s.features])
+    ask('Co zawiera zestaw Split?',items.length?'Jednostkę wewnętrzną '+inside+' i jednostkę zewnętrzną '+outside+'.':'Jednostkę wewnętrzną i jednostkę zewnętrzną. Zakres prac montażowych jest określony w ofercie.')
+    if(heat)ask('Czy urządzenie może ogrzewać pomieszczenie?','Moc grzewcza zestawu wynosi '+heat+'.'+(p.heat_min?' Dolna granica pracy w tym trybie to '+temp(p.heat_min)+'. Wydajność zależy od warunków zewnętrznych.':''))
+    if(s.seer&&s.scop)ask('Co oznaczają SEER i SCOP?','SEER opisuje efektywność chłodzenia w sezonie ('+num(s.seer)+'), a SCOP efektywność ogrzewania ('+num(s.scop)+'). Porównuj urządzenia w tych samych warunkach klimatycznych.')
+    ask('Jak dobrać moc do pomieszczenia?','Poza metrażem uwzględnij wysokość, przeszklenia, nasłonecznienie, izolację oraz zyski ciepła od osób i sprzętu.')
+   }else{
+    rows('Parametry jednostki',...tech,['Wykończenie',p.finish&&p.finish!==p.color?p.finish:''],['Panel',p.panel])
+    rows('Identyfikacja',...meta,['Typ',type])
+    if(out&&size)ask('Ile jednostek można podłączyć?',size+' wewnętrznych. Sprawdź też dopuszczalne kombinacje mocy dla kodu '+coded+'.')
+    ask('Czy ta pozycja wystarczy do uruchomienia klimatyzacji?',out?'Do agregatu trzeba dobrać odpowiednie jednostki wewnętrzne. Przycisk „Dobierz jednostki” otwiera konfigurator.':'To jednostka wewnętrzna. Przycisk „Dobierz agregat” otwiera konfigurator systemu Multi Split.')
+    ask('Czy wystarczy dobrać urządzenia tej samej marki?','O zgodności decyduje tabela kombinacji producenta dla konkretnych kodów i mocy. Sama marka nie potwierdza zgodności.')
+   }
+  }
+  return {lead,notice,html:profile(d,esc,{tags:tags.slice(0,4),heading,kit:items.length?fields(['Skład zestawu',...items],esc):''})}
+ }
+
+
+ function ventilation(p,esc){
+  const tags=p.params||[]
+  if(p.device&&p.detail?.version===1)return profile(p.detail,esc,{tags:tags.slice(0,4)})
+  const name=p.device?'Centrala wentylacyjna':p.section||'Osprzęt'
+  const support=p.compat||p.fits?.join(', ')||''
+  const faq=p.device?[
+   ['Jak dobrać wydajność centrali?','Uwzględnij wymagane strumienie powietrza i opory instalacji.'],
+   ['Gdzie znaleźć dedykowane elementy?','Wybierz „Dobierz osprzęt” w katalogu centrali.']
+  ]:[
+   ['Jak sprawdzić zgodność z centralą?',support?'Wskazane modele lub serie to '+support+'. Przed zamówieniem porównaj kod i wersję centrali.':'Dobierz element na podstawie projektu. Sprawdź rodzaj połączenia, rozmiar i wymagania systemu.'],
+   ['Jak zidentyfikować pozycję w cenniku?',p.brand+' · '+p.code+(p.ean?' · EAN '+p.ean:'')+(p.pages?.length?' · str. '+p.pages.join(', '):'')]
+  ]
+  const highlights=[]
+  if(tags.length)highlights.push([p.device?'Parametry urządzenia':'Wariant i wykonanie',tags.join(' · ')])
+  if(!p.device)highlights.push(['Zastosowanie',support?'Osprzęt do '+support+'.':'Dobór według projektu instalacji. Zgodność z konkretnym modelem wymaga potwierdzenia.'])
+  const specs=[['Dane produktu',['Producent',p.brand],['Grupa',name],['Kod produktu',p.code],['EAN',p.ean]],
+    ['Parametry',...tags.map((x,i)=>[tags.length===1?'Wykonanie':'Cecha '+(i+1),x])],
+    ['Zgodność',['Modele lub serie',p.compat],['Kody central',p.fits?.join(', ')]]]
+  return profile({sources:[],specs,faq,highlights},esc,{tags:[name,p.fits?.length?'Osprzęt dedykowany':p.compat?'Do wskazanej serii':p.device?'':'Dobór według projektu'].filter(Boolean),heading:p.device?'Dane urządzenia':'Dobór elementu'})
+ }
+
+ return {pump,productInfo,ventilation,prices,sheet,image,zoom,switchPane}
 })()

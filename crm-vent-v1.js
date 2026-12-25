@@ -95,10 +95,6 @@ const CrmVent=(()=>{
    })
   }catch{box.textContent='Nie udało się odczytać stawek. Ponów próbę.'}
  }
- function details(p,esc){
-  if(!p.device||p.detail?.version!==1)return '<p>'+esc(p.desc)+'</p><div class="vn-tags">'+facts(p,esc)+'</div>'
-  return CrmProduct.profile(p.detail,esc,{lead:p.desc,tags:p.params.slice(0,4)})
- }
  async function panel(root,db,esc,pick,system=null,parts=false){
   root.classList.add('vn')
   root.innerHTML='<p role="status">Pobieranie katalogu rekuperacji…</p>'
@@ -126,7 +122,7 @@ const CrmVent=(()=>{
    <label data-recovery>Odzysk<select><option value="">Wszystkie typy</option><option value="humidity">Ciepło i wilgoć</option><option value="heat">Ciepło</option></select></label></div>
    <label data-fit>Osprzęt do centrali<select><option value="">Wszystkie pozycje, również do doboru wg projektu</option>${options(devs.map(p=>[p.id,p.brand+' · '+p.name+' · '+p.code]))}</select></label>
    <div class="vn-head"><small role="status" data-count></small><button type="button" data-clear>Wyczyść filtry</button></div>
-   <div class="vn-grid"><div class="vn-list"></div><article class="vn-card" aria-live="polite"></article></div>`
+   <div class="vn-grid"><div class="vn-list"></div><article class="vn-card cp-card" aria-live="polite"></article></div>`
   const brand=get('[data-brand]'),section=get('[data-section] select'),fit=get('[data-fit] select'),search=get('input[type=search]'),recovery=get('[data-recovery] select')
   const list=get('.vn-list'),card=get('.vn-card')
   const ratesEl=get('.vn-rates')
@@ -139,8 +135,8 @@ const CrmVent=(()=>{
   if(device)fit.value=device.id
   function picture(p,large=false){
    const src=p.photo&&quoteAssets[p.photo]
-   if(!src)return '<span class="vn-empty">'+(p.photo?'Wczytywanie…':'Bez zdjęcia')+'</span>'
-   const photo='<img src="'+src+'" alt="" decoding="async" referrerpolicy="no-referrer">'
+   if(!src)return '<span class="vn-empty">'+(p.photo?'Wczytywanie…':'Brak zdjęcia')+'</span>'
+   const photo='<img src="'+esc(src)+'" alt="" decoding="async" referrerpolicy="no-referrer">'
    return large?CrmProduct.image(photo,'Zdjęcie poglądowe serii'):photo
   }
   card.addEventListener('click',e=>{
@@ -149,6 +145,12 @@ const CrmVent=(()=>{
    if(b.matches('.vn-enlarge')&&chosen)CrmProduct.zoom(b,chosen.brand+' · '+chosen.name,chosen.code+' · Zdjęcie poglądowe serii')
    if(b.matches('[data-profile]'))CrmProduct.switchPane(b)
   })
+  card.addEventListener('error',e=>{
+   if(!e.target.matches?.('.vn-enlarge img'))return
+   const missing=document.createElement('span')
+   missing.className='vn-empty';missing.textContent='Zdjęcie niedostępne'
+   e.target.closest('button').replaceWith(missing)
+  },true)
   let generation=0
   async function loadPictures(rows){
    const gen=++generation
@@ -169,15 +171,17 @@ const CrmVent=(()=>{
    list.querySelectorAll('[data-product]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.product===p?.id)))
    if(!p){card.innerHTML='<p>Brak wyników. Zmień model lub filtry wyszukiwania.</p>';return}
    const mismatch=!p.device&&conflict(p,device),locked=blocked(p)
-   card.innerHTML=`<div class="vn-id">${esc(p.brand)}　/　${esc(p.code)}</div><h2>${esc(p.name)}</h2>
-    <div class="vn-picture">${picture(p,true)}</div>
-    <div class="vn-price"><strong>${money(p.price)} netto</strong></div>
-    ${!p.device?'<div class="vn-fit">'+esc(compat(p))+'</div>':''}
-    ${warning(p,esc)}${mismatch?'<div class="vn-note">Osprzęt nie pasuje do centrali w tym systemie.</div>':''}
-    <div class="vn-buttons"><button type="button" data-use class="cx-main" ${locked||mismatch?'disabled':''}>${locked?'Do weryfikacji':mismatch?'Niezgodny osprzęt':system?'Dodaj do systemu':'Utwórz ofertę'}</button>
-    ${p.device&&!system?'<button type="button" data-related>Dobierz osprzęt</button>':''}</div>
-    ${details(p,esc)}
-    <small>${esc(sources[p.brand])} · str. ${p.pages.join(', ')}${p.ean?' · EAN '+esc(p.ean):''}</small>`
+   const relation=!p.device?'<div class="vn-fit">'+esc((!p.compat&&p.fits?.length?'Do '+p.fits.join(', '):compat(p)).replace(/ ([LR])(?=,|$)/g,'\u00a0$1'))+'</div>':''
+   const notice=relation+warning(p,esc)+(mismatch?'<div class="vn-note">Osprzęt nie pasuje do centrali w tym systemie.</div>':'')
+   const primary=locked?'Do weryfikacji':mismatch?'Niezgodny osprzęt':system?'Dodaj do systemu':'Utwórz ofertę'
+   const actions='<button type="button" data-use class="cx-main" '+(locked||mismatch?'disabled':'')+'>'+primary+'</button>'+
+     (p.device&&!system?'<button type="button" data-related>Dobierz osprzęt</button>':'')
+   const footer='<small>'+esc(sources[p.brand]||p.brand)+' · str. '+esc(p.pages.join(', '))+(p.ean?' · EAN '+esc(p.ean):'')+'</small>'
+   card.innerHTML=CrmProduct.sheet({
+    category:p.device?'Rekuperacja':'Osprzęt rekuperacji',brand:p.brand,title:p.name,code:p.code,
+    photo:picture(p,true),intro:p.desc,notice,price:CrmProduct.prices(money(p.price),'0%',money(p.price),esc),
+    actions,body:CrmProduct.ventilation(p,esc),footer
+   },esc)
    get('[data-use]').onclick=async e=>{
     if(mismatch||blocked(p))return
     if(system&&p.photo&&!quoteAssets[p.photo]){
@@ -229,7 +233,7 @@ const CrmVent=(()=>{
    if(!b)return
    if(b.hasAttribute('data-more')){more+=24;render(true);return}
    show(byId.get(b.dataset.product))
-   if(matchMedia('(max-width:760px)').matches)card.scrollIntoView({block:'nearest'})
+   if(matchMedia('(max-width:900px)').matches)card.scrollIntoView({block:'start'})
   }
   get('[data-dev]').onclick=()=>{parts=false;reset();render()}
   get('[data-parts]').onclick=()=>{parts=true;reset();if(device)fit.value=device.id;render()}
