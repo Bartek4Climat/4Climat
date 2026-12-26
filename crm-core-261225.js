@@ -496,9 +496,9 @@ function splitConflict(p){
 function colorReview(p){
  return p&&/sprawdź|potwierdź/.test(p.color_source)&&p.specs?.confirmed_color!==p.color?p.color_source:''
 }
-function airText(p,value,esc){
+function airText(p,value,esc,highlight=false){
  const src=String(value||'')
- if(!src.includes('\n'))return esc(src)
+ if(!highlight&&!src.includes('\n'))return esc(src)
  const literal=[p.specs?.kit_code,p.kod].filter(Boolean).map(t=>String(t).replace(/[.*+?^$|{}()[\]\\]/g,'\\$&'))
  const re=new RegExp('('+literal.concat(['\\b\\d+(?:,\\d+)? kW\\b','\\bR(?:32|290)\\b','\\bA\\+{1,3}','\\bWi-Fi\\b']).join('|')+')','g')
  return src.split(re).map((part,i)=>i%2?'<strong>'+esc(part)+'</strong>':esc(part)).join('')
@@ -4390,7 +4390,8 @@ function mailModel(v){
  const devices=v.systems.flatMap(s=>s.items.filter(t=>t.device))
  const units=devices.filter(t=>!t.multi?.out)
  const labels=(units.length?units:devices).map(t=>{
-  const p=t.card||t.multi||t.pump||t
+  const p=t.card||t.multi||t.pump||t.vent||t
+  if(t.vent)return [p.brand,p.name,p.code].filter(Boolean).join(' · ')
   const brand=p.marka||t.brand||''
   const model=p.seria||p.model||p.kod
   const power=p.moc_kw&&p.kind!=='Rekuperator'?String(p.moc_kw).replace('.',',')+' kW':''
@@ -4425,6 +4426,16 @@ function withQuoteDescriptions(q,catalog){
  return {...q,variants}
 }
 function mailCatalogItem(t,catalog,warnings){
+ if(t.vent){
+  const p=catalog?.get('vent|'+t.vent.id)
+  if(!p||p.code!==t.vent.code||p.brand!==t.vent.brand||p.name!==t.vent.name)return t
+  return {...t,vent:{...t.vent,detail:p.detail,desc:p.desc||t.vent.desc,params:p.params||t.vent.params}}
+ }
+ if(t.component){
+  const p=catalog?.get('parts|'+t.component)
+  if(p&&p.kod&&p.kod===t.code&&p.marka===t.brand&&!p.archived)return {...t,part:p}
+  return t
+ }
  return catalogOfferItem(t,catalog,{warnings})
 }
 function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
@@ -4439,7 +4450,8 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
   if(matches.length===1)fresh=matches[0][1]
  }
  const corrected=fresh&&fresh.marka==='Gree'&&old.id===fresh.id&&fresh.specs?.previous_code&&norm(fresh.specs.previous_code)===code(old)&&code(fresh)!==code(old)&&norm(old.seria)===norm(fresh.seria)&&norm(old.color)===norm(fresh.color)&&Number(old.moc_kw)===Number(fresh.moc_kw)
- if(!fresh||norm(fresh.marka)!==norm(old.marka)||(!corrected&&(!code(old)||code(old)!==code(fresh)))){
+ const differentFinish=['seria','color'].some(k=>old[k]&&fresh?.[k]&&norm(old[k])!==norm(fresh[k]))
+ if(!fresh||(!descriptionOnly&&differentFinish)||norm(fresh.marka)!==norm(old.marka)||(!corrected&&(!code(old)||code(old)!==code(fresh)))){
   if(catalog?.size)warnings?.add('Brak zgodnej karty dla '+(old.kod||t.name)+'. Sprawdź treść z zapisanej oferty.')
   return t
  }
@@ -4454,7 +4466,8 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
  }
  if(fresh.specs?.typ==='Nie oferować')warnings.add('Nie wysyłaj tej oferty. Zestaw '+fresh.kod+' wymaga ponownego doboru.')
  if(corrected)warnings.add('Wiadomość zawiera poprawiony kod '+fresh.kod+'. Przed wysyłką zaktualizuj pozycję '+old.kod+' w PDF.')
- const product={...old,mailText:fresh.mailText||'',specs:{...old.specs}}
+ if(fresh.archived){warnings.add('Karta produktu '+(old.kod||t.name)+' jest zarchiwizowana. Sprawdź dostępność i opis z oferty.');return t}
+ const product={...old,mailText:fresh.mailText||'',link:fresh.link||old.link,doc:fresh.doc||old.doc,specs:{...old.specs}}
  if(t.pump){
   product.specs.opis=fresh.specs?.opis||old.specs?.opis
   if(fresh.specs?.typ==='Nie oferować')product.specs.typ=fresh.specs.typ
@@ -4467,10 +4480,10 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
  const photo=catalogPhotoKey(fresh)
  if(photo){product.imageKey=photo;if(t.multi)product.pic=photo}
  const name=corrected&&t.name?String(t.name).replace(old.kod,()=>fresh.kod):t.name
- return {...t,name,photo:photo||t.photo,[field]:product}
+ return {...t,name,url:t.url&&t.url!==old.link?t.url:product.link,photo:photo||t.photo,[field]:product}
 }
 function mailDescription(t){
- const full=String(t.vent?.desc||t.card?.opis||t.multi?.desc||t.pump?.specs?.opis||t.pump?.opis||'').trim()
+ const full=String(t.vent?.desc||t.part?.specs?.opis||t.card?.opis||t.multi?.desc||t.pump?.specs?.opis||t.pump?.opis||'').trim()
  const short=(t.card||t.multi||t.pump)?.mailText?.trim()
  if(t.pump?.specs?.typ==='Nie oferować'||/^Nie oferować/i.test(full||short||''))return ''
  if(full)return full
@@ -4488,25 +4501,144 @@ function mailDescription(t){
  if(t.multi)return 'Jednostka wewnętrzna systemu Multi Split.'
  return ''
 }
+// Treść klienta powstaje wyłącznie w kopii prezentacyjnej. Kolejność jest taka jak w PDF.
+function mailSegment(v){
+ if(/\b(premium|wysoki|standardowy|budżetowy)\b/i.test(v.name))return ''
+ const devices=v.systems.flatMap(s=>s.items.filter(t=>t.device&&!t.multi?.out))
+ const segments=new Set(devices.map(t=>{
+  const p=t.card||t.multi||t.pump||t.vent||{}
+  if(p.segment)return p.segment
+  if(!t.card&&!t.multi)return ''
+  return ({'Daikin|Perfera':'premium','Daikin|Comfora':'standardowy','Gree|Airy':'wysoki'})[p.marka+'|'+p.seria]||''
+ }))
+ return segments.size===1?[...segments][0]:''
+}
+function mailBrandText(p,description){
+ const brand=p.marka||p.brand
+ const origins={Daikin:'japońska',Mitsubishi:'japońska','Mitsubishi Electric':'japońska',Panasonic:'japońska',Toshiba:'japońska',
+  Gree:'chińska',Haier:'chińska',Samsung:'południowokoreańska',LG:'południowokoreańska',Viessmann:'niemiecka',Zehnder:'szwajcarska','Thessla Green':'polska'}
+ if(!Object.hasOwn(origins,brand)||!description)return description
+ const country=origins[brand],name=brand==='Mitsubishi'?'Mitsubishi Electric':brand
+ const first=description.split('\n')[0]
+ if(/(?:marki|marka|producenta)\s/i.test(first)&&first.includes(country.slice(0,-1)))return description
+ const qualified=country.slice(0,-1)+'iej marki '+name
+ if(first.includes(' to ')&&first.includes(' '+name+' z serii ')){
+  return description.replace(' '+name+' z serii ',()=> ' '+qualified+' z serii ')
+ }
+ const series=p.seria||''
+ if(series&&first.includes(' '+name+' '+series)&&first.includes(' to ')){
+  return description.replace(' '+name+' '+series,()=> ' '+qualified+' z serii '+series)
+ }
+ return name+' to '+country+' marka.\n'+description
+}
+const mailSplitCards={
+ 'Daikin|Perfera':{
+  codes:['FTXM20A + RXM20A','FTXM25A + RXM25A9','FTXM35A + RXM35A9','FTXM42A + RXM42A','FTXM50A + RXM50A8','FTXM60A + RXM60A','FTXM71A + RXM71A'],
+  link:'https://www.daikin.pl/pl_pl/klienci/products-and-advice/product-categories/air-conditioners/perfera-wall-mounted.html',
+  doc:'https://chlodnykomfort.pl/wp-content/uploads/klimatyzatory/daikin/daikin-perfera-ftxm-karta.pdf'
+ },
+ 'Daikin|Comfora':{
+  codes:['FTXP20N9 + RXP20N9','FTXP25N9 + RXP25N9','FTXP35N9 + RXP35N9'],
+  link:'https://www.daikin.pl/pl_pl/klienci/products-and-advice/product-categories/air-conditioners/comfora.html',
+  doc:'https://my.daikin.eu/content/dam/Affiliates/DACE/DAPO/document-library/katalogi-2024/04%20Katalog%20DAIKIN%20Klimatyzacja%20typu%20SPLIT%2007.2024_final.pdf/_jcr_content/renditions/original./04%20Katalog%20DAIKIN%20Klimatyzacja%20typu%20SPLIT%2007.2024_final.pdf#page=39'
+ },
+ 'Gree|Airy':{
+  codes:['GWH09AVCXB-K6DNA1B','GWH12AVCXD-K6DNA1A','GWH18AVDXE-K6DNA1A','GWH24AVEXF-K6DNA1A'].map(code=>code+'/I + '+code+'/O'),
+  link:'https://gree.pl/produkt/klimatyzator-scienny-airy/',
+  doc:'https://www.klimatop.pl/files/katalogi-cenniki/gree-katalog-rac-2026.pdf#page=37'
+ }
+}
+function mailResources(t,p){
+ // Tylko sprawdzone zestawy Split. Podobna nazwa serii nie potwierdza zgodności karty.
+ const family=t.card&&mailSplitCards[p.marka+'|'+p.seria]
+ const code=String(p.kod||'').trim().replace(' - ',' + ')
+ const known=family&&family.codes.includes(code)?family:null
+ const sources=t.vent?.detail?.sources||[]
+ const external=sources.find(([label,href])=>!/gwarancj/i.test(label)&&Quote.productUrl(href))
+ const link=[t.url!==p.link&&t.url,known?.link,p.link,t.url,external?.[1]].map(Quote.productUrl).find(Boolean)
+ const doc=[p.doc,known?.doc].map(Quote.productUrl).find(Boolean)
+ return {link,doc}
+}
+function mailTerms(t,s){
+ if(t.multi){
+  if(!t.multi.out&&s.items.some(i=>i.multi?.out))return null
+  const terms=multiTerms(s)
+  return [terms.multiWarranty,terms.multiService]
+ }
+ if(t.card)return [t.card.warranty,t.card.service]
+ if(t.pump)return [t.pump.warranty||pumpWarranty(t.pump.marka),t.pump.service||'Wymagany jeden przegląd serwisowy w roku']
+ if(t.vent&&t.device){
+  const warranty=t.vent.detail?.specs?.find(row=>row[0]==='Gwarancja')?.[1]?.[1]
+  return [warranty||t.vent.warranty,t.vent.service]
+ }
+ return null
+}
+function mailGuarantee(t,s,shared,link,esc){
+ const terms=mailTerms(t,s)
+ if(!terms)return ''
+ const [warranty,service]=terms
+ const p=t.card||t.pump||t.multi||t.vent
+ const brand=p.marka||p.brand,ac=t.card||t.multi
+ const info=t.vent?.detail?.sources?.find(([n])=>/gwarancj/i.test(n))
+ const href=ac&&brand==='Daikin'?'https://www.daikin.pl/pl_pl/klienci/services/warranty.html':ac&&brand==='Gree'?'https://gree.pl/gwarancja-i-serwis/':Quote.productUrl(info?.[1])
+ const title=href?link(href,'Gwarancja'):'<b>Gwarancja</b>'
+ let body=warranty?title+' · '+esc(warranty):''
+ if(ac&&brand==='Daikin'&&warranty==='36 miesięcy, bezpłatne przedłużenie do 60 miesięcy')
+  body=title+' 3 lata lub <b>5 lat</b> po uruchomieniu przez Salon Partnerski Daikin i rejestracji w Stand By Me.'
+ if(ac&&brand==='Gree'&&warranty==='84 miesiące')
+  body=title+' 5 lat lub <b>7 lat</b>, jeśli autoryzowany instalator zarejestruje e-gwarancję do 14 dni od uruchomienia.'
+ if(!body)body=title+' zgodnie z warunkami producenta.'
+ return body+(service&&!shared?'<br><b>Serwis</b> · '+esc(service):'')
+}
+function mailSystemName(s){
+ if(s.type==='Multisplit')return 'Multi Split'
+ if(!s.items.some(t=>t.device)){
+  if(s.type==='Pompa ciepła')return 'Komponenty i prace'
+  if(s.type==='Rekuperacja')return 'Osprzęt do rekuperacji'
+ }
+ return s.type
+}
 function mailScope(s,q){
- if(s.rate===7)return ''
- if(s.type==='Pompa ciepła'){
-  const device=s.items.find(t=>t.device)
-  if(!device)return 'Prace zgodnie z pozycjami w załączonej wycenie.'
-  const p=device.pump,sp=p?.specs||{}
-  const outside=!sp.zrodlo_ciepla&&!/do c\.w\.u\./i.test(p?.nazwa||'')&&(!p||!!sp.out)
-  const connection=outside&&sp.in&&sp.out?' Połączenie jednostek do '+(q.hpTerms===2?6:5)+' m.':''
-  return '<b>Montaż pompy ciepła</b>'+(outside?' wraz ze stelażem pod jednostkę zewnętrzną':'')+'.'+connection+
-   ' Montujemy armaturę hydrauliczną i zapewniamy niezbędne kształtki oraz złączki.'+
-   '<br>Rurociągi po stronie wodnej wykonujemy z polipropylenu (PP). Rury te nie korodują i są odporne na zarastanie kamieniem, co pomaga utrzymać swobodny przepływ wody.'+
-   '<br>Sprawdzamy szczelność, konfigurujemy sterownik, uruchamiamy pompę i pokazujemy, jak z niej korzystać.'
- }
+ if(s.rate===7)return []
+ const device=s.items.find(t=>t.device)
+ const end='Zakres i koszt <b>prac dodatkowych</b> uzgadniamy przed ich rozpoczęciem.'
  if(['Split','Multisplit'].includes(s.type)){
-  const limit=(s.tariff||Quote.rates[s.rate])[2]
-  return '<b>Montaż klimatyzacji</b>'+(Number(limit)>0?' z instalacją chłodniczą do '+Number(limit)+' m':' zgodnie z wyceną indywidualną')+
-   '. Wykonujemy próbę szczelności i próżnię, uruchamiamy system i pokazujemy, jak go obsługiwać.'
+  const multi=s.type==='Multisplit',limit=Number((s.tariff||Quote.rates[s.rate])?.[2])
+  const indoor=s.items.filter(i=>i.multi&&!i.multi.out).reduce((n,i)=>n+Number(i.qty||1),0)
+  const pump=s.items.some(t=>/pomp(k|y|a).*skroplin/i.test(t.name))
+  if(!limit)return ['Montaż i uruchomienie klimatyzacji według indywidualnego zakresu w załączonej ofercie PDF.',end]
+  return [
+   '<b>Zabezpieczenie pomieszczeń</b> przed rozpoczęciem prac.',
+   (multi?'Montaż jednostek wewnętrznych i wspólnego agregatu':'Montaż obu jednostek, w tym agregatu')+' na podstawach bitumicznych lub wspornikach.',
+   'Jeden przewiert przez ścianę o grubości do 25 cm niezależnie od materiału.',
+   '<b>Do '+String(limit).replace('.',',')+' m instalacji chłodniczej</b>'+(multi?' łącznie'+(indoor&&limit===3*indoor?' (po 3 m na jednostkę wewnętrzną)':''):'')+
+    ' z izolowanych rur miedzianych Armacell wraz z przewodami. Korytko lub bruzda bez dopłaty. Bruzdę wypełniamy pianą, bez szpachlowania i malowania.',
+   pump?'Odprowadzenie skroplin z wykorzystaniem pompki zgodnie z wyceną.':'Grawitacyjny odpływ skroplin (do 6 m) do przygotowanego punktu kanalizacyjnego lub na balkon.',
+   'Podłączenie do najbliższego punktu zasilania (do 3 m). Instalacja elektryczna musi być sprawna i dostosowana do urządzenia.',
+   'Próbę szczelności azotem, wykonanie próżni, uruchomienie i instruktaż obsługi '+(multi?'systemu.':'pilota.'),
+   end
+  ]
  }
- return '<b>Montaż i uruchomienie</b> w zakresie wskazanym w załączonej wycenie.'
+ if(s.type==='Pompa ciepła'&&device?.pump){
+  const p=device.pump,sp=p.specs||{},cwu=/do c\.w\.u\.|tylko cwu/i.test(p.nazwa||'')||/c\.w\.u\./i.test(p.seria||'')
+  const outside=!sp.zrodlo_ciepla&&!cwu&&!!sp.out
+  const distance=q.hpTerms===2||CrmVent.has(q)?6:5
+  return [
+   outside?'Montaż jednostki zewnętrznej na stelażu, na przygotowanym fundamencie lub konsoli.':
+    cwu?'Montaż pompy do przygotowania ciepłej wody użytkowej.':sp.zrodlo_ciepla?'Montaż gruntowej pompy ciepła w pomieszczeniu technicznym.':'Montaż pompy ciepła według zakresu w ofercie PDF.',
+   outside&&sp.in?'Montaż jednostki wewnętrznej i połączenie obu jednostek na odcinku do <b>'+distance+' m</b>.':'',
+   'Podłączenie do istniejącej instalacji '+(cwu?'CWU':'grzewczej i, jeśli przewidziano to w wariancie, do instalacji CWU')+'. Montaż armatury hydraulicznej, kształtek i złączek.',
+   'Rurociągi po stronie wodnej wykonujemy z <b>polipropylenu (PP)</b>. Rury nie korodują i są odporne na zarastanie kamieniem, co pomaga utrzymać swobodny przepływ wody.',
+   'Podłączenie do istniejącej rozdzielnicy na odcinku do 5 m.',
+   'Sprawdzenie szczelności, konfigurację sterownika, uruchomienie i instruktaż obsługi.',
+   end
+  ].filter(Boolean)
+ }
+ if(s.type==='Rekuperacja'&&device?.vent)return [
+  'Montaż i uruchomienie centrali wentylacyjnej w zakresie określonym w ofercie PDF.',
+  'Zakres prac przy kanałach nawiewnych i wywiewnych, montaż osprzętu oraz regulację przepływów określają pozycje wybranego wariantu.',
+  end]
+ return ['Prace w zakresie wskazanym w załączonej wycenie.',end]
 }
 function mailPictureSource(t){
  if(t.multi)return Multi.picture(t.multi)
@@ -4532,132 +4664,198 @@ function mailDesktop(content,attachments){
  const {html,images}=mailInline(content)
  return {html,files:attachments.concat(images.map(({id,src})=>({cid:id+'@4climat.pl',name:id+'.'+src.split(';')[0].split('/')[1],data:src.split(',')[1]})))}
 }
+// Układ tabelaryczny i obrazy CID dla klasycznego Outlooka. Te same style w podglądzie i obu formatach szkicu.
+const offerMailStyles='<style type="text/css">'+
+ '.mc-letter img{-ms-interpolation-mode:bicubic}.mc-letter td{overflow-wrap:anywhere;word-break:normal}'+
+ '@media only screen and (max-width:560px){.mc-letter .mc-unit,.mc-letter .mc-info,.mc-letter .mc-sig{display:block!important;width:100%!important;box-sizing:border-box!important}'+
+ '.mc-letter .mc-unit img{margin:0 auto 10px!important;width:141px!important;height:auto!important}.mc-letter .mc-foot{display:none!important}.mc-letter .mc-salon img{width:100%!important;height:auto!important}}'+
+ '</style>'
+function mailDocument(body){
+ return '<!doctype html><html lang="pl" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8">'+
+  '<meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="format-detection" content="telephone=no,date=no,address=no,email=no">'+
+  '<!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->'+
+  offerMailStyles+'</head><body bgcolor="#ffffff" style="margin:0;padding:0;background-color:#fff">'+body+'</body></html>'
+}
 function offerMail(a,note,esc,contact={},options={}){
  const q=a.quote,expiry=offerExpiry(q),count=q.variants.length
  const signature=mailAuthor(q,contact.name,contact.email)
  const prefs=q.preferences,profile=prefs?.company,template=prefs?.mail
  const logoMode=template?.mark==='text'
  if(contact.role&&(!contact.name||signature.own))signature.role=contact.role
+ const navy=({teal:'#006e69',blue:'#23588b'})[template?.color]||'#103450'
  const warnings=new Set(),images=[],seen=new Set(),pending=new Set(),needs=new Map(),missing={pictures:0,links:0}
- const table=rows=>'<table role="presentation" width="100%" border="0" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt">'+rows+'</table>'
- const cell=(body,style='',attrs='')=>'<td valign="middle" '+attrs+' style="font-family:Arial,sans-serif;font-size:15px;line-height:22px;color:#183852;overflow-wrap:anywhere;word-break:normal;padding:8px 12px;'+style+'">'+body+'</td>'
+ const table=(rows,role='presentation')=>'<table role="'+role+'" width="100%" border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt">'+rows+'</table>'
+ const cell=(body,style='',attrs='',align='left',valign='middle')=>'<td valign="'+valign+'" align="'+align+'" '+attrs+' style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:at-least;color:#183852;text-align:'+align+';padding:0;'+style+'">'+body+'</td>'
  const row=(...cells)=>'<tr>'+cells.join('')+'</tr>'
  const block=(body,style='',attrs='')=>row(cell(body,style,attrs))
- const heading=title=>block('<b>'+title+'</b>','padding:24px 12px 9px;font-size:20px;line-height:26px;border-bottom:2px solid #009b98')
+ const heading=title=>block('<b>'+title+'</b>','padding:17px 12px 7px;font-size:20px;line-height:26px;color:'+navy+';border-bottom:2px solid #009b98')
  const link=(url,title)=>'<a style="color:#006e69;text-decoration:underline" href="'+esc(url)+'">'+esc(title)+'</a>'
- const val=t=>esc(t).replaceAll('\n','<br>')
- function picture(src,width,alt,left=false){
+ const val=t=>esc(t).replace(/\r?\n/g,'<br>')
+ const list=(items,indent=false)=>table(items.filter(Boolean).map(item=>'<tr role="listitem">'+
+  cell(indent?'–':'&#8226;','color:#006e69;font-size:15px;line-height:20px;padding:0 0 5px','width="4%" aria-hidden="true"','center','top')+
+  cell(item,'line-height:20px;padding:0 0 5px','width="96%"','left','top')+'</tr>').join(''),'list')
+ const bullets=items=>block(list(items),'padding:10px 12px 0 6px')
+ function picture(src,width,alt){
   if(!src||!/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/]+=*$/i.test(src))return ''
   if(!seen.has(src)){seen.add(src);images.push({id:'picture'+images.length,src})}
-  return '<img style="display:block;border:0;background-color:#fff;max-width:100%;height:auto;margin:'+(left?'0':'0 auto')+'" width="'+width+'" alt="'+esc(alt)+'" src="'+src+'">'
+  return '<img style="display:block;border:0;background-color:#fff;width:'+width+'px;max-width:100%;height:auto" width="'+width+'" border="0" alt="'+esc(alt)+'" src="'+src+'">'
  }
- // Korzystamy z numeru i dat zapisanej wersji, tak jak na okładce PDF.
+ const logo=(!logoMode&&picture(quoteAssets['logo.jpg'],150,'4Climat'))||'<b>'+esc(profile?.name||'4Climat')+'</b>'
  const issued=new Date(q.date+'T00:00:00Z')
  const validDay=Number.isFinite(+issued)&&issued.toISOString().slice(0,10)===q.date
+ const plDate=value=>value.replace(/^(\d)\./,'0$1.')
  const metadata=[
   a.title&&'Nr oferty <b>'+esc(a.title)+'</b>',
-  validDay&&'Wystawiono '+esc(issued.toLocaleDateString('pl-PL',{timeZone:'UTC'})),
-  validDay&&expiry&&'Ważna do '+esc(expiry.date)
+  validDay&&'Wystawiono '+esc(plDate(issued.toLocaleDateString('pl-PL',{timeZone:'UTC'}))),
+  validDay&&expiry&&'Ważna do '+esc(plDate(expiry.date))
  ].filter(Boolean).join('<br>')
  const masthead=block(table(row(
-  cell(logoMode?'<b>'+esc(profile?.name||'4Climat')+'</b>':picture(quoteAssets['logo.jpg'],152,'4Climat',true)||'<b>4Climat</b>','padding:0 6px 0 0;text-align:left','width="36%" align="left"'),
-  cell(metadata,'padding:6px 12px 6px 0;text-align:right;font-size:12px;line-height:18px;color:#626b75;word-wrap:break-word','width="64%" align="right"')
- )),'padding:0','bgcolor="#ffffff" data-section="masthead"')+
-  block('<b>'+esc(q.title?.trim()||'Oferta')+'</b>','padding:2px 12px 12px;font-size:23px;line-height:28px;color:#103450;border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
- const url=t=>[t.url,t.card?.link,t.pump?.link,t.multi?.link].map(Quote.productUrl).find(Boolean)
+  cell(logo,'','width="34%"'),
+  cell(metadata,'padding:0 12px 0 0;font-size:12px;line-height:18px;color:#586570;word-wrap:break-word','width="66%"','right')
+ )),'','bgcolor="#ffffff" data-section="masthead"')+
+  block('<b>'+esc(q.title?.trim()||'Oferta')+'</b>','padding:0 12px 12px;font-size:23px;line-height:28px;color:'+navy+';border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
+ const selection=mailSelection(a)
+ const systems=selection.flatMap(({v,i})=>v.systems.map(s=>({s,i,v,scope:mailScope(s,q)})))
+ const fitted=systems.filter(x=>x.scope.length)
+ const install=!!fitted.length,allInstall=fitted.length===systems.length
+ const terms=systems.flatMap(({s})=>s.items.filter(t=>t.device&&(!t.multi||t.multi.out)).map(t=>mailTerms(t,s)||[]))
+ const shared=terms.length>1&&terms[0][1]&&terms.every(pair=>pair[1]===terms[0][1])?terms[0][1]:''
  const qty=t=>+t.qty===1&&['szt.','kpl.'].includes(t.unit)?'':esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+' × '
- function product(t,shown){
-  t=mailCatalogItem(t,options.catalog,warnings)
-  const p=t.pump||t.card||t.multi
-  const room=t.multi?.room?.trim(),rawTitle=offerName(t),suffix=' · '+p?.kod
-  const label=t.pump&&p?.kod&&rawTitle.endsWith(suffix)&&mailDescription(t).startsWith(p.kod.replaceAll(' + ',' / '))?rawTitle.slice(0,-suffix.length):rawTitle
-  const title=room&&!label.includes(room)?label+' · '+room:label
-  const code=(t.card?.specs?.catalog_number||p?.kod||t.code||[t.pump?.specs?.out,t.pump?.specs?.in].filter(Boolean).join(' + ')).trim()
+ function product(t,s,shown){
+  const p=t.pump||t.card||t.multi||t.vent||t.part||{}
+  const room=t.multi?.room?.trim(),rawTitle=offerName(t),suffix=' · '+p.kod
   const summary=mailDescription(t)
-  const repeated=t.multi&&shown.has(summary)
+  const label=t.pump&&p.kod&&rawTitle.endsWith(suffix)&&summary.startsWith(p.kod.replaceAll(' + ',' / '))?rawTitle.slice(0,-suffix.length):rawTitle
+  const title=room&&!label.includes(room)?label+' · '+room:label
+  const code=String(t.card?.specs?.catalog_number||p.kod||t.code||[t.pump?.specs?.out,t.pump?.specs?.in].filter(Boolean).join(' + ')).trim()
+  const description=t.multi&&shown.has(summary)?'':mailBrandText(p,summary)
   if(t.multi&&summary)shown.add(summary)
-  const description=repeated?'':summary
-  const key=JSON.stringify([p?.id||t.component||'',code||'',p?.marka||t.brand||'',p?.id?'':title])
+  const key=JSON.stringify([s.type,p.id||t.component||'',code,p.marka||t.brand||'',p.id?'':title])
   const patch=options.overrides?.get(key)
-  const href=url(t)||Quote.productUrl(patch?.link)
+  const resources=mailResources(t,p)
+  const href=resources.link||Quote.productUrl(patch?.link)
+  const doc=resources.doc||Quote.productUrl(patch?.doc)
   const source=mailPictureSource(t)
   const remote=/^https:\/\//i.test(source)
   if(remote&&!options.photos?.has(source))pending.add(source)
   const img=picture(patch?.src||(remote?options.photos?.get(source):source),155,title)
-  if(!img||!href)needs.set(key,{title:code||title,photo:!img,link:!href})
+  const addDoc=!doc&&!/\.pdf(?:$|[?#])/i.test(href||'')
+  if(!img||!href||addDoc)needs.set(key,{title:code||title,photo:!img,link:!href,doc:addDoc})
   if(!img&&!pending.has(source))missing.pictures++
-  if(!href)missing.links++
-  // Kod zestawu występuje raz. Oznaczenia poszczególnych jednostek są w PDF.
-  const norm=value=>String(value).replace(/\s/g,'').toUpperCase()
-  const details='<b>'+qty(t)+esc(title)+'</b>'+
-   (code&&!norm(title).includes(norm(code))&&!norm(description).startsWith(norm(code))&&!norm(description).startsWith(norm(code).replaceAll('+','/'))?'<br><span style="font-size:12px;color:#456079">'+esc(code)+'</span>':'')+
-   (description?'<div style="padding-top:7px;line-height:21px">'+(t.pump?Pumps.formatDescription(p,description,esc):airText(p,description,esc)).replace(/\r?\n/g,'<br><br>')+'</div>':'')+
-   (href?'<br>'+link(href,'Zobacz szczegóły produktu'):'')
-  const graphic=img?cell((href?'<a href="'+esc(href)+'">'+img+'</a>':img)+(p?.specs?.foto_przyblizone?'<span style="font-size:11px">Zdjęcie poglądowe</span>':''),'padding:6px;text-align:center','width="30%" align="center"'):''
-  return block(table(row(graphic,cell(details,'font-size:14px;line-height:20px;padding:8px'))),'padding:0 4px')
+  if(!href&&!doc)missing.links++
+  const norm=value=>String(value).replace(/\s/g,'').replaceAll('+','/').toUpperCase()
+  const showCode=code&&!norm(title).includes(norm(code))&&!norm(description).includes(norm(code))
+  const paragraph=body=>body?block(body,'padding:0 0 10px'):''
+  const details=block('<b>'+qty(t)+esc(title)+'</b>'+(showCode?'<br><span style="font-size:12px;color:#456079">'+esc(code)+'</span>':''),'padding:0 0 6px')+
+   description.split(/\r?\n+/).filter(Boolean).map(line=>paragraph(t.pump?Pumps.formatDescription(p,line,esc):airText(p,line,esc,true))).join('')+
+   (t.vent&&t.device?paragraph((p.params||[]).map(esc).join(' · ')):'')+
+   paragraph(mailGuarantee(t,s,shared,link,esc))
+  const pdfLabel=url=>{
+   const page=url?.match(/#page=(\d+)$/i)?.[1]
+   return page?'Karta w PDF, s. '+page:'Karta katalogowa PDF'
+  }
+  const links=[href&&link(href,/\.pdf(?:$|[?#])/i.test(href)?pdfLabel(href):'Szczegóły produktu'),
+   doc&&doc!==href&&link(doc,/\.pdf(?:$|[?#])/i.test(doc)?pdfLabel(doc):'Dokumentacja producenta')].filter(Boolean)
+  const graphic=img?cell((href?'<a href="'+esc(href)+'">'+img+'</a>':img)+(p.specs?.foto_przyblizone?'<span style="font-size:11px">Zdjęcie poglądowe</span>':''),'','width="30%" class="mc-unit"','center'):''
+  return block(table(row(graphic,cell(table(details+(links.length?block(links.join(' &nbsp;·&nbsp; ')):'')),img?'padding-left:4px':'','class="mc-info" width="'+(img?'70':'100')+'%"'))),'padding:5px 12px 20px')
  }
- const selection=mailSelection(a)
- const scopes=selection.flatMap(({v})=>v.systems.map(s=>mailScope(s,q)))
- const shared=scopes.length>1&&scopes.every(x=>x===scopes[0])?scopes[0]:''
- const scopeBox=(html,title)=>block('<b style="color:#006e69">'+title+'</b><br>'+html,'font-size:14px;line-height:21px;padding:10px 12px','bgcolor="#f0f7f8"')
  function system(s){
   const rows=Quote.rows(s)
   const devices=rows.filter(t=>t.device)
-  const componentOnly=!devices.length&&s.type==='Pompa ciepła'
-  const title=[componentOnly?'Komponenty i prace':s.type==='Multisplit'?'Multi Split':s.type,s.label].filter(Boolean).join(' · ')
+  const title=[mailSystemName(s),s.label,!allInstall&&install?(s.rate===7?'bez montażu':'z montażem'):''].filter(Boolean).join(' · ')
   const shown=new Set()
   const cards=devices.length?devices:rows.filter(t=>t.component)
   const rest=rows.filter(t=>!cards.includes(t)&&(t.sourceIndex!=null||t.unit==='m')).map(t=>{
-   const href=url(t)
+   const href=Quote.productUrl(t.url)
    return qty(t)+(href?link(href,offerName(t)):esc(offerName(t)))
   })
-  const scope=shared?'':mailScope(s,q)
-  const items=[scope,...rest.map(name=>'• '+name)].filter(Boolean)
-  if(s.rate===7&&scopes.some(Boolean))items.push('Cena tego systemu nie obejmuje montażu.')
-  return block('<b>'+esc(title)+'</b>','font-size:14px;padding-bottom:2px;color:#006e69')+
-   cards.map(t=>product(t,shown)).join('')+(items.length?scopeBox(items.join('<br>'),shared?'Dodatkowo w tym wariancie':'Co zawiera wycena?'):'')
+  return block('<b>'+esc(title)+'</b>','padding:9px 12px 4px;color:#006e69')+
+   cards.map(t=>product(mailCatalogItem(t,options.catalog,warnings),s,shown)).join('')+
+   (rest.length?block('<b>'+(cards.length?'Dodatkowo w tym wariancie':'Pozycje oferty')+'</b>'+list(rest),'padding:0 12px 10px'):'')
  }
  const variants=selection.map(({v,i})=>{
-  const recommended=options.pick===i,accepted=a.accepted_variant===i
-  const tag=accepted?'Wybór klienta':recommended?'Moja rekomendacja':''
-  const name=v.name||'Wariant '+(i+1)
-  const reason=recommended&&options.reason?'<br>'+val(options.reason):''
-  return block((tag?'<b style="font-size:13px;color:#c5fff2">'+tag+'</b><br>':'')+'<b>'+esc(name)+'</b>'+reason,
-   'padding:10px 12px;border-top:12px solid #fff;color:#fff;font-size:16px','bgcolor="'+(tag?'#006e69':'#103450')+'"')+
-   v.systems.map(system).join('')
+  const accepted=a.accepted_variant===i,recommended=a.accepted_variant==null&&options.picks?.has(i)
+  const tag=accepted?'Wybór klienta':recommended?'Rekomendacja 4Climat':''
+  const name=v.name||'Wariant '+(i+1),segment=options.segments?.get(i)??mailSegment(v)
+  const bg=tag?'#006e69':navy
+  return block((tag?'<b style="font-size:13px;color:#c5fff2">'+tag+'</b><br>':'')+'<b>'+esc(name)+(segment&&!/segment\b/i.test(name)?' · Segment '+esc(segment):'')+'</b>',
+   'padding:10px 12px;color:#fff;font-size:16px;line-height:22px;background-color:'+bg,'bgcolor="'+bg+'"')+v.systems.map(system).join('')
  }).join('')
- const photos=table(row(
-  cell(picture(typeof mailSalon==='undefined'?'':mailSalon[0],293,'Wejście do salonu 4Climat w Galerii Wnętrz DOMAR'),'padding:0 5px 0 0','width="50%" align="center"'),
-  cell(picture(typeof mailSalon==='undefined'?'':mailSalon[1],293,'Ekspozycja urządzeń i miejsce do rozmowy w salonie 4Climat'),'padding:0 0 0 5px','width="50%" align="center"')))
+ const service=shared?block(shared==='Jeden płatny przegląd rocznie'?'Każdy z tych modeli wymaga <b>jednego płatnego przeglądu rocznie</b>.':'<b>Serwis wszystkich modeli</b> · '+esc(shared),'padding:0 12px 6px'):''
+ const coverage='Załączona oferta PDF zawiera '+(count>1?'ceny wszystkich wariantów':'cenę proponowanego rozwiązania')+
+  (allInstall?' wraz z montażem.':!install?' bez montażu.':'. Montaż uwzględniono tylko w oznaczonych systemach.')
+ const groups=new Map()
+ for(const {s,v,scope} of fitted){
+  const key=JSON.stringify(scope)
+  if(!groups.has(key))groups.set(key,{scope,names:new Set()})
+  groups.get(key).names.add([count>1?v.name:'',mailSystemName(s),s.label].filter(Boolean).join(' · '))
+ }
+ const scopeSection=install?[...groups.values()].map(({scope,names})=>
+  (groups.size>1||!allInstall?block('<b>'+esc([...names].join(' / '))+'</b>','padding:10px 12px 0;color:#006e69'):'')+bullets(scope)).join(''):
+  block('Wycena obejmuje wyłącznie pozycje wymienione w załączonym PDF. Montaż nie jest wliczony w cenę.','padding:10px 12px')
+ const has=(...types)=>fitted.some(({s})=>types.includes(s.type))
+ const air=has('Split','Multisplit','Klimatyzacja kanałowa')
+ const pumps=fitted.filter(({s})=>s.items.some(t=>t.pump))
+ const hp=!!pumps.length,vent=fitted.some(({s})=>s.items.some(t=>t.device&&t.vent))
+ const single=allInstall&&selection.every(({v})=>v.systems.length===1&&v.systems[0].type==='Split'&&v.systems[0].rate<=2&&
+  v.systems[0].items.filter(t=>t.device).reduce((n,t)=>n+Number(t.qty),0)===1&&!v.systems[0].items.some(t=>/oddzielne dni|etap/i.test(t.name)))
+ const warranty=Number(prefs?.warranty)||24
+ const about=bullets([
+  'Mamy <b>ponad 10 lat doświadczenia</b> w branży i <b>ponad 1000 udanych realizacji</b> za sobą.',
+  install?'Na montaż udzielamy Państwu <b>'+warranty+' '+(warranty===1?'miesiąca':'miesięcy')+' gwarancji</b>.':'',
+  install?'Po montażu do Państwa dyspozycji pozostaje zespół serwisowy odpowiedzialny za przeglądy konserwacyjne.':'',
+  install?'Zapewniamy serwis naszych instalacji. <b>W ciągu 24 godzin od zgłoszenia usterki</b> kontaktujemy się z Państwem i podejmujemy pierwsze działania serwisowe.':''
+ ])
+ const salon=typeof mailSalon==='undefined'?[]:mailSalon
+ const photos=salon.length>=2?block(table(row(
+  cell(picture(salon[0],288,'Salon 4Climat'),'padding-right:5px','width="50%" class="mc-salon"','center'),
+  cell(picture(salon[1],288,'Ekspozycja urządzeń'),'padding-left:5px','width="50%" class="mc-salon"','center')
+ )),'padding:10px 12px'):''
+ const showroom=block('<b>Zapraszamy Państwa do naszego salonu sprzedaży</b>, gdzie można zobaczyć i porównać urządzenia na żywo. Na miejscu doradcy techniczno-handlowi pomogą dobrać system i urządzenia zgodne z Państwa preferencjami.','padding:10px 12px')+
+  block('Jesteśmy autoryzowanym <b>Salonem Partnerskim Daikin</b>. Posiadamy również autoryzacje takich producentów jak Viessmann, Toshiba, Panasonic, Mitsubishi Electric, Gree'+
+   (systems.some(({s})=>s.type==='Rekuperacja')?', LG, Zehnder oraz Thessla Green.':' oraz LG.'),'padding:0 12px 8px')+
+  photos+block('<b>Galeria Wnętrz DOMAR, parter</b> · ul. Braniborska 14, Wrocław<br>'+
+   [link('https://maps.app.goo.gl/vdTfNAneJfN2zEhB6','Mapy Google'),link('https://www.google.com/maps/search/?api=1&query=4Climat%20Wroc%C5%82aw&query_place_id=ChIJh1xB27_DD0cRWiBOGlwejt8','Opinie w Google'),link('https://4climat.pl/realizacja/','Nasze realizacje')].join(' &nbsp;·&nbsp; '),'padding:5px 12px;text-align:center')
+ const timing=air&&(hp||vent)?'Standardowy czas realizacji wynosi <b>do 14 dni dla klimatyzacji</b> i <b>do 30 dni dla '+(hp&&vent?'pomp ciepła i rekuperacji':hp?'pomp ciepła':'rekuperacji')+'</b>.':
+  air?'Standardowy czas realizacji wynosi <b>do 14 dni</b>.'+(single?' Sam montaż trwa zwykle <b>6–8 godzin</b>.':''):
+  hp||vent?'Standardowy czas realizacji wynosi <b>do 30 dni</b>.':'Termin realizacji ustalimy po potwierdzeniu zakresu zamówienia.'
+ const pay=bullets([
+  install?timing:'Termin dostawy i warunki płatności potwierdzimy po sprawdzeniu dostępności zamówionych produktów.',
+  install?'<b>Płatność w dwóch etapach</b>'+(allInstall?'':' dla zamówień z montażem')+
+   list(['<b>50% wartości zamówienia</b> jako zaliczka. Po jej zaksięgowaniu rezerwujemy termin.','<b>Pozostałe 50%</b> jest płatne w dniu montażu.'],true):'',
+  'Na życzenie sprawdzimy dostępność <b>rat 0% do 12 miesięcy</b> bez dodatkowych kosztów. Decyzję podejmuje Santander Consumer Bank.',
+  validDay&&expiry?'Oferta jest ważna do <b>'+esc(plDate(expiry.date))+' r.</b>':''
+ ])
+ const requests=[]
+ if(air)requests.push('rzut mieszkania lub zdjęcia miejsc montażu jednostek')
+ if(hp)requests.push(pumps.every(({s})=>s.items.filter(t=>t.pump).every(t=>/c\.w\.u\./i.test(t.pump.nazwa)))?
+  'zdjęcia pomieszczenia technicznego i informację o zużyciu ciepłej wody':
+  'zdjęcia kotłowni, informacje o ogrzewaniu i zapotrzebowaniu na ciepłą wodę oraz obliczenia obciążenia cieplnego budynku, jeśli są dostępne')
+ if(vent)requests.push('rzuty kondygnacji oraz projekt wentylacji, jeśli został wykonany')
+ const next=bullets([
+  requests.length?'Jeżeli nie mieli Państwo jeszcze okazji przesłać materiałów, prosimy o <b>'+requests.join('</b>, a także o <b>')+'</b>. Pomoże nam to określić zakres prac i przygotować się do montażu. Materiały można przesłać w odpowiedzi na ten e-mail lub przez '+link('https://wa.me/48500191918','WhatsApp (+48 500 191 918)')+'.':'',
+  install?'Na Państwa prośbę lub z naszej inicjatywy możemy umówić <b>bezpłatną wizję lokalną</b>. Na miejscu potwierdzimy zakres prac, ustalimy przebieg tras instalacyjnych oraz miejsca montażu urządzeń.':'',
+  a.accepted_variant!=null?'Prosimy o potwierdzenie danych i zakresu wybranego wariantu w odpowiedzi na tę wiadomość. Umowę można podpisać zdalnie lub w salonie.':
+   'Zamówienie przyjmujemy <b>e-mailem lub w salonie</b>'+(count>1?' po wskazaniu wariantu':'')+'. Umowę można podpisać zdalnie lub na miejscu.',
+  a.accepted_variant==null?'Jeżeli cena, funkcje urządzeń lub inne warunki oferty nie spełniają Państwa oczekiwań, prosimy o kontakt. Chętnie zaproponujemy <b>alternatywne rozwiązanie</b>.':''
+ ])
  const phone=signature.phone.replace(/[^\d+]/g,'')
- const card=block(table(row(cell(logoMode?'<b>'+esc(profile?.name||'4Climat')+'</b>':picture(quoteAssets['logo.jpg'],125,'4Climat')||'<b>4Climat</b>','padding:5px 10px 5px 0','width="27%"'),
-  cell('<b style="font-size:17px">'+esc(signature.name)+'</b><br>'+esc(signature.role)+'<br>'+
-   link('tel:'+phone,signature.phone)+'　'+link('mailto:'+signature.email,signature.email)+'<br>'+
-   (profile?esc(profile.name)+' · Galeria Wnętrz DOMAR<br>'+esc(profile.address)+' · ':'4Climat · Galeria Wnętrz DOMAR<br>ul. Braniborska 14, Wrocław · ')+link('https://4climat.pl/','4climat.pl'),
-   'border-left:3px solid #009b98;font-size:13px;line-height:20px;padding:4px 0 4px 12px'))),'padding-bottom:20px','data-section="signature"')
- const allInstall=selection.every(({v})=>v.systems.some(s=>s.rate!==7))
- const next=a.accepted_variant!=null?'Proszę sprawdzić dane i potwierdzić w odpowiedzi zakres wybranego wariantu.':count===1?'Jeśli propozycja Państwu odpowiada, proszę potwierdzić wybór w odpowiedzi na tę wiadomość.':'Proszę odpowiedzieć na tę wiadomość i wskazać numer wybranego wariantu. Jeśli wahają się Państwo między kilkoma propozycjami, chętnie pomogę je porównać.'
- const coverage=(count===1?'Cenę proponowanego rozwiązania':'Ceny poszczególnych wariantów')+' znajdą Państwo w załączonej ofercie PDF.'
- const html='<div lang="pl" align="left"><!--[if mso]><table role="presentation" width="640" align="left" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:640px;margin:0;text-align:left">'+table(
-  masthead+block(val(note),'padding-top:16px','data-edit="intro"')+
+ const card=block(table(row(cell(logo,'','width="29%" class="mc-foot"','center'),
+  cell('<b>'+esc(signature.name)+(signature.name==='4Climat'?'':' · '+esc(profile?.name||'4Climat'))+'</b><br>'+esc(signature.role)+'<br>'+
+   link('tel:'+phone,signature.phone)+' &nbsp;·&nbsp; '+link('mailto:'+signature.email,signature.email),
+   'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
+ const html='<div class="mc-letter" lang="pl" align="center"><!--[if mso]><table role="presentation" width="640" align="center" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]--><div style="max-width:640px;margin:0 auto;text-align:left;background-color:#fff;border:1px solid #d8e6e5">'+table(
+  masthead+(note?.trim()?block(val(note),'padding:15px 12px 3px;font-size:15px;line-height:22px','data-section="intro"'):'')+
   heading(count===1?'1. Proponowane rozwiązanie':'1. Proponowane warianty')+
-  block(coverage,'font-size:14px;padding-bottom:0')+
-  block(table(variants),'padding:0','data-section="variants"')+
-  (shared?scopeBox(shared,count>1?'Co zawiera wycena w każdym wariancie?':'Co zawiera wycena w każdym systemie?'):'')+
-  heading('2. Dlaczego 4Climat?')+
-  block('<b>Zapraszamy na rozmowę do naszego salonu.</b> W Galerii Wnętrz DOMAR przy ul. Braniborskiej 14 we Wrocławiu mogą Państwo obejrzeć urządzenia z bliska, porównać ich wielkość i wykończenie oraz omówić z nami szczegóły inwestycji.','','data-edit="visit"')+
-  block(photos)+
-  block('<b>Materiały instalacyjne klasy premium.</b> Dobrze dobrana izolacja rur ogranicza straty energii, a wysokiej jakości złączki pomagają zachować szczelność układu.','','data-edit="quality"')+
-  block('<b>Reakcja serwisu w ciągu 24 godzin.</b> Po zgłoszeniu skontaktujemy się z Państwem i ustalimy dalsze kroki. Możemy też umówić przegląd urządzenia.','padding:12px','bgcolor="#e8f6f5" data-edit="service"')+
-  heading('3. Co dalej? Jak złożyć zamówienie?')+
-  block(next,'','data-edit="next"')+
-  block('Potwierdzimy zakres zamówienia'+(allInstall?' i w razie potrzeby umówimy wizję lokalną':'')+'. Umowę mogą Państwo podpisać zdalnie lub w salonie.'+
-   (allInstall?' Po wpłacie <b>50% zaliczki</b> ustalimy termin montażu. Pozostałe <b>50%</b> płacą Państwo w dniu montażu.':''),'','data-edit="order"')+
-  (a.accepted_variant!=null?'':block('Jeśli szukają Państwo tańszego rozwiązania, proszę podać orientacyjny budżet. Sprawdzę, co możemy zaproponować w tej kwocie.','','data-edit="budget"'))+
-  block(link('https://4climat.pl/realizacja/','Zobacz nasze realizacje'),'font-size:14px')+
-  block(esc(template?.closing||'Z poważaniem,'),'','data-edit="closing"')+card
+  block(coverage,'padding:9px 12px 12px')+
+  block(table(variants),'','data-section="variants"')+service+
+  heading(install?'2. Co obejmuje montaż?':'2. Zakres dostawy')+scopeSection+
+  heading('3. Dlaczego 4Climat?')+about+showroom+
+  heading('4. Termin i płatności')+pay+
+  heading('5. Co dalej?')+next+
+  block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card
  )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
- return {html:template?html.replace(/(bgcolor="|color:)#103450/g,(_,before)=>before+({teal:'#006e69',blue:'#23588b'}[template.color]||'#103450')):html,images,sender:signature.name,missing,pending,needs,warnings}
+ return {html,images,sender:signature.name,missing,pending,needs,warnings}
 }
 function mailFile(to,subject,content,pdf){
  if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(to))throw Error('recipient')
@@ -4688,20 +4886,38 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  if(!q.preferences)try{person.role=localStorage.getItem(key)?.trim()||person.role}catch{}
  const count=q.variants.length
  const tmpl=q.preferences?.mail
- const greeting=tmpl&&typeof CrmSettings!=='undefined'?CrmSettings.expand(tmpl.intro,q,a.title):'Dzień dobry,\n\nprzesyłam ofertę'+(q.client.address?' dla inwestycji pod adresem '+q.client.address:' przygotowaną dla Państwa')+'.'
- const labels=q.variants.map((v,i)=>'<option value="'+i+'">'+esc((v.name||'Wariant '+(i+1))+' · '+mailModel(v))+'</option>').join('')
+ const greeting=tmpl?.intro&&tmpl.intro!=='Dzień dobry,\n\nprzesyłam ofertę {inwestycja}.'&&typeof CrmSettings!=='undefined'?CrmSettings.expand(tmpl.intro,q,a.title):'Dzień dobry,'
+ const labels=q.variants.map((v,i)=>{
+  const segment=mailSegment(v)
+  const choices=['','standardowy','wysoki','premium']
+  if(segment&&!choices.includes(segment))choices.push(segment)
+  const select=/\bsegment\b/i.test(v.name)?'':'<label>Segment w tej wiadomości<select data-segment="'+i+'">'+choices.map(t=>'<option value="'+esc(t)+'" '+(t===segment?'selected':'')+'>'+esc(t||'Bez oznaczenia')+'</option>').join('')+'</select></label>'
+  return '<div class="mc-choice"><label><input type="checkbox" name="pick" value="'+i+'" '+(a.accepted_variant==null?'':a.accepted_variant===i?'checked disabled':'disabled')+'><span><b>'+esc(v.name||'Wariant '+(i+1))+'</b><br>'+esc(mailModel(v))+'</span></label>'+select+'</div>'
+ }).join('')
  dlg.classList.add('mail-dialog')
  dlg.onclose=()=>{dlg.onclose=null;dlg.classList.remove('mail-dialog');if(!dlg.open)dlg.replaceChildren()}
- dlg.innerHTML=`<form><div class="cx-row"><h2>Wiadomość z ofertą</h2><button type="button" data-cmd="cancel">Zamknij</button></div>
+ dlg.innerHTML=`<style>
+ .mail-dialog .mc-choice{border-top:1px solid #d5e5ee;padding:9px 8px;overflow-wrap:anywhere}
+ .cx .mail-dialog .mc-choice label{margin:0;display:flex;align-items:center;gap:8px;line-height:1.45}
+ .cx .mail-dialog .mc-choice label+label{margin:5px 0 0 25px;flex-wrap:wrap;font-size:12px}
+ .cx .mail-dialog .mc-choice select{width:auto;min-width:0;flex:1;min-height:32px;padding:4px 8px}
+ .cx .mail-dialog .mc-choice input[type=checkbox]{width:17px;height:17px;margin:2px 0 0;flex:none;align-self:flex-start;accent-color:#006e69}
+ .cx .mail-dialog .mc-choice:has(input:checked){background-color:#edf8f7;box-shadow:inset 3px 0 #006e69}
+ .cx .mail-dialog [data-mail] [data-edit=intro]{outline:1px dashed #7ab7b2;outline-offset:-3px;padding-bottom:12px!important}
+ .cx .mail-dialog [data-edit=intro]:empty:before{content:"Wpisz własny wstęp lub pozostaw puste pole";color:#506b7d}
+ .cx .mail-dialog [data-mail].mc-small{width:390px;max-width:100%;margin-inline:auto}
+ .mc-small .mc-unit,.mc-small .mc-info,.mc-small .mc-sig{display:block!important;width:100%!important}
+ .mc-small .mc-unit img{margin:0 auto 10px!important;width:141px!important}
+ .mc-small .mc-foot{display:none!important}
+ </style>${offerMailStyles}<form><div class="cx-row"><h2>Wiadomość z ofertą</h2><button type="button" data-cmd="cancel">Zamknij</button></div>
  <div class="mail-grid"><div class="mail-settings">
  <label>Adres klienta<input name="recipient" type="email" required value="${esc(q.client.email)}"></label>
  <label>Temat<input name="subject" required maxlength="399" value="${esc(tmpl&&typeof CrmSettings!=='undefined'?CrmSettings.expand(tmpl.subject,q,a.title).replace(/[\r\n]/g,' ').slice(0,399):q.title+' · 4Climat · '+a.title)}"></label>
  <fieldset><legend>Warianty w wiadomości</legend>
- <p>Wiadomość zawiera wszystkie warianty w kolejności z PDF (${count}). Rekomendacja wyróżnia wybrany wariant.</p>
+ <p>${a.accepted_variant==null?'Zaznacz warianty, które chcesz polecić. Możesz wybrać kilka lub żaden.':'Wyróżniono wariant wybrany przez klienta.'} Kolejność jak w PDF (${count}).</p>
  <p data-media aria-live="polite" hidden></p>
- <details data-complete hidden><summary>Uzupełnij zdjęcia lub linki</summary><p>Zmiany dotyczą tylko tej wiadomości. Katalog i PDF pozostaną bez zmian.</p><div data-needs></div></details>
- <label>${a.accepted_variant!=null?'Wybór klienta':'Polecany wariant'}<select name="pick" ${a.accepted_variant!=null?'disabled':''}><option value="">Bez rekomendacji</option>${labels}</select></label>
- <label data-reason hidden>Uzasadnienie wyboru<textarea name="reason" rows="3" maxlength="240" placeholder="Co klient zyska, wybierając ten wariant?"></textarea></label>
+ <details data-complete hidden><summary>Uzupełnij zdjęcia lub linki do produktów i kart</summary><p>Zmiany dotyczą tylko tej wiadomości. Katalog i PDF pozostaną bez zmian.</p><div data-needs></div></details>
+ ${labels}
  <p>Ceny pozostają w ofercie PDF. W wiadomości klient zobaczy informację, gdzie je znaleźć.</p></fieldset>
  <details class="mail-person"><summary>Wizytówka · ${esc(sender)}</summary><label>Stanowisko<input name="job" maxlength="95" required value="${esc(person.role)}"></label>
  <small>Zmiany dotyczą tego szkicu. Domyślne stanowisko edytujesz w Ustawieniach.</small>
@@ -4709,15 +4925,15 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <p>${esc(person.phone)}</p></details>
  ${materials?'<fieldset><legend>Karty i broszury</legend><div data-mail-materials></div></fieldset>':''}
  <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><label>Dodaj PDF, OWS lub kartę produktu<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
- </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp, aby napisać kilka słów od siebie. Możesz też edytować akapity o firmie i zamówieniu. Modele pochodzą z oferty. Pełne opisy i zdjęcia pobieramy z pasujących kart katalogu.</p>
- <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć treść</button></div>
+ </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p>Kliknij wstęp pod tytułem, żeby go zmienić. Pusty wstęp pomijamy w szkicu. Opisy pochodzą z katalogu.</p>
+ <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć wstęp</button><button type="button" aria-pressed="false" data-phone>Widok telefonu</button></div>
  <div data-mail></div></div></div>
  <div class="mail-bottom"><p>Wysyłasz samodzielnie z konta kontakt@4climat.pl. W Windows otwórz plik .4climat dodatkiem do klasycznego Outlooka. Bez dodatku użyj szkicu .eml.</p>
  <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button></div></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  if(mailFormat==='eml'){form.querySelector('[data-eml]').classList.add('cx-main');form.querySelector('[data-desktop]').classList.remove('cx-main')}
- const pick=fields.namedItem('pick'),reason=fields.namedItem('reason'),job=fields.namedItem('job')
- if(a.accepted_variant!=null)pick.value=String(a.accepted_variant)
+ const job=fields.namedItem('job')
+ const picks=new Set(),segments=new Map()
  let content
  const expiry=offerExpiry(q)
  const warnings=[]
@@ -4734,7 +4950,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  if(warnings.length)form.querySelector('.mail-grid').insertAdjacentHTML('beforebegin','<div class="of-warning">'+esc(warnings.join(' '))+'</div>')
  const editor=form.querySelector('[data-mail]')
- const generate=()=>offerMail(a,greeting,esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,catalog,pick:pick.value===''?null:Number(pick.value),reason:reason.value.trim()})
+ const generate=()=>offerMail(a,greeting||'Dzień dobry,',esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,catalog,picks,segments})
  const media=form.querySelector('[data-media]')
  function describeMedia(view){
   const messages=[...view.warnings]
@@ -4748,7 +4964,8 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const view=generate()
   editor.innerHTML=view.html
   describeMedia(view)
-  editor.querySelectorAll('[data-edit]').forEach(td=>{td.contentEditable='true';td.setAttribute('role','textbox');td.setAttribute('aria-label',({intro:'Wstęp',visit:'Wizyta w salonie',quality:'Materiały',service:'Serwis',next:'Kolejny krok',order:'Zamówienie',budget:'Budżet',closing:'Zakończenie'})[td.dataset.edit])})
+  const intro=editor.querySelector('[data-section=intro]')
+  intro.dataset.edit='intro';intro.contentEditable='true';intro.setAttribute('role','textbox');intro.setAttribute('aria-label','Wstęp od doradcy')
   editor.scrollTop=0
   editor.parentElement.scrollTop=0
   return view.pending
@@ -4761,22 +4978,32 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const selector='[data-section="'+section+'"]'
   editor.querySelector(selector).innerHTML=tmp.querySelector(selector).innerHTML
  }
- const toggleReason=()=>form.querySelector('[data-reason]').hidden=pick.value===''||a.accepted_variant!=null
- toggleReason()
  const pending=reset()
  authorEmail.oninput=()=>{
   authorEmail.setCustomValidity(mailWorkAddress(authorEmail.value.trim())?'':'Wpisz firmowy adres w domenie 4climat.pl.')
   update('signature')
  }
  authorEmail.oninvalid=()=>form.querySelector('.mail-person').open=true
- pick.onchange=()=>{toggleReason();update('variants')}
- reason.oninput=()=>update('variants')
+ form.querySelectorAll('[name=pick]').forEach(input=>input.onchange=()=>{
+  if(input.checked)picks.add(+input.value)
+  else picks.delete(+input.value)
+  update('variants')
+ })
+ form.querySelectorAll('[data-segment]').forEach(input=>input.onchange=()=>{
+  segments.set(+input.dataset.segment,input.value)
+  update('variants')
+ })
+ form.querySelector('[data-phone]').onclick=e=>{
+  const active=editor.classList.toggle('mc-small')
+  e.currentTarget.setAttribute('aria-pressed',String(active))
+  e.currentTarget.textContent=active?'Widok komputera':'Widok telefonu'
+ }
  job.oninput=()=>{job.setCustomValidity(job.value.trim()?'':'Podaj stanowisko.');update('signature')}
  job.oninvalid=()=>form.querySelector('.mail-person').open=true
  editor.ondrop=e=>e.preventDefault()
  editor.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))}
  editor.onclick=e=>{if(e.target.closest('a'))e.preventDefault()}
- form.querySelector('[data-restore]').onclick=()=>{if(confirm('Przywrócić oryginalną treść akapitów? Wybór wariantu i wizytówka pozostaną bez zmian.'))reset()}
+ form.querySelector('[data-restore]').onclick=()=>{if(confirm('Przywrócić domyślny wstęp?'))update('intro')}
  form.querySelectorAll('[data-format]').forEach(btn=>btn.onmousedown=e=>{
   e.preventDefault()
   const node=window.getSelection()?.anchorNode
@@ -4785,6 +5012,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  function edited(){
   const clone=editor.cloneNode(true),images=[],seen=new Set()
   clone.querySelectorAll('[data-edit]').forEach(el=>{
+   if(!el.textContent.trim()){el.closest('tr').remove();return}
    for(const name of ['contenteditable','aria-label','role','data-edit'])el.removeAttribute(name)
   })
   clone.querySelectorAll('[data-section]').forEach(el=>el.removeAttribute('data-section'))
@@ -4843,7 +5071,6 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const desktop=e.submitter===form.querySelector('[data-desktop]')
   const to=fields.recipient.value.trim(),subject=fields.subject.value.trim()
   if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(to)||!subject){error.textContent='Sprawdź adres odbiorcy i temat.';return}
-  if(!editor.querySelector('[data-edit=intro]').textContent.trim()){error.textContent='Uzupełnij wstęp wiadomości.';return}
   form.inert=true
   error.textContent=''
   try{
@@ -4875,7 +5102,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
     anchor.href=URL.createObjectURL(new Blob([JSON.stringify({to,subject,...packet})],{type:'application/octet-stream'}))
     anchor.download=name+'.4climat'
    }else{
-    anchor.href=URL.createObjectURL(new Blob([mailFile(to,subject,content,attachments)],{type:'message/rfc822'}))
+    anchor.href=URL.createObjectURL(new Blob([mailFile(to,subject,{...content,html:mailDocument(content.html)},attachments)],{type:'message/rfc822'}))
     anchor.download=name+'.eml'
    }
    anchor.click()
@@ -4921,15 +5148,17 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    const group=document.createElement('div')
    group.innerHTML='<b>'+esc(need.title)+'</b>'+
     (need.photo?'<label>Zdjęcie do wiadomości<input type="file" accept="image/jpeg,image/png,image/webp"></label><button type="button" hidden>Usuń zdjęcie</button>':'')+
-    (need.link?'<label>Strona produktu<input type="url" placeholder="https://…" maxlength="1500"></label>':'')
+    (need.link?'<label>Strona produktu<input data-url="link" type="url" placeholder="https://…" maxlength="1800"></label>':'')+
+    (need.doc?'<label>Karta katalogowa lub dokumentacja<input data-url="doc" type="url" placeholder="https://…" maxlength="1800"></label>':'')
    body.append(group)
    const patch={}
    overrides.set(key,patch)
-   const input=group.querySelector('[type=file]'),clear=group.querySelector('button'),url=group.querySelector('[type=url]')
-   if(url){
+   const input=group.querySelector('[type=file]'),clear=group.querySelector('button')
+   for(const url of group.querySelectorAll('[data-url]')){
     url.oninput=()=>{
-     patch.link=Quote.productUrl(url.value.trim())
-     url.setCustomValidity(!url.value||patch.link?'':'Podaj pełny adres HTTPS bez danych logowania.')
+     const k=url.dataset.url
+     patch[k]=Quote.productUrl(url.value.trim())
+     url.setCustomValidity(!url.value||patch[k]?'':'Podaj pełny adres HTTPS bez danych logowania.')
      update('variants')
     }
     url.oninvalid=()=>panel.open=true
@@ -6269,6 +6498,7 @@ function caseWorkspace(root,db){
    if(typeof ServiceReminders==='undefined')return alert('Odśwież CRM, aby wczytać przypomnienia.')
    return ServiceReminders.open(root,db,key,page==='Karta'?{id:client.id,jobs:cases().filter(i=>!selected||i.id===selected).map(i=>i.id)}:null)
   }
+  let mailRows=db.catalogRows
   if(cmd==='protocol'||cmd==='compose'){
    const protocol=cmd==='protocol'
    const nodes=Array.from(b.childNodes)
@@ -6277,7 +6507,11 @@ function caseWorkspace(root,db){
     if(protocol)await crmScript(crmFiles.extra.fonts)
     else{
      const quote=db.actions.find(a=>a.id===key)?.quote
-     await Promise.all([db.ensurePhotos?.(quote),db.ventPhotos?.(CrmVent.photos(quote)),crmScript(crmFiles.extra.salon)])
+     const [vent]=await Promise.all([
+      CrmVent.has(quote)&&db.loadVent?db.loadVent().catch(()=>[]):[],
+      db.ensurePhotos?.(quote),db.ventPhotos?.(CrmVent.photos(quote)),crmScript(crmFiles.extra.salon)
+     ])
+     if(vent.length)mailRows=(db.catalogRows||[]).concat(vent.map(p=>({p,key:'vent|'+p.id})))
     }
    }catch{
     if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
@@ -6361,7 +6595,7 @@ function caseWorkspace(root,db){
   if(cmd==='compose'){
    const a=db.actions.find(a=>a.id===key),x=db.investments.find(x=>x.id===a.investment_id&&x.client_id===a.client_id),c=db.clients.find(c=>c.id===a.client_id)
    if(!c||!x)return
-   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,db.catalogRows,db.settings?.integrations.format,db.materials)
+   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,mailRows,db.settings?.integrations.format,db.materials)
   }
   if(cmd==='openQuote'){
    const a=db.actions.find(a=>a.id===key)

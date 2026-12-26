@@ -232,13 +232,13 @@ const CrmSettings=(()=>{
    "Wstęp do wiadomości z ofertą",
    "area",
    620,
-   "Dzień dobry,\n\nprzesyłam ofertę {inwestycja}."
+   "Dzień dobry,"
   ],
   "closing": [
    "Pożegnanie",
    "text",
    80,
-   "Z poważaniem,"
+   "Z pozdrowieniami"
   ],
   "color": [
    "Kolor nagłówków oferty",
