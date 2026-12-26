@@ -3096,7 +3096,8 @@ function chooseInvestmentClient(dlg,db,esc,button,forOffer=false){
 const salesReasons=['Cena','Konkurencja','Brak odpowiedzi','Termin realizacji','Rezygnacja klienta','Warunki techniczne','Inny powód']
 const initialWeights=[10,20,40,60,80]
 function salesState(){
- return {query:'',scope:'',stage:'',owner:'',contact:'',weights:[...initialWeights],scroll:null}
+ return {query:'',scope:'',stage:'',owner:'',contact:'',weights:[...initialWeights],scroll:null,
+  mode:'board',closed:false,sort:'priority',direction:1,page:0,offsets:new Map(),listTop:0}
 }
 function salesDays(value,now){
  const t=Date.parse(value)
@@ -3199,127 +3200,365 @@ function salesWeights(dlg,state,stages,button,draw){
  dlg.querySelector('form').onsubmit=e=>{e.preventDefault();state.weights=inputs.map(el=>el.valueAsNumber);dlg.close();draw()}
  dlg.showModal()
 }
+// Kolejność na tablicy jest stała. Lista pozwala dodatkowo wybrać kolumnę sortowania.
+function salesPriority(r){
+ return r.late?0:r.today?1:r.idle?2:r.next?3:4
+}
+function salesCompare(state,stages){
+ const key=state.mode==='list'?state.sort:'priority'
+ const names=new Intl.Collator('pl',{numeric:true,sensitivity:'base'})
+ function priority(a,b){
+  const rank=salesPriority(a)-salesPriority(b)
+  if(rank)return rank
+  if(a.idle&&b.idle&&!a.late&&!a.today&&a.trackedDays!==b.trackedDays)return b.trackedDays-a.trackedDays
+  return a.at-b.at||(b.trackedDays||0)-(a.trackedDays||0)||names.compare(a.c.name,b.c.name)||names.compare(a.x.id,b.x.id)
+ }
+ if(key==='priority')return priority
+ const value={
+  client:r=>r.c.name,job:r=>r.x.title,owner:r=>r.advisor,
+  stage:r=>stages.indexOf(r.x.stage),age:r=>r.trackedDays,
+  price:r=>r.prices.length?Math.min(...r.prices):null,
+  contact:r=>r.next?r.at:null
+ }[key]
+ return (a,b)=>{
+  const left=value(a),right=value(b)
+  const missing=v=>v==null||v===''
+  if(missing(left)||missing(right))return Number(missing(left))-Number(missing(right))||priority(a,b)
+  return (typeof left==='number'?left-right:names.compare(left,right))*state.direction||priority(a,b)
+ }
+}
+
 function salesDrag(pipe,move){
- let source=null
- const reset=()=>{
-  source=null;pipe.classList.remove('dragging')
-  pipe.querySelectorAll('.drop-here,.in-flight').forEach(el=>el.classList.remove('drop-here','in-flight'))
+ let source=null,frame=0,x=0,y=0,last=0,target=null
+ function mark(col){
+  if(col===target)return
+  target?.classList.remove('drop-here')
+  target=col
+  target?.classList.add('drop-here')
+ }
+ function stop(){
+  cancelAnimationFrame(frame);frame=0;last=0;mark(null)
+ }
+ function reset(){
+  stop();source?.classList.remove('in-flight');source=null;pipe.classList.remove('dragging')
+ }
+ // Najechanie na krawędź przewija widok, nawet gdy wskaźnik stoi w miejscu.
+ function speed(pos,from,to){
+  if(to<=from)return 0
+  const edge=Math.min(56,(to-from)/4)
+  return Math.max(-1,Math.min(1,(Math.max(0,pos-to+edge)-Math.max(0,from+edge-pos))/edge))
+ }
+ function tick(time){
+  frame=0
+  if(!source||!pipe.isConnected)return reset()
+  const b=pipe.getBoundingClientRect()
+  if(x<b.left||x>b.right||y<b.top||y>b.bottom)return stop()
+  const step=Math.min(28,last?time-last:16)*.85
+  last=time
+  const dx=speed(x,b.left,b.right)
+  if(dx)pipe.scrollLeft+=Math.sign(dx)*Math.ceil(Math.abs(dx*step))
+  const col=document.elementFromPoint(x,y)?.closest('[data-column]')
+  mark(col&&pipe.contains(col)?col:null)
+  const stack=target?.querySelector('.sf-stack')
+  if(stack){
+   const zone=stack.getBoundingClientRect()
+   const dy=speed(y,Math.max(zone.top,0),Math.min(zone.bottom,innerHeight))
+   if(dy)stack.scrollTop+=Math.sign(dy)*Math.ceil(Math.abs(dy*step))
+  }
+  frame=requestAnimationFrame(tick)
  }
  pipe.ondragstart=e=>{
   const card=e.target.closest('[data-project-id]')
-  if(!card||e.target.closest('a,button,select,input')){e.preventDefault();return}
-  source=card.dataset.projectId
-  e.dataTransfer.setData('text/plain',source)
+  if(!card||e.target.closest('a,button,select,input,.sf-extra')){e.preventDefault();return}
+  source=card
+  e.dataTransfer.setData('text/plain',card.dataset.projectId)
   e.dataTransfer.effectAllowed='move'
   card.classList.add('in-flight');pipe.classList.add('dragging')
  }
  pipe.ondragover=e=>{
   if(!source)return
   e.preventDefault();e.dataTransfer.dropEffect='move'
-  const box=pipe.getBoundingClientRect()
-  if(e.clientX<box.left+45)pipe.scrollLeft-=36
-  else if(e.clientX>box.right-45)pipe.scrollLeft+=36
-  const col=e.target.closest('[data-column]')
-  pipe.querySelectorAll('[data-column]').forEach(s=>s.classList.toggle('drop-here',s===col))
+  x=e.clientX;y=e.clientY
+  mark(e.target.closest('[data-column]'))
+  if(!frame)frame=requestAnimationFrame(tick)
  }
+ pipe.ondragleave=e=>{if(!pipe.contains(e.relatedTarget))stop()}
  pipe.ondragend=reset
  pipe.ondrop=e=>{
   e.preventDefault()
-  const dest=e.target.closest('[data-column]'),id=source
+  const dest=e.target.closest('[data-column]'),id=source?.dataset.projectId
   reset()
   if(id&&dest)move(id,dest.dataset.column)
  }
 }
+
+const salesClosed=stage=>stage==='Zrealizowana'||stage==='Utracona'
+const salesPageSize=40
 function salesBoard(ctx,base,select,empty){
  const {root,db,esc,button,stages,schedule,pipeline:state}=ctx
  const groups={'Do kontaktu':'urgent','Zaległe':'late','Na dziś':'today','Bez terminu':'missing','Bez postępu ≥ 7 dni':'idle'}
  const staff=db.clientStaff||[]
  const staffPicker=staff.length?'<select aria-label="Opiekun" data-sales-owner><option value="">Wszyscy opiekunowie</option>'+staff.map(p=>'<option value="'+esc(p.staff_id)+'">'+esc(p.display_name)+'</option>').join('')+'<option value="pending">Do przydzielenia</option></select>':''
- const view=base('Lejek sprzedaży','<input type="search" aria-label="Wyszukaj inwestycję" placeholder="Klient, adres, nr oferty…">'+select('Wszystkie etapy',stages)+select('Wszystkie kontakty',Object.keys(groups))+select('Wszystkie systemy',[...new Set(db.investments.flatMap(x=>x.scope))])+staffPicker+'<button data-clear>Wyczyść</button>')
- const bar=root.querySelector('.ops-bar'),dlg=root.querySelector('dialog')
- bar.classList.add('sales-filters')
+ const view=base('Lejek sprzedaży','<input type="search" aria-label="Wyszukaj inwestycję" placeholder="Klient, adres, nr oferty…">'+
+  '<button type="button" class="sf-filter-toggle" aria-expanded="false">Filtry</button>'+
+  select('Wszystkie etapy',stages)+select('Wszystkie kontakty',Object.keys(groups))+select('Wszystkie systemy',[...new Set(db.investments.flatMap(x=>x.scope))])+staffPicker+'<button data-clear>Wyczyść</button>')
+ const app=view.closest('.ops'),bar=app.querySelector('.ops-bar'),dlg=app.querySelector('dialog')
+ app.classList.add('sf');bar.classList.add('sales-filters')
+ const icon=d=>'<svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>'
+ const title=app.querySelector('.cx-row')
+ title.insertAdjacentHTML('beforeend','<div class="sf-tools"><button type="button" data-closed><span class="sf-switch"></span>Zakończone <b></b></button>'+
+  '<div class="sf-mode" role="group" aria-label="Widok lejka"><button data-mode="board">'+icon('M2 3h4v11H2z M8 3h4v14H8z M14 3h4v8h-4z')+'Tablica</button>'+
+  '<button data-mode="list">'+icon('M3 5h1 M7 5h10 M3 10h1 M7 10h10 M3 15h1 M7 15h10')+'Lista</button></div></div>')
+ const closed=title.querySelector('[data-closed]'),filters=bar.querySelector('.sf-filter-toggle')
+ closed.title='Pokaż lub ukryj etapy „Zrealizowana” i „Utracona”'
  const q=bar.querySelector('input'),[stage,contact,scope,owner]=bar.querySelectorAll('select')
  q.value=state.query;stage.value=state.stage;contact.value=state.contact;scope.value=state.scope
  if(owner)owner.value=state.owner
- let saving=false,observer
- function draw(){
+ const columns={client:'Klient',job:'Inwestycja',stage:'Etap',price:'Wartość brutto',contact:'Kolejny kontakt',age:'Na etapie',owner:'Opiekun'}
+ const stamp=new Intl.DateTimeFormat('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric'})
+ const clock=new Intl.DateTimeFormat('pl-PL',{hour:'2-digit',minute:'2-digit'})
+ let saving=false,observer,byId=new Map()
+ const amount=r=>esc(Quote.price(r.a))
+ function phase(r){
+  return '<select aria-label="Etap sprzedaży" data-move="'+esc(r.x.id)+'">'+stages.map(st=>'<option '+(st===r.x.stage?'selected':'')+'>'+esc(st)+'</option>').join('')+'</select>'
+ }
+ function age(r){
+  const n=r.trackedDays
+  const days=n==null?'Brak daty':n+(n===1?' dzień':' dni')
+  const label=r.stageDays==null?'Obserwacja':'Na etapie'
+  return '<span class="sf-age">'+label+' · '+days+(r.idle?'<b class="sf-idle" title="Brak zmiany etapu i potwierdzonego kontaktu od co najmniej 7 dni">Bez postępu ≥ 7 dni</b>':'')+'</span>'
+ }
+ function due(r){
+  let text=r.missing?'Brak terminu kontaktu':'Brak kolejnego kontaktu',color=r.missing?'missing':'none'
+  if(r.next){
+   const date=new Date(r.at)
+   text=(r.late?'Zaległy · ':r.today?'Dziś · ':'Kontakt · ')+(r.today?'':stamp.format(date)+' ')+clock.format(date)
+   color=r.late?'late':r.today?'today':'future'
+  }
+  return '<span class="sf-due sf-'+color+'">'+icon('M5 2v3m10-3v3M3 8h14M4 4h12q1 0 1 1v11q0 1-1 1H4q-1 0-1-1V5q0-1 1-1Z')+text+'</span>'
+ }
+ function details(r,list){
+  const {x,c,a,next,active,last}=r
+  const phone=clientPhone(c,esc),advisor=clientOwner(c,db)
+  const lastText=last?'Ostatni kontakt · '+stamp.format(new Date(last)):'Brak potwierdzonego kontaktu'
+  const lost=x.stage==='Utracona'
+  return '<div class="sf-extra"><div class="sf-info"><b>'+esc(x.title)+'</b>'+
+   [c.name,x.address,advisor&&'Opiekun · '+advisor,a?.title,lastText].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+
+   (lost?'<span class="sf-loss">'+esc(x.loss_reason||'Brak powodu utraty')+'</span>':'')+(phone?'<span>'+phone+'</span>':'')+'</div>'+
+   '<div class="sf-actions">'+button('Karta inwestycji','pick',x.id)+
+   (next?button('Wykonano','done',next.id):active?(a?.sent_at?button('Zaplanuj kontakt','follow',a.id):'<button data-call="'+esc(x.id)+'">Zaplanuj kontakt</button>'):'')+
+   (active&&a?.quote&&!a.sent_at?button('Oznacz jako wysłaną','sent',a.id):'')+
+   (lost?button(x.loss_reason?'Zmień powód':'Dodaj powód','lossReason',x.id):'')+(list?'':phase(r))+'</div></div>'
+ }
+ function expandButton(r){
+  return '<button type="button" data-expand="'+esc(r.x.id)+'" aria-label="Szczegóły · '+esc(r.c.name)+'" aria-expanded="false">Szczegóły '+icon('m5 8 5 5 5-5')+'</button>'
+ }
+ function card(r){
+  const {c,x}=r
+  return '<article class="sf-card" data-project-id="'+esc(x.id)+'" draggable="'+(!stage.value)+'">'+
+   '<div class="sf-who"><b title="'+esc(c.name)+'">'+esc(c.name)+'</b>'+(stage.value?'':'<span aria-hidden="true" title="Przeciągnij kartę do innego etapu">⠿</span>')+'</div>'+
+   '<div class="sf-job" title="'+esc(x.title)+'">'+esc(x.title)+'</div><strong>'+amount(r)+'</strong>'+due(r)+
+   '<div class="sf-foot">'+age(r)+expandButton(r)+'</div></article>'
+ }
+ function listBody(items){
+  const head=Object.entries(columns).map(([key,label])=>{
+   const active=state.sort===key
+   return '<th scope="col"'+(active?' aria-sort="'+(state.direction===1?'ascending':'descending')+'"':'')+'><button data-sort="'+key+'">'+label+' <span aria-hidden="true">'+(active?state.direction===1?'↑':'↓':'↕')+'</span></button></th>'
+  }).join('')
+  const cell=(key,content)=>'<td data-label="'+columns[key]+'">'+content+'</td>'
+  const body=items.map(r=>'<tr data-project-id="'+esc(r.x.id)+'">'+
+   cell('client',button(r.c.name,'pick',r.x.id))+
+   cell('job',esc(r.x.title)+(r.a?.title?'<small>'+esc(r.a.title)+'</small>':''))+
+   cell('stage',phase(r))+cell('price','<strong>'+amount(r)+'</strong>')+
+   cell('contact',due(r))+cell('age',age(r))+cell('owner',esc(r.advisor||'—'))+
+   '<td>'+expandButton(r)+'</td></tr>').join('')
+  return '<div class="sf-scroll" tabindex="0" role="region" aria-label="Lista inwestycji"><table class="sf-list" aria-label="Inwestycje w lejku sprzedaży"><thead><tr>'+head+'<th scope="col">Szczegóły</th></tr></thead><tbody>'+body+'</tbody></table></div>'
+ }
+ function tableControls(total){
+  const pages=Math.ceil(total/salesPageSize)
+  return '<div class="sf-table-tools"><select data-sortby aria-label="Sortowanie listy"><option value="priority">Najpierw pilne</option>'+
+   Object.entries(columns).map(([k,label])=>'<option value="'+k+'" '+(state.sort===k?'selected':'')+'>'+label+'</option>').join('')+'</select>'+
+   (state.sort==='priority'?'':'<button data-direction aria-label="Odwróć sortowanie">'+(state.direction===1?'↑':'↓')+'</button>')+
+   (pages>1?'<button data-step="-1" aria-label="Poprzednia strona" '+(!state.page?'disabled':'')+'>‹</button><span>'+(state.page+1)+' / '+pages+'</span><button data-step="1" aria-label="Następna strona" '+(state.page===pages-1?'disabled':'')+'>›</button>':'')+'</div>'
+ }
+ function boardBody(names,items){
+  return '<div class="pipe'+(stage.value?' sf-single':'')+'">'+names.map(name=>{
+   const col=items.filter(r=>r.x.stage===name)
+   return '<section data-column="'+esc(name)+'"><div class="sf-head"><h3>'+esc(name)+' <b>'+col.length+'</b></h3><small>'+investmentTotal(col)+'</small></div>'+
+    '<div class="sf-stack" tabindex="0" role="region" aria-label="'+esc(name)+'">'+(col.length?col.map(card).join(''):'<div class="sf-blank">Brak inwestycji</div>')+'</div></section>'
+  }).join('')+'</div>'
+ }
+
+
+ function draw({reveal='',notice='',end=false}={}){
   if(!view.isConnected)return
   observer?.disconnect()
-  const rows=salesRows(db,stages,new Date())
+  const list=state.mode==='list'
   const words=q.value.split(/\s+/).map(investmentNorm)
-  const pool=rows.filter(r=>(!owner?.value||r.owner===owner.value)&&(!stage.value||stage.value===r.x.stage)&&(!scope.value||r.x.scope.includes(scope.value))&&words.every(w=>r.index.includes(w)))
-  const filtered=pool.filter(r=>!contact.value||r[groups[contact.value]]).sort((a,b)=>a.at-b.at||(b.idle-a.idle))
+  const rows=salesRows(db,stages,new Date())
+  const matches=rows.filter(r=>(!owner?.value||r.owner===owner.value)&&(!scope.value||r.x.scope.includes(scope.value))&&words.every(w=>r.index.includes(w)))
+  const hasContact=r=>!contact.value||r[groups[contact.value]]
+  const done=matches.filter(r=>salesClosed(r.x.stage)&&hasContact(r)).length
+  const names=stages.filter(s=>(state.closed||!salesClosed(s))&&(!stage.value||s===stage.value))
+  const pool=matches.filter(r=>names.includes(r.x.stage))
+  const filtered=pool.filter(hasContact)
+  if(list)for(const r of filtered)r.advisor=clientOwner(r.c,db)
+  filtered.sort(salesCompare(state,stages))
+  byId=new Map(filtered.map(r=>[r.x.id,r]))
   const active=filtered.filter(r=>r.active)
   const forecast=salesForecast(active,stages,state.weights)
   const weighted=forecast.count?Quote.money(forecast.low)+(forecast.low!==forecast.high?' – '+Quote.money(forecast.high):''):'Bez wyceny'
-  const time=t=>new Date(t).toLocaleString('pl-PL',{dateStyle:'short',timeStyle:'short'})
-  const days=n=>n===0?'dzisiaj':n===1?'wczoraj':n+' dni temu'
-  function card({x,c,a,next,late,active,idle,last,contactDays,stageDays,trackedDays}){
-   const heading=clientOwner(c,db)
-   const stamp=last?'Kontakt · '+days(contactDays)+' ('+new Date(last).toLocaleDateString('pl-PL')+')':'Brak potwierdzonego kontaktu'
-   const age=stageDays==null?(trackedDays==null?'Brak daty etapu':'Obserwacja · '+trackedDays+(trackedDays===1?' dzień':' dni')):'Na etapie · '+stageDays+(stageDays===1?' dzień':' dni')
-   return '<article class="sales-card" data-project-id="'+esc(x.id)+'" draggable="'+(!stage.value)+'"><div class="sales-who"><small>'+esc(c.name)+'</small><span aria-hidden="true" title="Przeciągnij kartę do innego etapu">⠿</span></div><b>'+esc(x.title)+'</b><small>'+esc(x.address)+'</small>'+
-    (heading?'<small>Opiekun · '+esc(heading)+'</small>':'')+'<strong>'+esc(Quote.price(a))+'</strong><small>'+esc(a?.title)+'</small>'+
-    '<div class="sales-time '+(idle?'is-idle':'')+'">'+(idle?'<b>Bez postępu ≥ 7 dni</b>':'')+'<small>'+stamp+'</small><small>'+age+'</small></div>'+
-    (next?'<p class="'+(late?'cx-late':'')+'">'+(late?'Po terminie · ':'Kolejny kontakt · ')+time(next.due_at)+'</p>':active?'<p>Brak terminu kontaktu</p>':'')+
-    (x.stage==='Utracona'?'<p class="sales-lost">'+esc(x.loss_reason||'Brak powodu utraty')+'</p>':'')+
-    '<div class="cx-buttons">'+clientPhone(c,esc)+button('Karta inwestycji','pick',x.id)+
-    (next?button('Wykonano','done',next.id):active?(a?.sent_at?button('Zaplanuj kontakt','follow',a.id):'<button data-call="'+esc(x.id)+'">Zaplanuj kontakt</button>'):'')+
-    (active&&a?.quote&&!a.sent_at?button('Oznacz jako wysłaną','sent',a.id):'')+
-    (x.stage==='Utracona'?button(x.loss_reason?'Zmień powód':'Dodaj powód','lossReason',x.id):'')+
-    '</div><select aria-label="Etap sprzedaży" data-move="'+esc(x.id)+'">'+stages.map(st=>'<option '+(st===x.stage?'selected':'')+'>'+st+'</option>').join('')+'</select></article>'
-  }
   const metrics='<div class="sales-metrics"><div><small>Otwarte inwestycje</small><b>'+active.length+'</b></div><div><small>Otwarte wyceny brutto · '+forecast.count+'</small><b>'+investmentTotal(active)+'</b></div><div><small>Prognoza ważona brutto</small><b>'+weighted+'</b></div><button data-weights>Wagi prognozy</button></div>'
   const chips='<div class="sales-strip sales-groups">'+Object.entries(groups).map(([label,key])=>'<button data-filter-contact="'+label+'" aria-pressed="'+(contact.value===label)+'">'+label+'<b>'+pool.filter(r=>r[key]).length+'</b></button>').join('')+'</div>'
-  const columns=stages.filter(s=>!stage.value||s===stage.value)
-  view.innerHTML=metrics+chips+'<div class="pipe-summary"><span>Wyniki · '+filtered.length+' / '+rows.length+'　<span>'+(stage.value?'Zmień etap na karcie.':'Przeciągnij kartę lub wybierz etap na karcie.')+'</span></span><div class="pipe-controls"><button aria-label="Poprzednie etapy">‹</button><button aria-label="Następne etapy">›</button></div></div>'+
-   (!filtered.length?empty:stage.value?'<div class="crew-grid">'+filtered.map(card).join('')+'</div>':'<div class="pipe">'+columns.map(s=>{
-    const col=filtered.filter(r=>r.x.stage===s)
-    return '<section data-column="'+s+'"><h3>'+s+' <b>'+col.length+'</b></h3><small>'+investmentTotal(col)+'</small>'+col.map(card).join('')+'</section>'
-   }).join('')+'</div>')
-  view.querySelector('[data-weights]').onclick=()=>salesWeights(dlg,state,stages,button,draw)
-  view.querySelectorAll('[data-filter-contact]').forEach(b=>b.onclick=()=>{contact.value=contact.value===b.dataset.filterContact?'':b.dataset.filterContact;change()})
-  view.querySelectorAll('[data-call]').forEach(b=>b.onclick=()=>{
-   const d=new Date();d.setDate(d.getDate()+1)
-   schedule(b.dataset.call,'Kontakt',new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10))
-  })
-  async function move(id,to){
-   const x=db.investments.find(t=>t.id===id)
-   if(saving||!x||x.stage===to||!stages.includes(to))return
-   saving=true;view.inert=true
-   try{
-    if(await salesTransition(root,db,x,to,esc,button)){
-     if(stage.value){stage.value=to;state.stage=to}
-     state.scroll=pipe?stages.indexOf(to)*step():null
-    }
-   }finally{view.inert=false;saving=false;draw()}
+  const index=reveal?filtered.findIndex(r=>r.x.id===reveal):-1
+  state.page=Math.max(0,Math.min(state.page,Math.ceil(filtered.length/salesPageSize)-1))
+  if(list&&index>=0)state.page=Math.floor(index/salesPageSize)
+  const start=state.page*salesPageSize
+  const count=[stage,contact,scope,owner].filter(e=>e?.value).length
+  filters.textContent='Filtry'+(count?' ('+count+')':'')
+  closed.setAttribute('aria-pressed',String(state.closed))
+  closed.querySelector('b').textContent=done
+  for(const b of title.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===state.mode))
+  const hint=stage.value?'Zmień etap w szczegółach karty.':'Przeciągnij kartę lub zmień etap w szczegółach.'
+  const summary='<div class="pipe-summary"><span role="status">Wyniki · <b>'+filtered.length+'</b>'+
+   (notice?' <em>'+esc(notice)+'</em>':list?'':'<span>'+hint+'</span>')+'</span>'+
+   (list?tableControls(filtered.length):'<div class="pipe-controls"><button data-shift="-1" aria-label="Poprzednie etapy">‹</button><button data-shift="1" aria-label="Następne etapy">›</button></div>')+'</div>'
+  const showDone=!state.closed&&done&&!stage.value
+  const noResults=showDone?'<div class="cx-empty">Brak otwartych spraw dla tych kryteriów. <button data-show-closed>Pokaż zakończone ('+done+')</button></div>':empty
+  const content=!filtered.length?noResults:list?listBody(filtered.slice(start,start+salesPageSize)):boardBody(names,filtered)
+  view.innerHTML=metrics+chips+summary+content
+  const pipe=view.querySelector('.pipe'),scroll=view.querySelector('.sf-scroll'),toolbar=view.querySelector('.pipe-controls')
+  if(toolbar)toolbar.hidden=!pipe||!!stage.value
+  const frame=pipe||scroll
+  if(!frame)return
+  let sync=()=>{}
+  if(pipe){
+   const cols=[...pipe.children]
+   const [prev,next]=toolbar.children
+   const step=()=>pipe.firstElementChild.getBoundingClientRect().width+14
+   sync=()=>{
+    state.scroll=pipe.scrollLeft
+    prev.disabled=pipe.scrollLeft<2
+    next.disabled=pipe.scrollWidth-pipe.clientWidth-pipe.scrollLeft<2
+    toolbar.hidden=prev.disabled&&next.disabled
+   }
+   for(const b of toolbar.children)b.onclick=()=>pipe.scrollBy({left:+b.dataset.shift*step(),behavior:'smooth'})
+   const first=cols.findIndex(s=>s.querySelector('article'))
+   pipe.scrollLeft=end&&done?pipe.scrollWidth:state.scroll??Math.max(0,first)*step()
+   pipe.onscroll=sync
+   if(!stage.value)salesDrag(pipe,move)
   }
-  view.querySelectorAll('[data-move]').forEach(el=>el.onchange=()=>move(el.dataset.move,el.value))
-  const pipe=view.querySelector('.pipe'),toolbar=view.querySelector('.pipe-controls')
-  if(!pipe){toolbar.hidden=true;return}
-  salesDrag(pipe,move)
-  const [prev,next]=toolbar.children
-  const step=()=>pipe.firstElementChild.getBoundingClientRect().width+14
-  const sync=()=>{
-   state.scroll=pipe.scrollLeft;prev.disabled=pipe.scrollLeft<2
-   next.disabled=pipe.scrollWidth-pipe.clientWidth-pipe.scrollLeft<2
-   toolbar.hidden=prev.disabled&&next.disabled
+  function fit(){
+   if(!frame.isConnected){observer?.disconnect();return}
+   sync()
+   const top=Math.ceil(frame.getBoundingClientRect().top+window.scrollY)+14
+   frame.style.setProperty('--sf-top',top+'px')
   }
-  prev.onclick=()=>pipe.scrollBy({left:-step(),behavior:'smooth'})
-  next.onclick=()=>pipe.scrollBy({left:step(),behavior:'smooth'})
-  const first=[...pipe.children].findIndex(s=>s.querySelector('article'))
-  pipe.scrollLeft=state.scroll??Math.max(0,first)*step()
-  pipe.onscroll=sync;sync()
-  observer=new ResizeObserver(()=>{if(pipe.isConnected)sync()})
-  observer.observe(pipe)
+  fit()
+  observer=new ResizeObserver(fit)
+  for(const el of [app,title,bar,view.querySelector('.sales-metrics'),view.querySelector('.pipe-summary'),document.body,document.querySelector('body>header')])if(el)observer.observe(el)
+  for(const stack of view.querySelectorAll('.sf-stack')){
+   const name=stack.parentNode.dataset.column
+   stack.scrollTop=state.offsets.get(name)||0
+   stack.onscroll=()=>state.offsets.set(name,stack.scrollTop)
+  }
+  if(scroll){
+   scroll.scrollTop=state.listTop
+   scroll.onscroll=()=>{state.listTop=scroll.scrollTop}
+  }
+  if(index>=0){
+   const row=[...frame.querySelectorAll('[data-project-id]')].find(el=>el.dataset.projectId===reveal)
+   if(!row)return
+   const pane=scroll||row.parentElement
+   if(pipe){
+    const c=pane.parentElement.getBoundingClientRect(),b=pipe.getBoundingClientRect()
+    pipe.scrollLeft+=Math.min(0,c.left-b.left)+Math.max(0,c.right-b.right)
+    sync()
+   }
+   const rect=row.getBoundingClientRect(),box=pane.getBoundingClientRect()
+   const top=box.top+(scroll?.querySelector('thead')?.offsetHeight||0)
+   if(rect.top<top||rect.bottom>box.bottom)pane.scrollTop+=rect.top-top
+   row.classList.add('sf-moved')
+   setTimeout(()=>row.classList.remove('sf-moved'),2400)
+  }
  }
- function change(){
-  Object.assign(state,{query:q.value,stage:stage.value,contact:contact.value,scope:scope.value,owner:owner?.value||'',scroll:null})
-  draw()
+ async function move(id,to){
+  const x=byId.get(id)?.x
+  if(saving||!x||x.stage===to||!stages.includes(to))return
+  saving=view.inert=bar.inert=title.inert=true
+  let ok=false
+  try{
+   ok=await salesTransition(root,db,x,to,esc,button)
+   if(ok&&stage.value){
+    stage.value=salesClosed(to)&&!state.closed?'':to
+    state.stage=stage.value;state.scroll=null
+   }
+  }finally{
+   saving=view.inert=bar.inert=title.inert=false
+   if(ok)draw({reveal:id,notice:'Przeniesiono do „'+to+'”'+(!state.closed&&salesClosed(to)?' · etap ukryty':'')})
+   else for(const el of view.querySelectorAll('[data-move]'))if(el.dataset.move===id)el.value=x.stage
+  }
  }
+ function toggle(b){
+  const r=byId.get(b.dataset.expand)
+  if(!r)return
+  const open=b.getAttribute('aria-expanded')==='true',row=b.closest('[data-project-id]')
+  b.setAttribute('aria-expanded',String(!open))
+  if(state.mode==='list'){
+   if(open)row.nextElementSibling.remove()
+   else row.insertAdjacentHTML('afterend','<tr class="sf-detail"><td colspan="8">'+details(r,true)+'</td></tr>')
+  }else if(open)row.querySelector('.sf-extra').remove()
+  else row.insertAdjacentHTML('beforeend',details(r,false))
+  if(!open){
+   // Odsłoń akcje bez przesuwania całej strony ani sąsiednich etapów.
+   const pane=row.closest('.sf-stack,.sf-scroll'),bounds=pane.getBoundingClientRect()
+   const end=(state.mode==='list'?row.nextElementSibling:row).getBoundingClientRect().bottom
+   const space=b.getBoundingClientRect().top-bounds.top-(pane.querySelector('thead')?.offsetHeight||0)
+   pane.scrollTop+=Math.max(0,Math.min(end-bounds.bottom+5,space-4))
+  }
+ }
+ function sort(key,direction=1){
+  state.sort=key;state.direction=direction;state.page=state.listTop=0;draw()
+ }
+ function change(end=false){
+  if(salesClosed(stage.value))state.closed=true
+  Object.assign(state,{query:q.value,stage:stage.value,contact:contact.value,scope:scope.value,owner:owner?.value||'',scroll:null,page:0,listTop:0})
+  state.offsets.clear()
+  draw({end:end===true})
+ }
+ closed.onclick=()=>{
+  state.closed=!state.closed
+  if(salesClosed(stage.value)||state.closed)stage.value=''
+  change(state.closed)
+ }
+ title.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
+  if(state.mode!==b.dataset.mode){state.mode=b.dataset.mode;draw()}
+ })
+ filters.onclick=()=>filters.setAttribute('aria-expanded',String(filters.getAttribute('aria-expanded')!=='true'))
  bar.querySelector('[data-clear]').onclick=()=>{q.value=stage.value=contact.value=scope.value='';if(owner)owner.value='';change()}
  q.oninput=stage.onchange=contact.onchange=scope.onchange=change
  if(owner)owner.onchange=change
+ view.onchange=e=>{
+  const el=e.target
+  if(el.matches('[data-move]'))move(el.dataset.move,el.value)
+  if(el.matches('[data-sortby]'))sort(el.value)
+ }
+ view.onclick=e=>{
+  const b=e.target.closest('button')
+  if(!b||b.disabled)return
+  const d=b.dataset
+  if(b.hasAttribute('data-weights'))salesWeights(dlg,state,stages,button,draw)
+  if(b.hasAttribute('data-show-closed'))closed.click()
+  if(d.filterContact){contact.value=contact.value===d.filterContact?'':d.filterContact;change()}
+  if(d.expand)toggle(b)
+  if(d.sort)sort(d.sort,state.sort===d.sort?-state.direction:1)
+  if(b.hasAttribute('data-direction'))sort(state.sort,-state.direction)
+  if(d.step){state.page+=+d.step;state.listTop=0;draw()}
+  if(d.call){
+   const date=new Date();date.setDate(date.getDate()+1)
+   schedule(d.call,'Kontakt',new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,10))
+  }
+ }
  draw()
 }
 
