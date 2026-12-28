@@ -82,8 +82,8 @@ const AirMail=(()=>{
   "Programowanie pracy na 24 godziny": "clock Timer 24 h",
   "Tryb nocny Sleep": "moon Tryb Sleep",
   "Pięcioetapowe czyszczenie parownika": "clean 5 etapów czyszczenia",
-  "Automatyczna regulacja jasności wyświetlacza": "panel Autojasność",
-  "Sterowanie przez aplikację EWPE Smart": "phone EWPE Smart",
+  "Automatyczna regulacja jasności wyświetlacza": "light Przyciemnianie wyświetlacza",
+  "Sterowanie przez aplikację EWPE Smart": "phone Aplikacja EWPE\u00a0Smart",
   "Tryb snu": "moon Tryb snu",
   "Nawiew ciepłego powietrza przy podłodze": "heat Ciepły nawiew dolny",
   "Heat Plus": "heat Heat Plus",
@@ -140,6 +140,7 @@ const AirMail=(()=>{
 }
  // Małe PNG osadzane w MIME razem ze zdjęciami, także w klasycznym Outlooku.
  const icons={
+  "light": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAMAAAANIilAAAAB1FBMVEVMaXEAeHAAdW4AdW8AdHAAdG8AdG4Af2oAdm4Ac24AdG4AdW8Af38AbW0AdG8AbW0Ac20AdG8AdW4Af38AdXUAdG8AdG4Ac3MAdW8Ad24Adm8AdW8Ad3EAdG8Ab28AdW8AdW8Adm0AdG8AdW8AdW8AdW4Af18AdHAAdW4AdG4AdG4Adm0AdW8AdW8AdW4AdG4AdG8AdG0AdW4AZmYAdW8AdG0AeGkAdW8AdG4AdG4AdW4AdG8Ac3MAdGoAc28AdG4AdW4AdG8AdXAAdG8AdG0AdW8Adm0AdW8Ad3cAdW8AdG8Adm8Ac2oAVVUAdW8Acm0AdW4AdG4AdXAAc24AdW8AdW8AdG8AdW4AdG4AdW4AdG8AdW4AcnIAdG4AdG4AdW4AdW8Ac28AdW4AdG8AdG8AdG8AdG8AdW8AdG4AdG4Ad28AdW4AdW4AeHEAdW4Af38AdXAAdW8AdG4AAAAAdG4AdG0AdW8AdW8AdG4AdW4AdG4AdW4AdnEAdW4AdHAAdW4AdG4AdG8AdW8AdW8AdW4AdW4AdG8AdG8AdG8AdW4Ac2wAdG0Ac24AdG4AdG4AdG4AdG4AdW8AdW8AdG4AdW8AdW4AcXEAdG8AdW8AdW4Ac3AAdW+CjXcTAAAAm3RSTlMAIrtVRO6IDGwz/f4CDugHKpnGBA1y3RZ1HimCLaIQ+pI4s5zxmghr7Xi4HE6qj6h7bWgFt0gR/PKbTMULGEmkoZA92kb4OqwPzpNHHwNXZPbfNDXnUMO20pYw3x2tzZiLbo3Hjve1pX3YIMTmJL0GW3zJAbF0rqNckftvNuQ7JVHsJ8r04mfjwGYhT1id+cKDWYfbgL8b0NFxTa36B88AAAAJcEhZcwAACxMAAAsTAQCanBgAAAKoSURBVEiJ7ZZlc9tAEIavaRsnkiGOIczQMDM2zMwMZWZmZuY+f7ZjObIdR0lPM4XpTN8vfuXdR3Oz2ts7If7rL6g3Y4+kMmxh6M2q60gr7fBEKJuvYEpKfJAtx7T26ezxLlCvDERLqvoIcChhA24LfZOMyoGDG74DThgmpa6vpxoGDsAxv7OmwTnDnBVYMQwchTSr5ixAlGFOBEQYBqIAy6+HXRUeSzjc5KlwScFlEOvvwBRI0YytEcqk4Bx0enFpaVFjY4EcKfiOHajyrX+iqGjct9oCwH5KrmAxdlBczf15vj7M6292KWCPkSuYEDGPqG/I1ts4u6GeJzHynyo34W7IPqt9kZBr5js/fwicP5uYePUBUDcozMCtwDWtAa3pwH4zcO9rOH3B761PocstA6cmOZ3OfEcR0KlnVgPfHflOpzMpdUc4RatQUjAohHD7tnuSFkjZEZ7RcuY8oDp02KHCtzktMLMjnDzt9XoLCt8B0To8DgwXFni93ulkmYIVqiG9/ArUzyaqLd6AMuy3L1X4JMzA7SooJQlCDLYpoHabgsVbrUCTk9rPR2ECdhePjUQGWlt9PzLWY5OFbbEwOjTw1c9+6RwaDcyWn8Ju39zoEELMe0pKPPNCiA9Ao0UK9i3YnuhzjrU1hz4diJSC0wNzYxVWhU6nS8FxpZmJ4aP3fmZpnBT8506MSgUuGeYUQ7FhIB6USr89CT2GOcnLy/o+2qzLcGvDtkLtbWFC7UpwrHWrkP2sSRa1PK4DNUN/zNJuOHslpfiynYF3OTLNXoYungmuxOrRziVZ3bvhv1Poym2Jj9yiBVjY+m98S2A27qRtm+R3we6p3X7NwuyGnQo7cLaTtc+oSH2ba7SdaoxLXLMtsElaz4QrS44VIm7XFoWOgn9dPwAuJ/L/b6us7QAAAABJRU5ErkJggg==",
   "wind": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAMAAAANIilAAAAB11BMVEVMaXEAf2YAVVUAdG8AdW8AeHAAf38AdW8AdG8AdG4Af38AdW4Ac24Af2oAdG4Ac24AdG4AdG0AdW8Ad24AdG8AdG4AcXEAdW4AdG4AdG4AdG4AdG8AdW4AcnIAdW4AdW8AdG8AcXEAdXUAdm0Af18AdG4AbW0AdG8AdXAAc24AdG4AdW8AdG8AdG8Ac2wAdW8Ac28Ac3AAcnIAd3cAdG4AdG8AdW8AdG4AdW4AdHAAdW4AdG8Ad28AdW8AdG4AdG8Ac24AdG4AdG8Ac24AdXAAdW8Adm8AdW8AdG4AeW4AZmYAdW4AdWsAdW4AdG8AdG4Ac3MAc28AdG8AdW8AdW8Adm4AAAAAdW8Ad2wAdG4AdW0AdW8AdG4AdG0AdG8AcnIAdG8AdW8AdW4AdG8AdG4AdG4AdG8AdG4AdW4AdXAAcHAAdm0AdW8Adm4AdG8AdG8Adm4AdW4AdHAAdW8AdG8AeGsAdG4AdW4AdW8AdG4AdG4AdW4AdW4AdW8AeW0AdG4AdG8AdW8AdW4AdG8Ab28AdW4AdW8AdW4AdW8AdG8AdW4AdW4AdW8Af38AdW0AdG4AdG4AdG4AdW4AdW4AdW8AdW4AdG8AdW4AdG4AdGoAc28AdW8AdW8MM8ImAAAAnHRSTlMACgPsVSICd5ndBPYsDN81+W3gHuqoCe+krbhe4hT055USDToIgQ7QZGNaqu4wIf5JTSYPwqDx++REZqIg/P2XWIOTM1sneVDYFwVMGnN7nRY+x87MRQGwL9tddc0jYB2F+Nnj0nj1ryU9GRxXX7z3YcRri/MTiOul1FxqmtwVf3LTtOUQwdW9gr7PcXwGQdbLsXq7yr+OSvAYQNfiF696AAAACXBIWXMAAAsTAAALEwEAmpwYAAACIElEQVRIie2W11caQRSHBzBoQCkCUgXUGDXWWGLv0fTee++99957798fm0NgB9ZkgdmnPPA93d+55zu7e3dmdoX4X7FOhF3xRy9e9Zhw3U9JY7up7HY5My5wT9GdWQIEh58nXSl7Qk1+CAQeCyEc5WOQqFJxu4GIPV2/BoZU5PtAZaZ+k4APKvI4xGQIwTsVuQ96ZZiCARV5OvH9mwwReK8iC2GV1YgHxoU5ap4Ab02p1sGXwDOj9uyv+XmIpxbYtREDd4aCDEwbXfiHp4Daf3u98VP9TFbkYTJaqzakEobUecuLx7tKf570osS5dadyZJuaDG1bsnJLUNU+0CBMUdW1EYjVmLOFIwSsMSmLBdWwW0lodbXI0AidFgV5ETgdWigD9uja9n3zdJy0z5HxaeEMsDq3W79p7vsY3XxkoWw3AHu10Afx7LkqhFj2r/fpX6y1HTY4mFmYlR44prtrX+pr+hdj57X+fuDsn/OkvRoY1I/EV6YnOrkD8Lgz7Z6UEkwOeVv7gXDBCa+8BFzQ0va27A01ZYdhzHWgXQvdTZobqDcSaj8ulXVHJ8zKZN8ZOQr+0Anjq32CrO2CCl23Lv/KisGUDDdgWCjwGb5otcUJV1XkrzCq/YjcAuQ6KQY38OBuurwMfrVtHwYONa+wH29M/f5dVHLFlTs563Obbm8VQcdh6QZU9nway9r0abz89FZhAuuG5l1RbeYlSgjz/Aa1elGUf/iNlAAAAABJRU5ErkJggg==",
   "moon": "data:image/png;base64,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",
   "leaf": "data:image/png;base64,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",
@@ -181,6 +182,8 @@ const AirMail=(()=>{
    if(code==='PM07SND.NS0')list.push('AI Air')
    if(code==='S09EC.NSJS')list.push('Jet Cool')
   }
+  // Vitoclima 230-S Dynamic, zestawy w wersji białej i grafitowej.
+  if(p.marka==='Viessmann'&&/^ZK082(?:8[6-9]|9[0-3])$/.test(code))list.push('Jonizacja powietrza','Filtracja powietrza przez filtr PM2,5')
   if(p.marka==='Viessmann'&&/^CF(3028|3035|3053|3070)M3\b/.test(code))list.push('Regulacja prędkości wentylatora w siedmiu stopniach')
   if(p.marka==='Daikin'&&/^FTXJ(20|25|35|42|50)A[BSW]9$/.test(code))list.push('Inteligentny czujnik termiczny','Nawiew 3D','Programator tygodniowy')
   if(p.marka==='Toshiba'){
@@ -200,22 +203,14 @@ const AirMail=(()=>{
  }
  function badges(p){
   if(p.out)return []
+  // Do paska trafiają tylko funkcje. Moce i klasy są w sekcji parametrów.
   const result=new Map()
-  function add(item){
-   const space=item.indexOf(' '),label=item.slice(space+1)
-   if(result.size<6)result.set(label,item.slice(0,space))
-  }
   for(const name of features(p)){
    const key=name.split(' – ')[0]
-   if(Object.hasOwn(dictionary,key))add(dictionary[key])
+   if(!Object.hasOwn(dictionary,key))continue
+   const item=dictionary[key],space=item.indexOf(' ')
+   result.set(item.slice(space+1),item.slice(0,space))
   }
-  // Uzupełnienia wyłącznie na podstawie danych tej jednostki. Nie wnioskuj o trybach pracy z marki.
-  const s=p.specs||{}
-  if(result.size&&p.moc_kw&&parseFloat(String(p.moc_kw).replace(',','.'))>0)add('cool Chłodzenie')
-  if(result.size&&parseFloat(String(p.heat).replace(',','.'))>0)add('heat Ogrzewanie')
-  const kind=p.typ||s.typ_jednostki||(p.marka==='Viessmann'&&/^CF(3028|3035|3053|3070)M3\b/.test(p.kod)?'kaseta':'')
-  const type=({nascienny:'Ścienna',scienny:'Ścienna',kaseta:'Kasetonowa',kanalowy:'Kanałowa',przypodlogowy:'Przypodłogowa',podstropowy:'Podstropowa'})[kind]
-  if(result.size&&typeof type==='string')add('panel '+type)
   return [...result].map(([label,id])=>({label,id}))
  }
  const eligible=(s,t)=>!!(s.type==='Split'&&t.card||s.type==='Multisplit'&&t.multi)
@@ -260,9 +255,9 @@ const AirMail=(()=>{
     }
     return table(row(...values.map(tile)))
    }
-   const n=Math.ceil(iconsForModel.length/2)
-   const half=arr=>cell(part(arr),'','width="50%" class="mc-info"','left','top')
-   const body=n<2?part(iconsForModel):table(row(half(iconsForModel.slice(0,n)),half(iconsForModel.slice(n))))
+   const count=iconsForModel.length,n=Math.ceil(count/2)
+   const half=arr=>cell(part(arr),'','width="'+Math.round(100*arr.length/count)+'%" class="mc-info"','left','top')
+   const body=count<=3?part(iconsForModel):table(row(half(iconsForModel.slice(0,n)),half(iconsForModel.slice(n))))
    return block(body,'background-color:#eff8f7','bgcolor="#eff8f7"')
   }
   function equipment(rows){
