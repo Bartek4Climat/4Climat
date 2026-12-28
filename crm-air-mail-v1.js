@@ -533,15 +533,17 @@ const AirMail=(()=>{
   }else if(brand==='Samsung'&&period==='60 miesięcy'){
    warranty='Do 5 lat z rozszerzeniem'
    warn('Samsung – w ofercie wpisano 5 lat. Przed wysyłką potwierdź rozszerzenie gwarancji na całe urządzenie.')
-  }else if(brand==='Viessmann'&&extension&&visits==='Jeden płatny przegląd rocznie'&&
+  }else if(brand==='Viessmann'&&extension&&
     (/^Vitoclima (?:230|300)-S\b/i.test(p.seria||'')||/^O(?:2F3050|4F3080|4F3100|5F3120)M3$/.test(p.kod))){
-   // Starszy wpis katalogowy odbiega od opublikowanych warunków Vitoclima.
    manufacturer=true
    href='https://www.viessmann.pl/pl/uslugi/warunki-gwarancji.html'
    warranty='5 lat od uruchomienia'
-   service='Min. 2 płatne przeglądy rocznie, co 6 miesięcy'
+   const previous=visits==='Jeden płatny przegląd rocznie'
+   if(previous)service='Min. 2 płatne przeglądy rocznie, co 6 miesięcy'
    note='Ochrona trwa maksymalnie 63 miesiące od zakupu. Uruchomienie i przeglądy przez serwis z uprawnieniami Viessmann.'
-   warn('Vitoclima – wiadomość podaje warunki producenta. W ofercie widnieje 1 przegląd rocznie i inny okres gwarancji. Przed wysyłką uzgodnij warunki w PDF z wiadomością.')
+   warn(previous
+    ?'Vitoclima – w zapisanej wersji oferty widnieje 1 przegląd rocznie. Utwórz nową wersję i sprawdź okres gwarancji przed wysyłką.'
+    :'Vitoclima – okres gwarancji w ofercie różni się od warunków producenta. Sprawdź go przed wysyłką.')
   }
   if(!warranty||!service)warn('Brak pełnych warunków gwarancji i serwisu dla '+(p.kod||brand||'klimatyzatora')+'. Sprawdź ofertę przed wysyłką.')
   return {warranty:warranty||'Według karty gwarancyjnej',service:service||'Według karty gwarancyjnej',href,note,manufacturer}

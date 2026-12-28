@@ -4234,6 +4234,17 @@ if(typeof module!=='undefined')module.exports=Quote
   const model=Quote.productName({...p,kind:'Klimatyzator',moc_kw:null}).split(' · ')[0]
   return [model,p.color,p.moc_kw&&String(p.moc_kw).replace('.',',')+' kW'].filter(Boolean).join(' · ')
  }
+const vitoclimaService='Min. 2 płatne przeglądy rocznie, co 6 miesięcy'
+// Tylko przy przygotowaniu szkicu lub nowej wersji. Zapisane dokumenty zachowują swoje warunki.
+function syncAirService(s){
+ if(!['Split','Multisplit','Klimatyzacja kanałowa'].includes(s.type))return
+ const previous='Jeden płatny przegląd rocznie'
+ for(const {card} of s.items){
+  if(card?.marka==='Viessmann'&&(!card.service||card.service===previous))card.service=vitoclimaService
+ }
+ const multi=s.items.find(t=>t.multi?.out)?.multi||s.items.find(t=>t.multi)?.multi
+ if(multi&&(multi.marka||s.multiBrand)==='Viessmann'&&s.multiService===previous)s.multiService=vitoclimaService
+}
 function multiTerms(s,catalog=[]){
  const p=s.items.find(t=>t.multi?.out)?.multi||s.items.find(t=>t.multi)?.multi||{}
  const defaults={
@@ -4271,7 +4282,7 @@ function multiTerms(s,catalog=[]){
  ],
  "Viessmann": [
   "36 miesięcy, bezpłatne przedłużenie do 60 miesięcy",
-  "Jeden płatny przegląd rocznie"
+  vitoclimaService
  ]
 }
  const brand=p.marka||s.multiBrand
@@ -6330,6 +6341,7 @@ async function openQuote(root,db,c,x,record,back,esc,seed,resume){
   if(q.variants.some(v=>v.systems.some(s=>s.type==='Pompa ciepła')))q.hpTerms=2
   for(const v of q.variants)for(const sys of v.systems){
    if(sys.items.some(t=>t.multi))Object.assign(sys,multiTerms(sys,db.splits))
+   syncAirService(sys)
   }
  }
  function draw(){
