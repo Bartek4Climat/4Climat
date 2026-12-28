@@ -45,3 +45,23 @@
  .cx .task-form .task-kinds{grid-template-columns:repeat(3,minmax(0,1fr))}
  .cx .task-form input[type=search]::placeholder{font-size:12px}
 }
+
+.cx .task-form .task-scopes:has([data-task-scope=worker]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.cx .task-form .task-scopes:has([data-task-scope=worker]) button{flex-direction:column;gap:5px;min-height:64px}
+.cx .task-form [data-task-people]{margin:14px 0;font-size:13px}
+.cx .task-form [data-task-people] small{color:#516c80;margin:7px 0}
+.cx .task-form .task-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:190px;overflow:auto;overscroll-behavior:contain;margin-top:8px}
+.cx .task-form .task-people button{display:flex;align-items:center;text-align:left;gap:8px;padding:8px 9px;min-height:46px;line-height:1.3;overflow-wrap:anywhere;outline-offset:-2px}
+.cx .task-form .task-people button span{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:50%;background:#eef3f8;color:#37576e;font-size:11px}
+.cx .task-form .task-people button[aria-pressed=true] span{background:#007569;color:#fff;font-size:0}
+.cx .task-form .task-people button[aria-pressed=true] span::after{content:'✓';font-size:15px;line-height:1}
+.cx .task-form .task-subject{overflow-wrap:anywhere}
+@media(max-width:455px){
+ .cx .task-form .task-scopes:has([data-task-scope=worker]){grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cx .task-form .task-scopes:has([data-task-scope=worker]) button{flex-direction:row;min-height:45px}
+ .cx .task-form .task-people{grid-template-columns:1fr;max-height:160px}
+}
+
+body.online>nav#crm-menu>button[data-assigned]::after{content:attr(data-assigned);margin-left:auto;background:#a2f5e3;color:#0f3f42;font-size:12px;font-weight:700;line-height:21px;min-width:21px;padding-inline:5px;border-radius:12px;text-align:center}
+body.ui-compact.online>nav#crm-menu>button[data-assigned]{position:relative}
+body.ui-compact.online>nav#crm-menu>button[data-assigned]::after{position:absolute;top:2px;right:2px;min-width:15px;line-height:15px;font-size:10px;padding-inline:3px}
