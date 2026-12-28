@@ -1,0 +1,77 @@
+/* Poczta */
+.cx.mbx{color:#102f47;min-width:0;--mb-line:#d7e4ea;--mb-muted:#4f697f}
+.mbx .mb-heading{margin-bottom:16px;gap:12px}
+.mbx .mb-heading h1{margin:0}
+.mbx button{display:inline-flex;align-items:center;justify-content:center;gap:7px;line-height:1.35;min-height:38px;overflow-wrap:anywhere}
+.mbx button:disabled{opacity:.55;cursor:default}
+.mbx button:focus-visible,.mbx textarea:focus-visible{outline:2px solid #008574;outline-offset:-2px}
+.mbx svg{flex:none}
+.mbx .mb-actions,.mbx .mb-accounts,.mbx .mb-files{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mbx .mb-accounts{margin-bottom:15px}
+.mbx .mb-accounts button{padding:10px 16px;gap:12px;text-align:left;justify-content:flex-start;min-width:210px}
+.mbx .mb-accounts small{color:inherit;font-weight:450;margin-top:3px}
+.mbx .mb-accounts svg{height:22px;width:22px}
+.mbx .mb-accounts button[aria-pressed=true]{background:#103951;border-color:#103951;color:white}
+.mbx .mb-accounts button[aria-pressed=true] svg{color:#91e7d8}
+.mbx .mb-feedback:not(:empty),.mbx .mb-info{border-radius:11px;background:#dff5ee;color:#165e55;padding:13px 15px;line-height:1.5;margin:0 0 15px;overflow-wrap:anywhere}
+.mbx .mb-feedback.bad,.mbx .mb-info{color:#784d09;background:#fff2d6}
+.mbx .mb-main{display:grid;grid-template-columns:clamp(315px,33%,435px) minmax(0,1fr);height:clamp(505px,calc(100dvh - 254px),1100px);background:white;border:1px solid var(--mb-line);border-radius:15px;overflow:hidden;box-shadow:0 4px 18px #20496208}
+.mbx .mb-list{display:flex;flex-direction:column;border-right:1px solid var(--mb-line);min-height:0;min-width:0}
+.mbx .mb-folders,.mbx .mb-search,.mbx .mb-count,.mbx .mb-pages,.mbx .mb-read-top{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.mbx .mb-folders{margin:14px 14px 0;padding:4px;gap:3px;border-radius:10px;background:#eff4f7}
+.mbx .mb-folders button{flex:1;background:none;border-color:transparent;padding:5px;color:#496379;min-height:34px}
+.mbx .mb-folders button[aria-pressed=true]{background:white;color:#006e65;border-color:#dbe9e9;box-shadow:0 1px 3px #22465814;border-radius:7px}
+.mbx .mb-search{padding:13px 14px 0}
+.mbx .mb-search input{flex:1;width:0;min-width:0;font-size:13px;height:39px}
+.mbx .mb-search button{padding:8px 10px}
+.mbx .mb-count{padding:10px 14px;min-height:47px;font-size:12px;color:var(--mb-muted);font-weight:550}
+.mbx .mb-count button,.mbx .mb-pages button,.mbx .mb-read-top button{min-height:30px;font-size:12px;padding:5px 8px}
+.mbx .mb-count button[aria-pressed=true]{color:#056859;background:#dbf6ed;border-color:#66b7a4}
+.mbx .mb-items{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
+.mbx .mb-line{display:block;width:100%;text-align:left;padding:14px 16px;border:0;border-top:1px solid #e6eef2;border-radius:0;font-size:13px;font-weight:450}
+.mbx .mb-line>span:first-child{display:flex;gap:9px;justify-content:space-between;align-items:baseline}
+.mbx .mb-line b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:550}
+.mbx .mb-line time{flex:none;font-weight:450;font-size:12px;color:var(--mb-muted)}
+.mbx .mb-line .mb-subject{margin-top:5px;display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;color:#435e74;font-weight:430;line-height:1.45;text-wrap:wrap;overflow-wrap:anywhere}
+.mbx .mb-line.mb-new b{font-weight:740}
+.mbx .mb-new i{display:inline-block;width:7px;height:7px;padding:0;border-radius:50%;background:#008378;margin-right:6px;vertical-align:1px}
+.mbx .mb-line[aria-pressed=true]{background:#e5f6f2;color:#07584f;box-shadow:inset 4px 0 #008274}
+.mbx .mb-pages:not(:empty){border-top:1px solid var(--mb-line);padding:10px 14px}
+.mbx .mb-reader{min-width:0;min-height:0;overflow:auto;padding:clamp(16px,2.1vw,30px);overscroll-behavior:contain;overflow-wrap:anywhere}
+.mbx .mb-reader h2{margin:15px 0 12px;font-size:20px;line-height:1.36}
+.mbx .mb-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;color:var(--mb-muted);height:100%;font-size:14px;line-height:1.55}
+.mbx .mb-empty svg{width:37px;height:37px;color:#43867f;stroke-width:1.25}
+.mbx .mb-read-top{color:var(--mb-muted);font-size:12px;flex-wrap:wrap}
+.mbx .mb-back{display:none}
+.mbx .mb-addresses{margin:12px 0 18px;font-size:13px}
+.mbx .mb-addresses>div{display:flex;gap:12px;margin:6px 0}
+.mbx .mb-addresses span{min-width:28px;color:var(--mb-muted)}
+.mbx .mb-addresses b{font-weight:500;min-width:0}
+.mbx .mb-files{margin:17px 0}
+.mbx .mb-files button{max-width:100%;justify-content:flex-start;text-align:left;padding:8px 10px;font-size:12px}
+.mbx .mb-files button small{white-space:nowrap}
+.mbx .mb-files details{width:100%;color:#526a80}
+.mbx .mb-files summary{font-size:13px;cursor:pointer;margin:8px 0}
+.mbx .mb-files details button{margin:0 6px 6px 0}
+.mbx .mb-text{font-size:15px;line-height:1.62;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--mb-line);padding:18px 0;margin-top:18px;color:#182f42}
+.mbx .mb-reply{background:#f4faf9;border:1px solid #b1dbd0;border-radius:12px;padding:16px;margin-top:14px;font-size:13px}
+.mbx .mb-reply small{margin:3px 0 8px;color:var(--mb-muted)}
+.mbx .mb-reply textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:140px;font:inherit;font-size:15px;line-height:1.5;background:#fff;border:1px solid #bbd5d9;color:#122f47;border-radius:9px;padding:12px;margin:12px 0}
+.mbx .mb-reply input{font-size:12px}
+.mbx .mb-reply .mb-actions{justify-content:flex-end}
+.mbx .mb-reply [role=alert]:not(:empty){color:#9e2626;font-weight:600}
+@media(max-width:1030px){
+ .mbx .mb-main{grid-template-columns:1fr;height:clamp(465px,calc(100dvh - 255px),900px)}
+ .mbx .mb-list{border-right:none}
+ .mbx .mb-main:not(.reading) .mb-reader,.mbx .mb-main.reading .mb-list{display:none}
+ .mbx .mb-back{display:inline-flex}
+}
+@media(max-width:600px){
+ .mbx .mb-accounts button{min-width:0;flex:1 1 235px;font-size:12px;padding:7px 12px}
+ .mbx .mb-heading .mb-actions button{padding:7px 9px;font-size:12px}
+ .mbx .mb-reader{padding:14px}
+ .mbx .mb-reader h2{font-size:17px}
+ .mbx .mb-main{height:max(450px,calc(100dvh - 245px))}
+ .mbx .mb-read-top time{order:3;flex:1 0 100%}
+}
+@media print{.mbx{display:none!important}}

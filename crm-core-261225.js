@@ -6696,6 +6696,7 @@ function setupCrmNavigation(){
   'Kalendarz':'M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z M7 3v4 M17 3v4 M3 10h18 M8 14h1 M12 14h1 M16 14h1 M8 17h1 M12 17h1',
   'Serwis':'M14 6a5 5 0 0 0-5.8 6.2L2.8 17.6a2.6 2.6 0 0 0 3.6 3.6l5.4-5.4A5 5 0 0 0 18 10l-3.5 3.5-4-4L14 6Z M16 3h5v5',
   'Podwykonawcy':'M3 7h18v13H3z M8 7V4h8v3 M3 12q9 4 18 0 M12 13v3',
+  'Poczta':'M3 5h18v14H3z M3 6l9 7 9-7',
   'Zadania':'M9 5H5v16h14V5h-4 M9 3h6v4H9z M8 14l3 3 5-6',
   'Oferty':'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h4',
   'Ustawienia':'M3 6h7m4 0h7M3 12h2m4 0h12M3 18h11m4 0h3M10 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M5 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
@@ -6871,6 +6872,10 @@ function caseWorkspace(root,db){
    if(error){const msg=document.createElement('p');msg.setAttribute('role','alert');msg.textContent=error;root.querySelector('.ops-view')?.prepend(msg);error=''}
    return
   }
+  if(page==='Poczta'){
+   if(typeof CrmMailbox!=='undefined'&&db.mailbox)return CrmMailbox.show(root,db,esc,id=>open(id),productKey||'')
+   root.innerHTML='<div class="cx"><article>Nie wczytano poczty. Odśwież CRM po zapisaniu pracy.</article></div>';return
+  }
   if(page==='Ustawienia'){
    if(typeof CrmSettings!=='undefined'&&db.settings)return CrmSettings.show(root,db)
    root.innerHTML='<div class="cx"><article>Nie wczytano panelu. Odśwież CRM po zapisaniu pracy.</article></div>';return
@@ -6951,6 +6956,7 @@ function caseWorkspace(root,db){
       (client.contact_person?'<small>Osoba kontaktowa</small>'+esc(client.contact_person):'')+
       '<small>Telefon</small>'+(contact||'—')+'<small>E-mail</small>'+(mail||'—')+
       '<small>'+(client.client_type==='company'?'Adres siedziby':'Adres klienta')+'</small>'+(esc(client.address)||'—')+
+      (db.mailbox&&mail?button('Pokaż korespondencję','clientMail'):'')+
       (client.notes?'<h2>Informacje o kliencie</h2><div class="client-notes">'+esc(client.notes)+'</div>':'')+
       (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia','tab',t==='Serwis'?'Serwis':'Urządzenia'):t==='Montaż'&&x&&installationData(db,x)?button(t,'installation',x.id):button(t,'activity',t)).join('')+'</div>':'')+
       (db.old?button('Poprzednia karta','old'):'')+'</aside>'
@@ -7385,6 +7391,7 @@ function caseWorkspace(root,db){
   if(cmd==='page')return navigate(key)
   if(cmd==='old')return db.old(client.id)
   if(cmd==='collaboration'&&db.share&&client)return CrmCollaboration.open(root.querySelector('dialog'),db,client,esc,button,render)
+  if(cmd==='clientMail'&&client?.email&&db.mailbox)return navigate('Poczta',client.email.trim())
   if(cmd==='cardHistory'&&db.history)return cardHistory(root.querySelector('dialog'),db,client,esc,button)
   if(['archive','restore','mergeCards'].includes(cmd)&&db.manageCard)return cardOperation(root.querySelector('dialog'),db,client,cmd,esc,button,open)
   if(cmd==='editClient'||cmd==='assignClient')return clientEditor(root,db,client,cmd==='assignClient',esc,button,render)
@@ -7541,6 +7548,7 @@ async function loadTeam(target=null){
  }
  db.team=true
  db.calendarOwner=user.id
+ db.mailbox=data=>request('/functions/v1/crm-mailbox','POST',data)
  db.taskPeople=client=>request('/rest/v1/rpc/crm_task_people','POST',{p_client:client})
  db.readTasks=()=>Promise.all(['team_events','investment_actions'].map(table=>pages(table+'?kind=eq.Zadanie&select=*&order=id')))
  db.staffEmail=user.email

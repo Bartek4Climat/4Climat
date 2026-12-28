@@ -164,7 +164,7 @@ function unit(){
   const brand=document.createElement('div')
   brand.className='ui-brand';brand.append(nav.querySelector('img'))
   const buttons=new Map(links.map(b=>[b.textContent,b]))
-  const items=['Pulpit','Kalendarz','Zadania','SPRZEDAŻ','Klienci','Inwestycje','Oferty','Lejek sprzedaży','REALIZACJA','Serwis','Podwykonawcy','Katalog produktów']
+  const items=['Pulpit','Kalendarz','Zadania','Poczta','SPRZEDAŻ','Klienci','Inwestycje','Oferty','Lejek sprzedaży','REALIZACJA','Serwis','Podwykonawcy','Katalog produktów']
   nav.replaceChildren(brand)
   for(const name of items.concat('Ustawienia')){
    const b=buttons.get(name)
