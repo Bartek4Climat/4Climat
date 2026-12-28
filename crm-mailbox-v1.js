@@ -552,7 +552,7 @@ const CrmMailbox=(()=>{
    const to=packet?.to?[packet.to]:resume||copy&&folder==='sent'?addrList(m.to):respond?[m.reply]:[]
    const cc=resume||copy&&folder==='sent'?addrList(m.cc):mode==='all'?distinct([...addrList(m.to),...addrList(m.cc)]).filter(a=>!to.map(x=>x.toLowerCase()).includes(a)&&a!==account().user):[]
    const bcc=resume?addrList(m.bcc):[]
-   const addressField=(k,key,values)=>`<label><span>${k}</span><input name="${key}" type="text" list="mb-people" autocomplete="off" placeholder="Adres e-mail" value="${esc(values.join('; '))}"></label>`
+   const addressField=(k,key,values)=>`<label><span>${k}</span><input name="${key}" type="text" data-crm-suggest="mb-people" autocomplete="off" placeholder="Adres e-mail" value="${esc(values.join('; '))}"></label>`
    const fmt=(cmd,desc,html)=>`<button type="button" data-fmt="${cmd}" title="${desc}" aria-label="${desc}">${html}</button>`
    const signature=sign(db,esc)
    const incoming=packet?.html||m?.html

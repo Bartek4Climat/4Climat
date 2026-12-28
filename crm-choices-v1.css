@@ -1,0 +1,66 @@
+/* Jedna paleta dla filtrów, okien i pól w wierszach. Wymiary pola ustala jego moduł. */
+@media screen and (forced-colors:none){
+ body.online select:not([multiple]):is(:not([size]),[size="1"]){
+  -webkit-appearance:none!important;appearance:none!important;-webkit-tap-highlight-color:transparent;cursor:pointer;text-overflow:ellipsis;
+  padding-right:29px!important;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%23496176' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E")!important;
+  background-position:right 9px center!important;background-repeat:no-repeat!important;background-size:16px 16px!important;
+ }
+ body.online select[data-choice-open]:not([multiple]){
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 10l4-4 4 4' stroke='%23007870' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E")!important;
+  border-color:#08897f!important;outline:2px solid #148c8724!important;outline-offset:1px
+ }
+ body.online select:disabled{cursor:default!important}
+ body.online .crm-dt .dt-month select{padding-right:21px!important;background-position:right 3px center!important}
+}
+body .crm-choice{
+ position:fixed;inset:auto;z-index:2147483600;display:flex;flex-direction:column;box-sizing:border-box;
+ width:max-content;height:auto;max-height:370px;margin:0;padding:5px;overflow:hidden;
+ font:500 14px/1.4 var(--ui-font,"Segoe UI",Arial,sans-serif);text-align:left;text-transform:none;
+ letter-spacing:normal;color:#14344b;background:#fff;border:1px solid #ccdde5;border-radius:13px;
+ box-shadow:0 12px 32px #13374d20,0 2px 6px #13374d0b;isolation:isolate
+}
+body .crm-choice *{box-sizing:border-box}
+body .crm-choice [hidden]{display:none!important}
+body .crm-choice .crm-choice-list{
+ display:block;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ scrollbar-color:#a9c5cf transparent;outline:none;touch-action:pan-y;padding:0;margin:0
+}
+body .crm-choice .crm-choice-row{
+ display:flex;gap:14px;align-items:center;justify-content:space-between;min-height:37px;
+ padding:8px 11px;margin:0;border-radius:8px;cursor:pointer;line-height:1.4;
+ user-select:none;white-space:normal;overflow-wrap:anywhere;outline-offset:-2px
+}
+body .crm-choice .crm-choice-label{min-width:0}
+body .crm-choice .crm-choice-detail{font-size:12px;font-weight:450;color:#537085;margin-top:1px}
+body .crm-choice .crm-choice-row::after{content:'';flex:none;width:6px;height:11px;margin:0 4px;box-sizing:border-box}
+body .crm-choice .crm-choice-row[aria-selected=true]{font-weight:650;color:#00665d;background:#e1f5f0}
+body .crm-choice .crm-choice-row[aria-selected=true]::after{border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+body .crm-choice .crm-choice-row[data-point]:not([aria-selected=true]){background:#edf5f8}
+body .crm-choice[data-keys] .crm-choice-row[data-point]{outline:2px solid #168e85}
+body .crm-choice .crm-choice-row[aria-disabled=true]{color:#748895;cursor:default;opacity:.72}
+@media (hover:hover){
+ body .crm-choice .crm-choice-row[aria-disabled=false]:hover{color:#00665d;background:#eff8f6}
+ body .crm-choice .crm-choice-row[aria-selected=true]:hover{background:#d9f1eb}
+}
+body .crm-choice .crm-choice-find{position:relative;flex:none;padding:3px 3px 7px}
+body .crm-choice .crm-choice-find::before{content:'';position:absolute;left:15px;top:15px;box-sizing:border-box;width:12px;height:12px;border-radius:50%;border:1.7px solid #517188;pointer-events:none}
+body .crm-choice .crm-choice-find::after{content:'';position:absolute;width:6px;height:1.8px;transform:rotate(45deg);left:24px;top:27px;background:#517188;pointer-events:none}
+body .crm-choice .crm-choice-find input.crm-choice-query{
+ display:block!important;width:100%!important;min-width:0!important;height:38px!important;min-height:38px!important;
+ padding:7px 50px 7px 34px!important;margin:0!important;background:#f4f8fa!important;color:#16364b!important;
+ border:1px solid #d5e3e9!important;border-radius:8px!important;box-shadow:none!important;
+ font:inherit!important;font-size:14px!important;outline:none!important
+}
+body .crm-choice .crm-choice-find input.crm-choice-query:focus{border-color:#178d84!important;background:#fff!important}
+body .crm-choice .crm-choice-count{position:absolute;right:13px;top:11px;min-width:22px;padding:2px 6px;border-radius:6px;color:#406076;background:#e6eff3;text-align:center;font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;pointer-events:none}
+body .crm-choice .crm-choice-status{padding:14px 12px;text-align:center;color:#5a7182;font-weight:450}
+@media (pointer:coarse){
+ body .crm-choice .crm-choice-row{min-height:45px}
+ body .crm-choice .crm-choice-find input.crm-choice-query{font-size:16px!important}
+}
+@media(forced-colors:active){
+ body .crm-choice .crm-choice-row[aria-selected=true]{color:HighlightText;background:Highlight;forced-color-adjust:none}
+ body .crm-choice .crm-choice-row[data-point]{outline:2px solid Highlight}
+}
+@media print{body .crm-choice{display:none!important}}

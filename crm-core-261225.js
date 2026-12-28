@@ -1183,7 +1183,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
    parts?{dotyczy:'Zastosowanie'}:multi?{}:{refrigerant:'Czynnik',class_cool:'Klasa chłodzenia',class_heat:'Klasa grzania',seer:'SEER',scop:'SCOP',power_range:'Zakres mocy',dim_in:'Wymiary wewnętrzne',dim_out:'Wymiary zewnętrzne',noise_in:'Hałas wewnętrzny',noise_out:'Hałas zewnętrzny'}
   const specFields=Object.entries(specNames).map(([k,label])=>basic('sp_'+k,label,s[k]??'',k==='faza'?'type="number" min="1" max="3" step="2"':k==='zbiornik_l'?'type="number" min="1" max="9999"':'')).join('')
   const fields=box(C.types[t],
-   basic('marka','Producent',p.marka,'required list="cb-brands" maxlength="70"')+'<datalist id="cb-brands">'+opts([...new Set(segmentRows().map(x=>x.p.marka))].map(x=>[x,x]))+'</datalist>'+
+   basic('marka','Producent',p.marka,'required data-crm-suggest="cb-brands" autocomplete="off" maxlength="70"')+'<datalist id="cb-brands">'+opts([...new Set(segmentRows().map(x=>x.p.marka))].map(x=>[x,x]))+'</datalist>'+
    basic('seria','Seria',p.seria,t==='out'?'':'required')+
    basic('kod','Kod katalogowy',r?C.code(p):'','required')+input('cena_kat','Cena katalogowa netto (zł)',p.cena_kat,currency+' required')+
    basic('moc_kw','Moc (kW)',p.moc_kw,'type="number" min="0.01" step="0.01" max="1000" '+(hp||parts?'':'required'))+
@@ -1559,7 +1559,7 @@ function editInstallation(db,x,dlg,esc,render){
  dlg.classList.add('ip-dialog')
  dlg.onclose=()=>dlg.classList.remove('ip-dialog')
  dlg.innerHTML=`<form><h2>Realizacja inwestycji</h2><p>${esc(x.title)} · ${esc(a.title)} · ${esc(v.name)} · ${M(gross)} brutto</p>
- <div class="ip-grid"><label>Podwykonawca<input list="ip-firms" name="contractor" maxlength="160" placeholder="Wybierz lub wpisz firmę" value="${esc(directory.find(c=>c.id===p.contractor_id)?.name||p.contractor||'')}"><datalist id="ip-firms">${opts(contractors)}</datalist></label>
+ <div class="ip-grid"><label>Podwykonawca<input data-crm-suggest="ip-firms" autocomplete="off" name="contractor" maxlength="160" placeholder="Wybierz lub wpisz firmę" value="${esc(directory.find(c=>c.id===p.contractor_id)?.name||p.contractor||'')}"><datalist id="ip-firms">${opts(contractors)}</datalist></label>
  <label>Termin montażu<input type="datetime-local" name="slot" value="${p.scheduled_at?local(new Date(p.scheduled_at)):''}"></label>
  <label>Status terminu<select name="status">${opts(['Wstępny','Potwierdzony przez klienta','Montaż zakończony'],p.finished?'Montaż zakończony':p.confirmed?'Potwierdzony przez klienta':'Wstępny')}</select></label>
  <label>Podstawa sprzedaży<select name="basis">${opts(['','Umowa','OWS'],p.basis)}</select></label></div>
