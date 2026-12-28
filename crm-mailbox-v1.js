@@ -16,7 +16,7 @@ const CrmMailbox=(()=>{
  const icon=k=>'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
  const explanations={
   auth:'Sesja nie jest aktywna. Zaloguj się ponownie.',access:'Nie masz dostępu do tej skrzynki.',
-  host:'Administrator musi ustawić serwer poczty w Supabase.',password:'Brakuje hasła do tej skrzynki w ustawieniach serwera.',
+  password:'Skrzynka czeka na podłączenie. Brakuje hasła w ustawieniach serwera.',
   imap:'Nie udało się połączyć z serwerem poczty przychodzącej.',login:'Serwer pocztowy odrzucił logowanie. Sprawdź ustawienia skrzynki.',
   sent:'Nie znaleziono jednoznacznego folderu Wysłane. Administrator może wskazać go w ustawieniach serwera.',
   file:'Sprawdź pliki. Możesz dołączyć do 5 plików PDF, JPG lub PNG o łącznym rozmiarze do 6 MB.',
@@ -90,9 +90,9 @@ const CrmMailbox=(()=>{
   function config(state){
    board.hidden=true
    tell(explanations[state]||explanations.unavailable,true)
-   if(db.manageCrews&&(state==='host'||state==='password')){
-    const name=state==='host'?'CRM_SMTP_HOST':box==='personal'?'CRM_MAIL_PERSONAL_PASSWORD':'CRM_SMTP_PASSWORD'
-    feedback.insertAdjacentHTML('beforeend',' <span>Ustaw <b>'+name+'</b> w sekretach funkcji Supabase i kliknij „Odśwież”.</span>')
+   if(db.manageCrews&&state==='password'){
+    const name=box==='personal'?'CRM_MAIL_PERSONAL_PASSWORD':'CRM_MAIL_SHARED_PASSWORD'
+    feedback.insertAdjacentHTML('beforeend',' <span>W Supabase zapisz hasło wybranej skrzynki jako <b>'+name+'</b>. Następnie kliknij „Odśwież”.</span>')
    }
   }
   function drawList(){
@@ -219,7 +219,7 @@ const CrmMailbox=(()=>{
    try{
     if(cmd==='check'){
      const r=await call('check')
-     if(live(n))tell('Odbiór działa · '+(r.sent?'folder Wysłane dostępny':'brak folderu Wysłane')+' · '+(r.smtp?'logowanie do wysyłki działa':'błąd logowania do wysyłki')+'. Test nie wysyła wiadomości.',!r.sent||!r.smtp)
+     if(live(n))tell('Odbiór działa · '+(r.sent?'folder Wysłane dostępny':'folder Wysłane niedostępny')+' · '+(r.smtp?'logowanie do wysyłki działa':'błąd logowania do wysyłki')+'. Test nie wysyła wiadomości.'+(board.hidden?' Kliknij „Odśwież”, aby pobrać wiadomości.':''),!r.sent||!r.smtp)
     }else if(cmd==='flag'&&selection){
      const result=await call('flag',{...selection.ref,read:!mail.read})
      if(!live(n))return
