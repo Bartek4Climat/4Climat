@@ -118,7 +118,7 @@ const CrmDashboard=(()=>{
    }
    const headline=a?.title||offer?.title||'Zaplanuj kontakt'
    return '<section class="d2-box d2-active"><div class="d2-label">'+icon(a?kind(a.kind):offer?'waiting':'phone',20)+e(label)+'</div>'+
-    '<h2>'+e(headline)+'</h2><div class="d2-meta"><span>'+e(sub)+'</span>'+(team?'<span>'+e(a.location||'Zespół')+'</span>':link(c.name,x.id,'d2-customer'))+'</div>'+
+    '<h2>'+e(headline)+'</h2><div class="d2-meta"><span>'+e(sub)+'</span>'+(team?'<span>'+e(a.is_personal?['Tylko dla mnie',a.location].filter(Boolean).join(' · '):a.location||'Zespół')+'</span>':link(c.name,x.id,'d2-customer'))+'</div>'+
     (c&&who(c)?'<div class="d2-contact">'+who(c)+'</div>':'')+
     '<div class="d2-actions">'+actions+'</div></section>'+project(r)
   }
@@ -127,7 +127,7 @@ const CrmDashboard=(()=>{
    const primary=a?time(at):offer?date(offer.sent_at):x.created_at?date(x.created_at):'—'
    const secondary=a?(running?'W toku':when(at)):offer?'Wysłano':'Utworzono'
    const title=a?a.title:c.name
-   const subtitle=a?team?['Zespół',a.location]:[c.name,x.title]:[x.title,offer?.title||x.stage]
+   const subtitle=a?team?[a.is_personal?'Tylko dla mnie':'Zespół',a.location]:[c.name,x.title]:[x.title,offer?.title||x.stage]
    const label=a?.kind||(offer?'Oferta':'Kontakt')
    const note=group==='late'?'Po terminie':contact?'Kontakt '+when(contact.at).toLowerCase():''
    return '<div class="d2-row'+(after?' d2-after':'')+(on?' d2-current':'')+'" data-status="'+(group||'sale')+'">'+

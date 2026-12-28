@@ -1,0 +1,47 @@
+/* Formularz na pulpicie, w zadaniach i w kalendarzu. */
+.cx dialog:has(> .task-form){width:min(560px,95vw);max-width:95vw;padding:clamp(15px,3vw,24px);overflow:auto;overscroll-behavior:contain}
+.cx .task-form h2{margin:0 0 16px;font-size:20px}
+.cx .task-form .task-kinds,.cx .task-form .task-scopes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 14px}
+.cx .task-form .task-scopes{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.cx .task-form :is(.task-kinds,.task-scopes) button{padding:7px 3px;min-height:36px;font-size:13px;line-height:1.25;color:#405b72}
+.cx .task-form .task-scopes button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:54px;border-radius:11px}
+.cx .task-form button[aria-pressed=true]{color:#006458;background:#e6f7f3;border-color:#058276;box-shadow:inset 0 0 0 .5px #058276}
+.cx .task-form button:focus-visible{outline:2px solid #057e76;outline-offset:1px}
+.cx .task-form svg{flex:none}
+.cx .task-form .task-note{display:flex;align-items:center;gap:6px;color:#49667b;font-size:13px;line-height:1.45;margin-bottom:16px}
+.cx .task-form .task-note svg{width:15px;height:15px;color:#007569}
+.cx dialog .task-form label{margin:12px 0 0;min-width:0}
+.cx dialog .task-form input:not([type=checkbox]){margin:5px 0 0;min-height:42px;font-size:14px;font-weight:450;min-width:0;padding:9px 10px}
+.cx .task-form .task-dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(224px,100%),1fr));gap:0 12px}
+.cx .task-form .task-search{position:relative;display:block}
+.cx .task-form .task-search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:#557387}
+.cx dialog .task-form .task-search input[type=search]{padding-left:37px}
+.cx .task-form [data-count]{margin:12px 0 6px;font-weight:600}
+.cx .task-form [data-results]{max-height:clamp(155px,32dvh,310px);overflow:auto;border:1px solid #d5e2e9;border-radius:10px;overscroll-behavior:contain;scrollbar-color:#b9d1da transparent}
+.cx .task-form [data-results] p{padding:10px 14px;line-height:1.5;text-align:center}
+.cx .task-form [data-results] button,.cx .task-form [data-picked]{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 13px;text-align:left;color:#007569;line-height:1.4}
+.cx .task-form [data-results] button{border:0;border-radius:0}
+.cx .task-form [data-results] button+button{border-top:1px solid #e1ecf0}
+.cx .task-form [data-results] button:is(:hover,:focus-visible){background:#eaf8f6;outline-offset:-2px}
+.cx .task-form [data-results] button>span[aria-hidden]{font-size:21px;font-weight:400}
+.cx .task-form [data-results] button[data-more-tasks]{justify-content:center}
+.cx .task-form [data-picked]{background:#f1faf8;border:1px solid #94cec4}
+.cx .task-form [data-picked]:disabled{opacity:1;cursor:default}
+.cx .task-form .task-info{min-width:0;display:grid;gap:2px;overflow-wrap:anywhere;white-space:normal;color:#405b72;font-weight:450;text-wrap:wrap}
+.cx .task-form .task-info b{font-size:14px;color:#122f47}
+.cx .task-form .task-info small{color:#5a7386}
+.cx .task-form [role=alert]{color:#a63634;margin:12px 0}
+.cx .task-form [role=alert]:empty{display:none}
+.cx .task-form .cx-buttons{display:grid;grid-template-columns:1fr 1.4fr;margin-top:18px;border-top:1px solid #e1ebef;padding-top:15px}
+.cx .task-form .cx-buttons button{padding:10px;min-height:42px}
+.cx .task-form .cx-main:disabled{opacity:.48;cursor:not-allowed}
+@media(max-width:540px){
+ .cx .task-form .task-scopes button{flex-direction:column;gap:4px;padding-block:9px;font-size:12px}
+ .cx .task-form .task-scopes{gap:5px}
+ .cx .task-form .task-kinds button{font-size:12px}
+ .cx .task-form .task-dates{grid-template-columns:1fr}
+}
+@media(max-width:390px){
+ .cx .task-form .task-kinds{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .cx .task-form input[type=search]::placeholder{font-size:12px}
+}

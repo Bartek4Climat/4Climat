@@ -1836,52 +1836,211 @@ const JobResult=(()=>{
 })()
 if(typeof module!=='undefined')module.exports=JobResult
 
-function eventForm(root,db,esc,schedule,day,refresh,task=false,row=null){
- const dlg=root.querySelector('dialog')
- const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
- const kinds=task?['Zadanie']:['Spotkanie','Szkolenie','Wizja','Montaż','Serwis','Kontakt','Zadanie','Inne']
- const start=row?local(new Date(row.due_at)):planDefaultTime(day)
- dlg.innerHTML=`<form><h2>${row?'Edytuj wydarzenie':task?'Nowe zadanie':'Nowe wydarzenie'}</h2>
- <label>Rodzaj<select name="kind" ${row?'disabled':''}>${kinds.map(t=>'<option '+(row?.kind===t?'selected':'')+'>'+t+'</option>').join('')}</select></label>
- <label data-project>Inwestycja<select name="project"><option value="">Bez inwestycji · cały zespół</option>${db.investments.map(x=>'<option value="'+esc(x.id)+'">'+esc(db.clients.find(c=>c.id===x.client_id)?.name+' · '+x.title)+'</option>').join('')}</select></label>
- <div data-team><small>Widoczne dla całego zespołu. Dane klienta wpisuj na karcie inwestycji.</small>
- <label>${task?'Co trzeba zrobić?':'Nazwa wydarzenia'}<input name="title" maxlength="200" value="${esc(row?.title)}"></label>
- <label>Termin<input name="start" type="datetime-local" value="${start}"></label>
- <label>Koniec (opcjonalnie)<input name="end" type="datetime-local" value="${row?.ends_at?local(new Date(row.ends_at)):''}"></label>
- <label>Miejsce lub link do spotkania<input name="location" maxlength="250" value="${esc(row?.location)}"></label></div>
- <p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Anuluj</button><button type="submit" class="cx-main">Zapisz</button></div></form>`
- const form=dlg.querySelector('form'),el=form.elements
- function sync(){
-  const required=['Montaż','Wizja','Serwis','Kontakt'].includes(el.kind.value)
-  const hide=row||(!required&&el.kind.value!=='Zadanie')
-  if(hide)el.project.value=''
-  form.querySelector('[data-project]').hidden=!!hide
-  el.project.required=required
-  el.project.options[0].textContent=required?'Wybierz inwestycję':'Bez inwestycji · cały zespół'
-  const project=required||!!el.project.value
-  form.querySelector('[data-team]').hidden=project
-  el.title.required=el.start.required=!project
-  form.querySelector('[type=submit]').textContent=project?'Dalej':'Zapisz'
+// Na liście pokazujemy klienta raz, zachowując pełne dane do wyszukiwania.
+function taskProjects(db,clientId){
+ const clients=new Map(db.clients.map(c=>[c.id,c]))
+ const rows=[]
+ for(const x of db.investments){
+  const c=clients.get(x.client_id)
+  if(!c||c.merged_into||c.archived_at||(clientId&&c.id!==clientId))continue
+  const name=c.name||'Klient'
+  let title=String(x.title||'').trim()
+  const suffix=title.match(/\s+[-–—·]\s+(?:(?:pan|pani|państwo)\s+)?(.+)$/iu)
+  if(suffix&&investmentNorm(suffix[1])===investmentNorm(name))title=title.slice(0,suffix.index)
+  const address=x.address&&!investmentNorm(title).includes(investmentNorm(x.address))?x.address:''
+  const index=[c.name,x.title,x.address,c.phone].map(investmentNorm).join(' ')
+  rows.push({x,name,title,address,index})
  }
- el.kind.onchange=el.project.onchange=sync;sync()
- form.onsubmit=async e=>{
-  e.preventDefault()
-  if(el.project.value){dlg.close();return schedule(el.project.value,el.kind.value,day)}
-  const fail=msg=>form.querySelector('[role=alert]').textContent=msg
-  if(!el.title.value.trim())return fail('Podaj nazwę.')
-  const start=new Date(el.start.value),end=el.end.value?new Date(el.end.value):null
-  if(end&&end<=start)return fail('Koniec musi przypadać po rozpoczęciu.')
-  const item={kind:el.kind.value,title:el.title.value.trim(),location:el.location.value.trim(),due_at:start.toISOString(),ends_at:end?.toISOString()||null}
-  form.inert=true
-  try{
-   if(row)await db.update('events',row,item)
-   else await db.create('events',{...item,id:crypto.randomUUID(),done:false})
-   dlg.close();refresh(el.start.value.slice(0,10))
-  }catch{fail('Nie zapisano. Sprawdź połączenie z CRM.')}finally{form.inert=false}
- }
- dlg.showModal()
+ const compare=new Intl.Collator('pl',{numeric:true}).compare
+ return rows.sort((a,b)=>compare(a.name,b.name)||compare(a.title,b.title))
 }
 
+function taskProjectPicker(form,db,esc,onPick,linked){
+ const input=form.elements.lookup,list=form.querySelector('[data-results]'),count=form.querySelector('[data-count]')
+ const find=form.querySelector('[data-find]'),picked=form.querySelector('[data-picked]')
+ let projects,selected=null,limit=30
+ const info=t=>'<span class="task-info"><b>'+esc(t.name)+'</b><span>'+esc(t.title)+'</span>'+(t.address?'<small>'+esc(t.address)+'</small>':'')+'</span>'
+ function pick(t){
+  selected=t
+  find.hidden=true
+  picked.hidden=false
+  picked.innerHTML=info(t)+(projects.length>1?'<span>Zmień</span>':'')
+  picked.disabled=projects.length===1
+ }
+ if(linked){
+  projects=taskProjects(db,linked.clientId)
+  const initial=projects.length===1?projects[0]:projects.find(t=>t.x.id===linked.projectId)
+  if(initial)pick(initial)
+ }
+ function draw(more=false){
+  projects??=taskProjects(db)
+  const terms=input.value.split(/\s+/).map(investmentNorm).filter(Boolean)
+  const hits=projects.filter(t=>terms.every(w=>t.index.includes(w)))
+  const shown=hits.slice(0,limit)
+  count.textContent='Wyniki · '+hits.length
+  list.innerHTML=shown.map((t,i)=>'<button type="button" data-hit-task="'+i+'">'+info(t)+'<span aria-hidden="true">›</span></button>').join('')+
+   (hits.length>limit?'<button type="button" data-more-tasks>Pokaż więcej ('+(hits.length-limit)+')</button>':'')+
+   (hits.length?'':'<p>'+(projects.length?'Brak wyników. Spróbuj innego nazwiska lub adresu.':'Brak dostępnych inwestycji.')+'</p>')
+  list.onclick=e=>{
+   const b=e.target.closest('button')
+   if(!b)return
+   if(b.hasAttribute('data-more-tasks')){limit+=30;draw(true);return}
+   pick(shown[Number(b.dataset.hitTask)])
+   onPick()
+  }
+  if(more)list.children[limit-30]?.focus()
+  else list.scrollTop=0
+ }
+ function open(){
+  selected=null
+  picked.hidden=true
+  find.hidden=false
+  limit=30
+  draw()
+  input.focus()
+ }
+ picked.onclick=()=>{selected=null;onPick()}
+ input.oninput=()=>{limit=30;draw()}
+ input.onkeydown=e=>{
+  if(e.isComposing)return
+  if(e.key==='ArrowDown'||e.key==='Enter'){
+   e.preventDefault()
+   const first=list.querySelector('button')
+   if(e.key==='Enter'&&list.querySelectorAll('button').length===1)first?.click()
+   else first?.focus()
+  }
+ }
+ list.onkeydown=e=>{
+  if(!['ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault()
+  const b=e.target.closest('button')
+  if(e.key==='ArrowDown')b?.nextElementSibling?.focus()
+  else (b?.previousElementSibling||input).focus()
+ }
+ return {get value(){return selected?.x},show(){if(!selected)open()}}
+}
+
+function eventForm(root,db,esc,schedule,day,refresh,task=false,row=null,linked=null){
+ const dlg=root.querySelector('dialog')
+ const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+ const kinds=['Spotkanie','Szkolenie','Wizja','Montaż','Serwis','Kontakt','Zadanie','Inne']
+ const start=row?local(new Date(row.due_at)):planDefaultTime(day)
+ const paths={
+  personal:'M7 10V7a5 5 0 0 1 10 0v3M5 10h14v11H5zM12 14v3',
+  team:'M2 20v-1a6 6 0 0 1 12 0v1M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 4a3.5 3.5 0 0 1 0 7m1 3a6 6 0 0 1 5 6',
+  project:'M3 10 12 3l9 7v11H3zM9 21v-8h6v8',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0m-2 5 6 6'
+ }
+ const icon=k=>'<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+ const scopes={personal:'Tylko dla mnie',team:'Zespół',project:'Inwestycja'}
+ let kind=row?.kind||(task?'Zadanie':'Spotkanie')
+ let scope=linked?'project':row?(row.is_personal?'personal':'team'):task?'personal':'team'
+ const heading=row?(kind==='Zadanie'?'Edytuj zadanie':'Edytuj wydarzenie'):task?'Nowe zadanie':'Nowe wydarzenie'
+ dlg.innerHTML=`<form class="task-form" autocomplete="off">
+ <h2>${heading}</h2>
+ ${!task&&!row?'<div class="task-kinds" role="group" aria-label="Rodzaj wydarzenia">'+kinds.map(t=>'<button type="button" data-type-task="'+t+'">'+t+'</button>').join('')+'</div>':''}
+ <div class="task-scopes" role="group" aria-label="Widoczność zadania" hidden>
+ ${Object.entries(scopes).map(([k,label])=>'<button type="button" data-task-scope="'+k+'">'+icon(k)+label+'</button>').join('')}</div>
+ <div class="task-note" role="status"></div>
+ <div data-project hidden>
+  <div data-find><label>Wybierz inwestycję<span class="task-search">${icon('search')}<input type="search" name="lookup" placeholder="Klient, inwestycja, adres lub telefon" maxlength="160"></span></label>
+   <small data-count role="status"></small><div data-results role="group" aria-label="Dostępne inwestycje"></div>
+  </div>
+  <button type="button" data-picked hidden></button>
+ </div>
+ <div data-task-fields>
+  <label><span data-title></span><input name="title" value="${esc(row?.title)}"></label>
+  <div class="task-dates">
+   <label>Termin<input name="start" type="datetime-local" value="${start}"></label>
+   <label data-extra>Koniec (opcjonalnie)<input name="end" type="datetime-local" value="${row?.ends_at?local(new Date(row.ends_at)):''}"></label>
+  </div>
+  <label data-extra>Miejsce lub link do spotkania (opcjonalnie)<input name="location" maxlength="250" value="${esc(row?.location)}"></label>
+ </div>
+ <p role="alert"></p>
+ <div class="cx-buttons"><button type="button" data-cmd="cancel">Anuluj</button><button type="submit" class="cx-main">Zapisz</button></div></form>`
+ const form=dlg.querySelector('form'),el=form.elements
+ const q=s=>form.querySelector(s),all=s=>form.querySelectorAll(s)
+ const error=msg=>q('[role=alert]').textContent=msg
+ const save=q('[type=submit]'),fields=q('[data-task-fields]')
+ const picker=taskProjectPicker(form,db,esc,()=>{
+  sync()
+  if(picker.value)(kind==='Zadanie'?el.title:save).focus()
+ },linked)
+ const drafts=new Map()
+ function change(nextKind,nextScope){
+  if(row||linked||kind===nextKind&&scope===nextScope)return
+  // Zachowaj osobny szkic dla każdej widoczności. Prywatny opis nie trafia do zadania zespołu.
+  const names=['title','start','end','location']
+  drafts.set(kind+scope,names.map(k=>el[k].value))
+  kind=nextKind;scope=nextScope
+  const draft=drafts.get(kind+scope)||['',start,'','']
+  names.forEach((k,i)=>el[k].value=draft[i])
+  sync()
+ }
+ function sync(){
+  const job=kind==='Zadanie',project=scope==='project',waiting=project&&!picker.value
+  error('')
+  for(const b of all('[data-type-task]'))b.setAttribute('aria-pressed',String(b.dataset.typeTask===kind))
+  q('.task-scopes').hidden=!!row||!!linked||!job
+  for(const b of all('[data-task-scope]'))b.setAttribute('aria-pressed',String(b.dataset.taskScope===scope))
+  const note=q('.task-note')
+  note.innerHTML=icon(scope)+(scope==='personal'?'To zadanie widzisz tylko Ty.':project?'Wpis zobaczą osoby z dostępem do karty klienta.':'Wpis będzie widoczny dla całego zespołu.')
+  q('[data-project]').hidden=!project
+  fields.hidden=waiting||project&&!job
+  q('[data-title]').textContent=job?'Co trzeba zrobić?':'Nazwa wydarzenia'
+  el.title.placeholder=job?'Np. Sprawdzić dostępność urządzeń':'Wpisz nazwę'
+  el.title.maxLength=project?160:200
+  el.title.required=el.start.required=!fields.hidden
+  el.title.disabled=el.start.disabled=fields.hidden
+  for(const extra of all('[data-extra]'))extra.hidden=project
+  el.end.disabled=el.location.disabled=project
+  save.disabled=waiting
+  save.textContent=project&&!job?'Dalej':row?'Zapisz zmiany':job?'Zapisz zadanie':'Zapisz'
+  if(waiting)picker.show()
+ }
+ for(const b of all('[data-task-scope]'))b.onclick=()=>change(kind,b.dataset.taskScope)
+ for(const b of all('[data-type-task]'))b.onclick=()=>{
+  const next=b.dataset.typeTask
+  if(kind!==next)change(next,next==='Zadanie'?'personal':['Kontakt','Wizja','Serwis','Montaż'].includes(next)?'project':'team')
+ }
+ form.oninput=()=>error('')
+ const prevent=e=>e.preventDefault()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(form.inert)return
+  const project=scope==='project'?picker.value:null
+  if(scope==='project'){
+   if(!project||(linked&&project.client_id!==linked.clientId)||!db.investments.includes(project)||!db.clients.some(c=>c.id===project.client_id&&!c.archived_at&&!c.merged_into))return error('Wybierz dostępną inwestycję.')
+   if(kind!=='Zadanie'){dlg.close();return schedule(project.id,kind,day)}
+  }
+  const title=el.title.value.trim()
+  if(!title)return error('Podaj nazwę.')
+  const from=new Date(el.start.value),end=!project&&el.end.value?new Date(el.end.value):null
+  if(!Number.isFinite(+from)||local(from)!==el.start.value)return error('Sprawdź termin rozpoczęcia.')
+  if(end&&(!Number.isFinite(+end)||local(end)!==el.end.value||end<=from))return error('Koniec musi przypadać po rozpoczęciu.')
+  const item={kind,title,due_at:from.toISOString()}
+  form.inert=true
+  dlg.addEventListener('cancel',prevent)
+  try{
+   if(project){
+    await db.create('actions',{...item,id:crypto.randomUUID(),client_id:project.client_id,investment_id:project.id,
+     created_at:new Date().toISOString(),amount_cents:null,done:false,source_key:null})
+   }else{
+    item.location=el.location.value.trim()
+    item.ends_at=end?.toISOString()||null
+    if(row)await db.update('events',row,item)
+    else await db.create('events',{...item,id:crypto.randomUUID(),done:false,is_personal:scope==='personal'})
+   }
+  }catch{return error('Nie udało się potwierdzić zapisu. Sprawdź połączenie i uprawnienia.')}
+  finally{form.inert=false;dlg.removeEventListener('cancel',prevent)}
+  dlg.close()
+  refresh(el.start.value.slice(0,10),project?.id)
+ }
+ sync()
+ dlg.showModal()
+ if(linked&&!picker.value)el.lookup.focus()
+ else if(task||row)el.title.focus()
+}
 
 function crewEmails(value){
  const addresses=[],unique=new Set()
@@ -2033,13 +2192,13 @@ function planItems(db,calendar,privateItems=[],now=new Date()){
   const status=a.done?'closed':at<now&&!running?'late':at<tomorrow?'today':'later'
   const start=planDay(new Date(at)),last=end>at?planDay(new Date(end-1)):start
   const owner=c?(pendingOwner(c)?'pending':c.owner_id):source
-  const heading=c?.name||(source==='private'?'Google · prywatne':'Zespół')
+  const heading=c?.name||(source==='private'?'Google · prywatne':source==='personal'?'Tylko dla mnie':'Zespół')
   const index=[a.kind,a.title,a.location,heading,x?.title,x?.address,c?.phone,c&&clientOwner(c,db),firm].map(investmentNorm).join(' ')
   items.push({a,x,c,at,start,last,source,status,heading,owner,firm,index,running})
  }
  for(const a of db.actions)if(a.due_at)add(a,'client')
  for(const a of serviceAgenda(db))add(a,'client',a.firm)
- for(const e of db.events||[])add(e,'team')
+ for(const e of db.events||[])add(e,e.is_personal?'personal':'team')
  for(const p of db.plans||[]){
   if(!p.scheduled_at||(!calendar&&(!p.confirmed||p.finished)))continue
   const x=projects.get(p.id)
@@ -2100,7 +2259,7 @@ function planPage(page,ctx,base){
  const dropdown=(key,label,list)=>'<select data-part="'+key+'" aria-label="'+label+'"><option value="">'+label+'</option>'+options(list)+'</select>'
  const view=base(page,'<input type="search" data-part="query" aria-label="Szukaj w planie" placeholder="Klient, adres, temat, telefon…">'+
   dropdown('kind','Wszystkie rodzaje',kinds.map(k=>[k,k]))+
-  (staff.length?dropdown('owner','Wszyscy opiekunowie',[...staff,['pending','Do przydzielenia'],['team','Zespół']]):'')+
+  dropdown('owner',staff.length?'Opiekun lub widoczność':'Widoczność',[['personal','Tylko dla mnie'],['team','Zespół'],...staff,...(staff.length?[['pending','Do przydzielenia']]:[])])+
   (firms.length?dropdown('firm','Wszyscy podwykonawcy',firms.map(k=>[k,k])):'')+
   (calendar?dropdown('status','Wszystkie wpisy',[['open','Otwarte'],['closed','Zamknięte']]):'')+'<button data-reset-plan>Wyczyść</button>')
  const bar=root.querySelector('.ops-bar'),head=root.querySelector('.cx-row'),dlg=root.querySelector('dialog')
@@ -2122,12 +2281,12 @@ function planPage(page,ctx,base){
  const stamp=d=>new Date(d).toLocaleDateString('pl-PL',{day:'numeric',month:'short',year:'numeric'})
  function line(t){
   const {a,x,c,source,status,heading,running}=t
-  const shared=source==='team',priv=source==='private'
+  const standalone=source==='team'||source==='personal',priv=source==='private'
   const flag=priv?'Google':running?'W toku':a.done?(a.source_key?.startsWith('follow:')&&!a.contacted_at?'Zamknięte':'Wykonano'):statuses[status]
   const date=priv&&a.display==='Cały dzień'?'Cały dzień':time(t.at)+(a.ends_at&&t.start===planDay(new Date(a.ends_at))?' – '+time(a.ends_at):'')
   const details=[heading,x?.title,x?.address,a.location].filter(Boolean).join(' · ')
   const actions=priv?'<button data-private="'+personal.indexOf(a)+'">Otwórz</button>':
-   shared?button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id):
+   standalone?button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id):
    button('Karta','pick',x.id)+(a.serviceSystem?button('Serwis','serviceOpen',a.serviceSystem):a.installation?button('Realizacja','installation',x.id):
     (planCanMove(a)?'<button data-postpone="'+esc(a.id)+'">Przełóż</button>':'')+(!a.done?button('Wykonano','done',a.id):''))
   const end=a.ends_at&&t.start!==planDay(new Date(a.ends_at))?'Do '+stamp(a.ends_at)+' · '+time(a.ends_at):''
@@ -2412,7 +2571,7 @@ function dailyDashboard(db,agenda,stages,esc,button,filter,limit,now=new Date())
    label=running?'W toku':group==='late'?'Zaległe':stamp(at)===today?'Dziś':stamp(at)
    when='<strong>'+time(at)+'</strong><small>'+label+'</small>'+(stamp(at)!==today&&group!=='future'?'<small>'+stamp(at)+'</small>':'')
    title=a.title
-   sub=team?['Zespół',a.location]:[c.name,x.title]
+   sub=team?[a.is_personal?'Tylko dla mnie':'Zespół',a.location]:[c.name,x.title]
    details=a.kind==='Kontakt'?phone(c):''
    if(team&&a.ends_at)details='Do '+(stamp(a.ends_at)!==stamp(at)?stamp(a.ends_at)+' ':'')+time(a.ends_at)
    actions=team?button('Edytuj','editEvent',a.id):button('Karta','pick',x.id)
@@ -6532,7 +6691,7 @@ function caseWorkspace(root,db){
  }
  function line(a){
    if(typeof a.brief==='function')return a.brief()
-   if(!a.investment_id&&db.events?.includes(a))return '<div class="cx-line"><div><small>'+esc(a.kind)+'</small><b>'+esc(a.title)+'</b><span>'+date(a.due_at)+(a.ends_at?' – '+date(a.ends_at):'')+'</span><small>'+esc(a.location)+'</small></div><div class="cx-buttons">'+button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id)+'</div></div>'
+   if(!a.investment_id&&db.events?.includes(a))return '<div class="cx-line"><div><small>'+esc(a.kind)+(a.is_personal?' · Tylko dla mnie':'')+'</small><b>'+esc(a.title)+'</b><span>'+date(a.due_at)+(a.ends_at?' – '+date(a.ends_at):'')+'</span><small>'+esc(a.location)+'</small></div><div class="cx-buttons">'+button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id)+'</div></div>'
    const x=db.investments.find(x=>x.id===a.investment_id)
    if(!x)return ''
    const late=!a.done&&a.due_at&&Date.parse(a.due_at)<Date.now()
@@ -7008,7 +7167,13 @@ function caseWorkspace(root,db){
   }
   if(cmd==='newTask'||cmd==='editEvent'){
    const now=new Date(),day=new Date(+now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
-   return eventForm(root,db,esc,schedule,day,key=>{db.calendarDay=key;render()},cmd==='newTask',db.events?.find(t=>t.id===key))
+   const creating=cmd==='newTask',row=creating?null:db.events?.find(t=>t.id===key)
+   if(!creating&&!row)return
+   return eventForm(root,db,esc,schedule,day,date=>{
+    db.calendarDay=date
+    if(creating&&page==='Zadania')Object.assign(planner.tasks,planState().tasks)
+    render()
+   },creating,row)
   }
   if(cmd==='doneEvent'){const t=db.events.find(t=>t.id===key);return update('events',t,{done:!t.done})}
   if(['serviceJob','serviceImport','serviceOpen','servicePage','serviceNew','serviceVisit'].includes(cmd))return showService(cmd,key)
@@ -7102,6 +7267,11 @@ function caseWorkspace(root,db){
   }
   if(['activity','entry','link'].includes(cmd)&&!cases().length){error='Najpierw dodaj inwestycję.';render();error='';return form('newCase')}
   if(cmd==='activity'&&db.launch&&current()&&!['Płatność','Notatka'].includes(key))return db.launch(key,current())
+  if(cmd==='activity'&&key==='Zadanie'&&client){
+   return eventForm(root,db,esc,schedule,planDay(new Date()),(day,projectId)=>{
+    selected=projectId;tab='Przegląd';render();window.scrollTo(0,0)
+   },true,null,{clientId:client.id,projectId:selected})
+  }
   form(cmd,key)
  }
  async function switchStage(x,stage){
