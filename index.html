@@ -49,9 +49,19 @@ body:not(.online)>div#access.ac-screen{
 #sign-in .ac-input:focus-within>svg{color:var(--green)}
 #sign-in p{font-size:14px;line-height:1.5;color:var(--muted)}
 #sign-in #ac-caps{font-size:13px;color:#865100;margin:7px 0 0}
+#access #sign-in .ac-remember{display:flex;align-items:center;gap:10px;cursor:pointer;margin:20px 0 0;min-height:26px;font-size:15px}
+#access #sign-in #ac-remember{appearance:none;display:grid;place-items:center;flex:0 0 20px;width:20px;height:20px;margin:0;padding:0;border:1.5px solid #91abba;border-radius:6px;cursor:pointer}
+#sign-in #ac-remember:checked{background:var(--green);border-color:var(--green)!important}
+#sign-in #ac-remember:checked:after{content:"";width:5px;height:10px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+#sign-in #ac-remember:focus-visible{outline:3px solid #108e83;outline-offset:3px}
+#sign-in .ac-remember span{font-size:13px;font-weight:500;line-height:20px;color:var(--muted);margin-left:auto}
+#access #sign-in .ac-remember+#ac-submit{margin-top:22px}
+@media (forced-colors:active){#access #sign-in #ac-remember{appearance:auto}#sign-in #ac-remember:after{display:none}}
 #sign-in a{color:var(--green);text-underline-offset:3px}
 #sign-in #auth-status{font-size:14px;color:#943128;padding:12px 14px;background:#fff0eb;border-left:3px solid #c24d3d;border-radius:6px;margin:18px 0 0}
 #sign-in #auth-status:empty{display:none}
+#access #sign-in #ac-forget{background:transparent;color:var(--green);box-shadow:none;font-size:14px;min-height:36px;margin-top:8px;text-decoration:underline}
+#access #sign-in #ac-forget[hidden]{display:none}
 #sign-in[aria-busy=true] #auth-status{background:none;color:var(--green);margin-top:11px;border:0;text-align:center;padding:0}
 #access #sign-in[data-resuming]>:not(small,h1,#auth-status){display:none!important}
 #sign-in[data-resuming] h1{margin-bottom:18px}
@@ -162,9 +172,11 @@ body:not(.online)>div#access.ac-screen{
     </button>
    </div>
    <p id="ac-caps" hidden>Caps Lock jest włączony.</p>
+   <label class="ac-remember" for="ac-remember"><input id="ac-remember" type="checkbox" autocomplete="off" aria-describedby="ac-trust">Zapamiętaj mnie<span>na 30 dni</span></label>
    <button id="ac-submit" type="submit" disabled><span>Zaloguj się</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
    <p role="status" id="auth-status" aria-live="polite"></p>
-   <div class="ac-session"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c2 2 6 3 8 3v6q0 7-8 11-8-4-8-11V5q4 0 8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>Po odświeżeniu tej karty wrócisz do pracy. Na wspólnym komputerze wybierz „Wyloguj” przed odejściem.</span></div>
+   <button id="ac-forget" type="button" hidden>Usuń zapamiętane logowanie</button>
+   <div class="ac-session" id="ac-trust"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c2 2 6 3 8 3v6q0 7-8 11-8-4-8-11V5q4 0 8-3Z"/><path d="m8 12 3 3 5-6"/></svg><span>Zaznacz tę opcję tylko na zaufanym urządzeniu. Na wspólnym komputerze po pracy wybierz „Wyloguj”.</span></div>
    <noscript>Włącz JavaScript, aby zalogować się do CRM.</noscript>
   </form>
  </div>
@@ -237,6 +249,10 @@ function setupLogin(){
   prepareCrm()
  })
  login.addEventListener('submit',()=>{reveal(false);caps.hidden=true})
+ login.querySelector('#ac-forget').onclick=()=>{
+  reloadAccess.discard()
+  location.reload()
+ }
  login.onsubmit=signIn
  login.querySelector('#ac-submit').disabled=false
 }
@@ -245,87 +261,186 @@ const publicKey='sb_publishable_4z3oYD4fQ_hzdOaJhE44hg_tpOvvP35'
 const login=document.querySelector('#sign-in'),statusText=document.querySelector('#auth-status')
 const main=document.querySelector('main'),notice=document.querySelector('#notice')
 let session,renewal,workspace,refreshTimer,notificationCenter,active='Pulpit'
-// Przy F5 przenosimy tylko zaszyfrowany token odnowienia. Klucz w IndexedDB
-// jest nieeksportowalny. Baza nie zawiera danych konta ani tokenów.
+// Klucz przeglądarki jest nieeksportowalny. W trybie „Zapamiętaj mnie”
+// w IndexedDB przechowujemy zaszyfrowany token odnowienia, bez hasła i JWT dostępu.
 function sessionScope(user){
  return JSON.stringify([user.id,user.app_metadata.crm_role,String(user.app_metadata.crm_epoch??'')])
 }
 const reloadAccess=(()=>{
  const name='4climat.resume.v1.'+location.pathname,maxAge=90000
+ const keyName=name.replace(/\/index\.html$/,'/')
+ const marker='4climat.remember.v1.'+location.pathname.replace(/\/index\.html$/,'/')
+ const duration=30*24*60*60*1000
  const encode=value=>new TextEncoder().encode(value)
- const additionalData=encode(project+'|'+name)
- let keyPromise,packet
+ let keyPromise,packet,device
+ function store(action){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('4climat.browser-key',1)
+   let tx,failed=false
+   const timeout=setTimeout(()=>{fail();try{tx?.abort()}catch{}},3000)
+   function fail(){failed=true;clearTimeout(timeout);reject(Error('storage'))}
+   req.onupgradeneeded=()=>req.result.createObjectStore('keys')
+   req.onerror=req.onblocked=fail
+   req.onsuccess=()=>{
+    const db=req.result
+    try{
+     if(failed)return
+     tx=db.transaction('keys','readwrite')
+     const request=action(tx.objectStore('keys'))
+     tx.oncomplete=()=>{clearTimeout(timeout);resolve(request.result)}
+     tx.onabort=fail
+    }catch{fail()}finally{db.close()}
+   }
+  })
+ }
  function key(){
   if(!keyPromise)keyPromise=(async()=>{
    const fresh=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
-   return new Promise((resolve,reject)=>{
-    const req=indexedDB.open('4climat.browser-key',1)
-    const timeout=setTimeout(()=>reject(Error('storage')),2500)
-    const fail=()=>{clearTimeout(timeout);reject(Error('storage'))}
-    req.onupgradeneeded=()=>req.result.createObjectStore('keys')
-    req.onerror=req.onblocked=fail
-    req.onsuccess=()=>{
-     const db=req.result
-     try{
-      // Transakcja zapobiega nadpisaniu klucza przy logowaniu w dwóch kartach.
-      const tx=db.transaction('keys','readwrite'),keys=tx.objectStore('keys')
-      const found=keys.get(name)
-      found.onsuccess=()=>{if(!found.result)keys.add(fresh,name)}
-      tx.oncomplete=()=>{clearTimeout(timeout);resolve(found.result||fresh)}
-      tx.onabort=fail
-     }catch{fail()}finally{db.close()}
-    }
+   const existing=await store(keys=>{
+    const found=keys.get(keyName)
+    found.onsuccess=()=>{if(!found.result)keys.add(fresh,keyName)}
+    return found
    })
+   return existing||fresh
   })()
   return keyPromise
+ }
+ function algorithm(iv,id){
+  const purpose=id?marker+'|'+id:name
+  return {name:'AES-GCM',iv,additionalData:encode(project+'|'+purpose)}
+ }
+ async function seal(current,id,until){
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  const payload={token:current.refresh_token,scope:sessionScope(current.user),until}
+  const cipher=await crypto.subtle.encrypt(algorithm(iv,id),await key(),encode(JSON.stringify(payload)))
+  return {iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher))}
+ }
+ async function open(item,id){
+  const algo=algorithm(new Uint8Array(item.iv),id)
+  const data=await crypto.subtle.decrypt(algo,await key(),new Uint8Array(item.cipher))
+  return JSON.parse(new TextDecoder().decode(data))
+ }
+ // W localStorage jest tylko losowe oznaczenie wersji zapisu. Jego usunięcie
+ // od razu wyłącza wznowienie, także gdy inna karta właśnie obraca token.
+ function selected(){
+  try{
+   const value=localStorage.getItem(marker)
+   return /^[a-f0-9-]{36}$/.test(value)?value:null
+  }catch{return null}
+ }
+ function remove(id){
+  if(!id)return
+  try{if(selected()===id)localStorage.removeItem(marker)}catch{}
+  store(keys=>keys.delete(marker+id)).catch(()=>{})
+ }
+ function forget(keep=false){
+  const id=device
+  device=null
+  if(!keep)remove(id)
+  clear()
+ }
+ function stillCurrent(id=device){
+  return !id||device===id&&selected()===id
+ }
+ function check(id){
+  if(!stillCurrent(id))throw Error('expired')
+ }
+ function locked(work){
+  if(!navigator.locks)throw Error('storage')
+  return navigator.locks.request(marker,work)
+ }
+ async function remember(current){
+  const id=crypto.randomUUID()
+  try{
+   const sealed=await seal(current,id,Date.now()+duration)
+   return await locked(async()=>{
+    if(session!==current)return false
+    const old=selected()
+    await store(keys=>keys.put(sealed,marker+id))
+    if(session!==current){remove(id);return false}
+    localStorage.setItem(marker,id)
+    device=id
+    remove(old)
+    return true
+   })
+  }catch{remove(id);return false}
+ }
+ // Odczytujemy aktualny zapis dopiero po uzyskaniu blokady między kartami.
+ // Każde odnowienie wymienia token, zachowując pierwotny termin ważności.
+ async function resume(){
+  const id=device
+  return locked(async()=>{
+   check(id)
+   const item=await store(keys=>keys.get(marker+id))
+   if(!item)throw Error('expired')
+   const prior=await open(item,id)
+   const left=prior.until-Date.now()
+   if(!Number.isFinite(left)||left<=0||left>duration)throw Error('expired')
+   check(id)
+   const current=await refreshAccess(prior.token)
+   check(id)
+   if(sessionScope(current.user)!==prior.scope){
+    auth('logout?scope=local',{},current.access_token).catch(()=>{})
+    throw Error('expired')
+   }
+   const sealed=await seal(current,id,prior.until)
+   check(id)
+   await store(keys=>keys.put(sealed,marker+id))
+   check(id)
+   return current
+  })
  }
  function clear(){
   packet=null
   try{sessionStorage.removeItem(name)}catch{}
  }
  function take(){
+  let raw
+  try{raw=sessionStorage.getItem(name)}catch{}
+  clear()
+  if(location.hash)return null
   try{
-   const raw=sessionStorage.getItem(name)
-   clear()
-   if(!raw||raw.length>16384||location.hash||performance.getEntriesByType('navigation')[0]?.type!=='reload')return null
-   const item=JSON.parse(raw),age=Date.now()-item.at
-   if(!item.trail||item.trail!==history.state?.crmTrail||!Number.isFinite(age)||age<0||age>maxAge)return null
-   if(!Array.isArray(item.iv)||item.iv.length!==12||!Array.isArray(item.cipher))return null
-   packet=item
-   return item
-  }catch{return null}
- }
- async function open(item){
-  const algo={name:'AES-GCM',iv:new Uint8Array(item.iv),additionalData}
-  const data=await crypto.subtle.decrypt(algo,await key(),new Uint8Array(item.cipher))
-  return JSON.parse(new TextDecoder().decode(data))
+   if(raw&&raw.length<=16384&&performance.getEntriesByType('navigation')[0]?.type==='reload'){
+    const item=JSON.parse(raw),age=Date.now()-item.at
+    if(item.trail&&item.trail===history.state?.crmTrail&&Number.isFinite(age)&&age>=0&&age<=maxAge&&
+       Array.isArray(item.iv)&&item.iv.length===12&&Array.isArray(item.cipher)){
+     packet=item
+     return item
+    }
+   }
+  }catch{}
+  device=selected()
+  return device?{remembered:true}:null
  }
  async function prepare(current){
+  if(device)return
   try{
-   const iv=crypto.getRandomValues(new Uint8Array(12))
-   const payload={token:current.refresh_token,scope:sessionScope(current.user)}
-   const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData},await key(),encode(JSON.stringify(payload)))
-   if(session===current)packet={iv:Array.from(iv),cipher:Array.from(new Uint8Array(cipher))}
+   const sealed=await seal(current)
+   if(session===current)packet=sealed
   }catch{if(session===current)clear()}
  }
  // pagehide występuje dopiero po zaakceptowaniu ostrzeżenia o niezapisanych zmianach.
  window.addEventListener('pagehide',event=>{
   const trail=history.state?.crmTrail
-  if(event.persisted||!packet||!trail)return
+  if(event.persisted||!packet||!trail||device)return
   try{sessionStorage.setItem(name,JSON.stringify({at:Date.now(),trail,...packet}))}catch{}
  })
- return {clear,take,open,prepare}
+ window.addEventListener('storage',e=>{
+  if((e.key===marker||e.key===null)&&!stillCurrent())logout()
+ })
+ return {clear,take,open,prepare,remember,forget,resume,stillCurrent,
+  persistent:()=>!!device,discard:()=>remove(selected())}
 })()
 async function auth(path,data,token){
  const headers={apikey:publicKey,'Content-Type':'application/json'}
  if(token)headers.Authorization='Bearer '+token
  const r=await fetch(project+'/auth/v1/'+path,{method:'POST',headers,body:JSON.stringify(data),cache:'no-store',keepalive:path.startsWith('logout?')})
- if(!r.ok)throw Error('auth')
+ if(!r.ok)throw Error(r.status>=500||r.status===429?'unavailable':'auth')
  return r.status===204?null:r.json()
 }
 function logout(){
  const token=session?.access_token
- reloadAccess.clear()
+ reloadAccess.forget()
  if(typeof CrmTrail!=='undefined')CrmTrail.reset()
  session=null;clearTimeout(refreshTimer)
  notificationCenter?.destroy();notificationCenter=null
@@ -340,21 +455,30 @@ function logout(){
 function interrupted(err){
  return departing&&(err.name==='TypeError'||err.name==='AbortError'||err.message==='module')
 }
+function temporary(err){
+ return err.name==='TypeError'||err.name==='AbortError'||err.message==='unavailable'||err.message==='module'||err.status===429||err.status>=500
+}
 function refreshAccess(token){
  return auth('token?grant_type=refresh_token',{refresh_token:token})
 }
 function renew(){
  if(renewal)return renewal
  const previous=session
- renewal=refreshAccess(previous.refresh_token).then(async value=>{
+ const next=reloadAccess.persistent()?reloadAccess.resume():refreshAccess(previous.refresh_token)
+ renewal=next.then(async value=>{
   if(session!==previous)return
   if(sessionScope(value.user)!==sessionScope(previous.user))return logout()
   session=value
   await reloadAccess.prepare(value)
- }).catch(err=>{if(session===previous&&!interrupted(err))logout()}).finally(()=>{renewal=null})
+ }).catch(err=>{
+  if(session!==previous||interrupted(err))return
+  if(reloadAccess.persistent()&&temporary(err))throw err
+  logout()
+ }).finally(()=>{renewal=null})
  return renewal
 }
 async function request(path,method='GET',data){
+ if(!reloadAccess.stillCurrent()){logout();throw Error('expired')}
  if(session.expires_at*1000<Date.now()+60000)await renew()
  const headers={apikey:publicKey,Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'}
  if(method!=='GET'&&path.startsWith('/rest/v1/'))headers.Prefer='return=representation'
@@ -405,7 +529,7 @@ async function request(path,method='GET',data){
   const failure=await res.json().catch(()=>({}))
   throw Error(failure.message==='mail_exists'?'mail_exists':'request')
  }
- if(!res.ok)throw Error('request')
+ if(!res.ok)throw Object.assign(Error('request'),{status:res.status})
  const rows=await res.json()
  if(data&&rows?.[0]?.id&&path.split('?')[0]!=='/rest/v1/crm_contractors')notice.textContent='Zapisano w CRM · '+new Date().toLocaleTimeString('pl-PL')
  return rows
@@ -415,7 +539,9 @@ async function signIn(e,saved){
  const button=login.querySelector('#ac-submit'),heading=login.querySelector('h1')
  if(button.disabled)return
  departing=false
- const data=saved?null:Object.fromEntries(new FormData(login))
+ const checkbox=login.querySelector('#ac-remember')
+ const optIn=!saved&&checkbox.checked
+ const data=saved?null:{email:login.elements.email.value,password:login.elements.password.value}
  if(saved){
   login.dataset.resuming=''
   heading.textContent='Wznawiam sesję'
@@ -423,28 +549,38 @@ async function signIn(e,saved){
  login.elements.password.value=''
  login.setAttribute('aria-busy','true')
  button.disabled=true;button.querySelector('span').textContent='Logowanie…'
- for(const el of login.querySelectorAll('input,#ac-reveal'))el.disabled=true
+ for(const el of login.querySelectorAll('input,#ac-reveal,#ac-forget'))el.disabled=true
  statusText.textContent=saved?'Sprawdzam dostęp do CRM…':'Sprawdzam dane logowania…'
  const ready=prepareCrm()
  try{
-  const prior=saved?await reloadAccess.open(saved):null
-  session=saved?await refreshAccess(prior.token):await auth('token?grant_type=password',data)
+  if(saved&&reloadAccess.persistent())session=await reloadAccess.resume()
+  else if(saved){
+   const prior=await reloadAccess.open(saved)
+   session=await refreshAccess(prior.token)
+   if(prior.scope!==sessionScope(session.user))throw Error('expired')
+  }else session=await auth('token?grant_type=password',data)
   const meta=session.user.app_metadata,expected={p_role:meta.crm_role,p_epoch:String(meta.crm_epoch??'')}
-  if(saved&&prior.scope!==sessionScope(session.user))throw Error('expired')
-  const prepared=reloadAccess.prepare(session)
-  if(saved){
+  let prepared
+  if(!optIn)prepared=reloadAccess.prepare(session)
+  if(saved||optIn){
    const ok=await request('/rest/v1/rpc/crm_session_ok','POST',expected)
    if(ok!==true||!session)throw Error('expired')
   }
   statusText.textContent='Uruchamiam aplikację…'
   if(!await ready)throw Error('module')
+  const remembered=optIn&&await reloadAccess.remember(session)
+  if(!session)return
+  if(!saved&&!remembered)reloadAccess.discard()
   statusText.textContent='Wczytuję dane zespołu…'
+  if(optIn&&!remembered)prepared=reloadAccess.prepare(session)
   await Promise.all([loadTeam(),prepared])
   if(!session)return
+  if(optIn&&!remembered)notice.textContent='Nie udało się zapamiętać logowania. Sesja działa tylko w tej karcie.'
   if(typeof CrmNotifications!=='undefined')notificationCenter=CrmNotifications.mount(request,followNotification,session.user.id)
   else document.querySelector('#nt-bell').onclick=()=>CrmDialog.notice('Nie wczytano powiadomień. Odśwież stronę.')
   let checking=false,lastCheck=Date.now()
   const checkSession=async()=>{
+   if(!reloadAccess.stillCurrent())return logout()
    if(!session||checking)return
    checking=true
    try{
@@ -472,17 +608,20 @@ async function signIn(e,saved){
   window.addEventListener('focus',()=>{if(Date.now()-lastCheck>15000)checkSession()})
  }catch(err){
   if(saved&&interrupted(err)){session=null;return}
-  reloadAccess.clear()
+  const retry=!!saved&&reloadAccess.persistent()&&temporary(err)
+  reloadAccess.forget(retry)
+  if(retry)login.querySelector('#ac-forget').hidden=false
   if(saved&&typeof CrmTrail!=='undefined')CrmTrail.reset()
-  if(saved)statusText.textContent='Nie udało się wznowić sesji. Zaloguj się ponownie.'
+  if(retry)statusText.textContent='Nie udało się połączyć z CRM. Odśwież stronę, aby spróbować ponownie.'
+  else if(saved)statusText.textContent='Nie udało się wznowić sesji. Zaloguj się ponownie.'
   else statusText.textContent=err.message==='module'?'Nie udało się wczytać aplikacji. Sprawdź połączenie i spróbuj ponownie.':err.message==='role'?'Konto nie ma jeszcze roli w zespole.':session?'Nie udało się pobrać danych CRM.':err.message==='auth'?'Sprawdź adres, hasło i potwierdzenie konta.':'Brak połączenia z CRM.'
-  if(session)auth('logout?scope=local',{},session.access_token).catch(()=>{})
+  if(session&&!retry)auth('logout?scope=local',{},session.access_token).catch(()=>{})
   session=null
  }finally{
   delete login.dataset.resuming
   heading.textContent='Logowanie do CRM'
   login.removeAttribute('aria-busy')
-  for(const el of login.querySelectorAll('input,#ac-reveal'))el.disabled=false
+  for(const el of login.querySelectorAll('input,#ac-reveal,#ac-forget'))el.disabled=false
   button.disabled=false;button.querySelector('span').textContent='Zaloguj się'
   if(!session)login.elements.password.focus({preventScroll:true})
  }
