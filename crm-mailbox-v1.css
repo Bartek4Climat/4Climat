@@ -272,3 +272,24 @@
  .cx.mbx .mb-create [data-company]:not([hidden]){display:block}
  .cx.mbx .mb-create .cx-choice label{font-size:12px;padding:10px 6px}
 }
+
+.cx.mbx .mb-context-menu{
+ position:fixed;inset:auto;z-index:2147483600;width:min(272px,calc(100vw - 16px));max-height:calc(100dvh - 16px);
+ margin:0;padding:5px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+ border:1px solid #d2e0e8;border-radius:14px;background:#fff;color:#14354e;box-shadow:0 12px 38px #12354f29,0 2px 6px #173a4f0d
+}
+.cx.mbx .mb-context-menu .mb-context-title{padding:7px 10px 8px;color:#516c80;font-size:12px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.cx.mbx .mb-context-menu [role=group]{border-top:1px solid #e3edf2;padding:4px 0}
+.cx.mbx .mb-context-menu [role=group]:last-child{padding-bottom:0}
+.cx.mbx .mb-context-menu button[role=menuitem]{
+ display:flex;align-items:center;justify-content:flex-start;width:100%;min-height:34px;
+ padding:7px 10px;gap:10px;font-size:13px;font-weight:500;line-height:1.3;text-align:left;white-space:normal;
+ border:0;border-radius:8px;box-shadow:none;background:transparent;color:#193a51
+}
+.cx.mbx .mb-context-menu button[role=menuitem] svg{width:17px;height:17px;color:#537085;flex:none}
+.cx.mbx .mb-context-menu button[role=menuitem]:is(:hover,:focus-visible){background:#e5f6f2;color:#00675e;outline-offset:-2px}
+.cx.mbx .mb-context-menu button[role=menuitem]:is(:hover,:focus-visible) svg{color:inherit}
+.cx.mbx .mb-context-menu button[role=menuitem][data-dest=trash],.cx.mbx .mb-context-menu [data-dest=trash] svg{color:#ac322d}
+.cx.mbx .mb-context-menu button[role=menuitem][data-dest=trash]:is(:hover,:focus-visible){background:#fff0ee}
+.cx.mbx .mb-items .mb-line.mb-context-on{background:#e6f5f2;box-shadow:inset 3px 0 #087e74}
+@media (pointer:coarse){.cx.mbx .mb-context-menu button[role=menuitem]{min-height:42px}}

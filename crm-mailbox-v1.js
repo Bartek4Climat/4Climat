@@ -50,7 +50,7 @@ const CrmMailbox=(()=>{
   draft:'Nie potwierdzono zapisu. Sprawdź folder Szkice.',folder:'Ten folder lub operacja są niedostępne na serwerze.',
   move:'Nie udało się przenieść wiadomości. Odśwież listę.',input:'Sprawdź temat, treść i odbiorców.',
   preview:'Nie udało się wyświetlić pliku. Możesz go pobrać.',large:'Wiadomość jest za duża do edycji w CRM.'})
- const names={inbox:'Odebrane',sent:'Wysłane',drafts:'Szkice',archive:'Archiwum',junk:'Spam',trash:'Kosz'}
+ const names={inbox:'Odebrane',sent:'Wysłane',drafts:'Szkice',other:'Inne',archive:'Archiwum',junk:'Spam',trash:'Kosz'}
  const rawBytes=data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))
  const dataOf=f=>new Promise((resolve,reject)=>{
   const r=new FileReader()
@@ -325,8 +325,8 @@ const CrmMailbox=(()=>{
     const authorText=author?.name||author?.address||'(bez adresata)'
     const initials=authorText.replace(/@.*/,'').split(/[\s._-]+/).filter(Boolean).slice(0,2).map(t=>t[0]).join('').toUpperCase()
     const active=m.uid===mail?.uid&&selection?.ref.validity===listing.validity
-    return `<button type="button" class="mb-line${m.read?'':' mb-new'}" data-mb="read" data-id="${m.uid}" aria-pressed="${active}">
-     <span><span class="mb-monogram" aria-hidden="true">${esc(initials)}</span><b>${esc(authorText)}</b>${m.starred?'<em title="Oznaczona">★</em>':''}${(byEmail.get(norm(author?.address))||[]).length===1?'<span class="mb-crm-tag" title="Adres w CRM">CRM</span>':''}<time>${esc(stamp(m.date))}</time></span>
+    return `<button type="button" class="mb-line${m.read?'':' mb-new'}" data-mb="read" aria-haspopup="menu" data-id="${m.uid}" aria-pressed="${active}">
+     <span><span class="mb-monogram" aria-hidden="true">${esc(initials)}</span><b>${esc(authorText)}</b>${m.starred?'<em title="Oznaczona">★</em>':''}${(byEmail.get(counterpart(m))||[]).length===1?'<span class="mb-crm-tag" title="Adres w CRM">CRM</span>':''}<time>${esc(stamp(m.date))}</time></span>
      <span class="mb-subject">${!m.read?'<i aria-label="Nieprzeczytana"></i>':''}${m.answered?'↩ ':''}${esc(m.subject||'(bez tematu)')}</span></button>`
    }).join('')||blank(q||unread||starred?'Brak wiadomości spełniających te warunki.':'Folder jest pusty.','inbox')
    pages.innerHTML=listing.pages>1?btn('prev','‹ Nowsze','','',!page?'disabled':'')+`<small>${page+1} / ${listing.pages}</small>`+btn('next','Starsze ›','','',page+1>=listing.pages?'disabled':''):''
@@ -335,7 +335,7 @@ const CrmMailbox=(()=>{
   const filters=()=>({q,page,unread,starred,full,withFolders:true})
   async function load(refresh=false){
    const n=++seq
-   clearReader();busy(true);tell('');listing=null
+   context?.close();clearReader();busy(true);tell('');listing=null
    items.innerHTML=blank('Pobieram wiadomości…');pages.innerHTML='';get('.mb-count span').textContent=''
    try{
     const early=!accounts.length&&!first?.packet&&!first?.trail&&!first?.mail?
@@ -370,19 +370,25 @@ const CrmMailbox=(()=>{
      if(!live(n))return
      if(result.error){tell(explain(result.error),true);return}
      const msg=result.value
+     if(trail&&msg.actualFolder&&Object.hasOwn(names,msg.actualFolder)&&msg.actualFolder!==folder){
+      folder=msg.actualFolder;page=0
+      const moved=await call('list',filters())
+      if(!live(n))return
+      listing=moved;setFolders(moved.available);drawFolders();drawList()
+     }
      return read(msg.uid,msg.refValidity||ref.validity,msg,trail?.client_id)
     }
    }catch(e){if(live(n)){syncStatus(true);tell(explain(e),true);items.innerHTML=blank('Użyj przycisku „Odśwież”, aby spróbować ponownie.')}}
    finally{if(live(n))busy(false)}
   }
   async function silentRefresh(){
-   if(polling||working||sending||composer.open||preview.open||creation.open||!listing||document.hidden){refreshDue=true;return}
+   if(polling||working||sending||composer.open||preview.open||creation.open||context||!listing||document.hidden){refreshDue=true;return}
    refreshDue=false
    polling=true;const n=seq
    try{
     const result=await (db.refreshMailList?db.refreshMailList({op:'list',box,folder,...filters()}):call('list',filters()))
     if(!live(n))return
-    if(working||composer.open||preview.open||creation.open){refreshDue=true;return}
+    if(working||composer.open||preview.open||creation.open||context){refreshDue=true;return}
     listing=result;page=result.page;drawList();syncStatus(false)
    }catch{if(live(n))syncStatus(true)}
    finally{polling=false}
@@ -396,19 +402,44 @@ const CrmMailbox=(()=>{
   }
 
 
+  function siteAddress(m){
+   if(m?.from?.length!==1||m.replyTo?.length!==1||!/\bformularz(?:a|u)?\s+kontaktow(?:ego|ym|y)\b/i.test(m.subject||''))return ''
+   const from=norm(m.from[0].address)
+   if(from!=='kontakt@4climat.pl'&&!accounts.some(a=>norm(a.user)===from&&from.endsWith('@4climat.pl')))return ''
+   const email=norm(m.replyTo[0].address)
+   return external(email)?email:''
+  }
+  function external(email){
+   return email.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)&&!/@4climat(?:\.pl|\.onmicrosoft\.com)$/.test(email)
+  }
+  function counterpart(m){
+   return ['sent','drafts'].includes(folder)?norm(m.to?.[0]?.address):siteAddress(m)||norm(m.from?.[0]?.address)
+  }
+  function candidate(m){
+   return createClient&&db.addFromMail&&['inbox','archive','other'].includes(folder)&&m?.from?.length===1&&external(counterpart(m))&&!byEmail.has(counterpart(m))
+  }
   function newSender(){
-   if(!createClient||!db.addFromMail||!selection||selection.links.length||!['inbox','archive'].includes(folder)||mail?.from?.length!==1)return
-   const from=mail.from[0],email=norm(from?.address)
-   if(!/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)||email.length>254||email.endsWith('@4climat.pl')||email.endsWith('@4climat.onmicrosoft.com')||byEmail.has(email))return
-   const label=String(from.name||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()
-   return {email,name:norm(label)===email||label.length>160?'':label}
+   if(!selection||selection.links.length||!candidate(mail))return
+   const from=mail.from[0],email=counterpart(mail),web=!!siteAddress(mail)
+   let label=from.name,phone=''
+   if(web){
+    const text=String(mail.text||'').slice(0,2000).split(/(?:Twoja wiadomość|Treść wiadomości|Polityka prywatności)\s*:/i)[0]
+    const address=text.match(/(?:^|\n)\s*e-?mail\s*:\s*([^\s<>]+)/i)?.[1]
+    if(!address||norm(address)===email){
+     label=text.match(/(?:^|\n)\s*imię i nazwisko\s*:[ \t]*([^\r\n]{1,160})(?=\r?\n|$)/i)?.[1]||label
+     const tel=text.match(/(?:^|\n)\s*(?:numer telefonu|telefon|tel\.?)\s*:[ \t]*(\+?[\d ()-]{6,30})[ \t]*(?=\r?\n|$)/i)?.[1]?.trim()
+     if(tel&&/^\+?\d{6,15}$/.test(tel.replace(/[ ()-]/g,'')))phone=tel
+    }
+   }
+   label=String(label||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()
+   return {email,name:norm(label)===email||label.length>160?'':label,phone,channel:web?'Formularz WWW':'E-mail'}
   }
   function fromMessage(){
    const sender=newSender()
    if(!sender)return
    const ref={box,folder,...selection.ref},id=crypto.randomUUID(),n=seq
    const personal=accounts.some(a=>a.box==='personal')
-   const notice='Sprawdź dane nadawcy. CRM powiąże tę wiadomość i wyszuka starsze e-maile po adresie nadawcy.'+(personal?' Poczta imienna pozostanie widoczna tylko dla Ciebie.':'')
+   const notice=(sender.channel==='Formularz WWW'?'Sprawdź dane z formularza. Adres pochodzi z pola „Odpowiedz do”.':'Sprawdź dane nadawcy.')+' CRM powiąże tę wiadomość i wyszuka starszą korespondencję.'+(personal?' Poczta imienna pozostanie widoczna tylko dla Ciebie.':'')
    createClient({...sender,id,dlg:creation,notice,async save(row){
     if(!live(n)||selection.links.length||sending)throw Error('changed')
     sending=true
@@ -440,7 +471,7 @@ const CrmMailbox=(()=>{
   function drawReader(){
    const m=mail
    const other=(['sent','drafts'].includes(folder)?m.to:m.from)?.[0]?.address?.toLowerCase()
-   const matches=byEmail.get(norm(other))||[]
+   const matches=byEmail.get(counterpart(m))||[]
    selection.client=selection.bound||(matches.length===1?matches[0].id:null)
    const field=(k,v)=>v?`<div><span>${k}</span><b>${esc(v)}</b></div>`:''
    const file=f=>{
@@ -450,7 +481,7 @@ const CrmMailbox=(()=>{
    }
    const files=m.attachments||[],inline=files.filter(f=>f.inline&&f.data)
    const draft=folder==='drafts',mayReply=!draft&&m.reply&&!m.oversized
-   const move=folders.filter(k=>k!==folder&&['inbox','trash','archive','junk'].includes(k))
+   const move=moveTargets()
    const safe=!plain&&m.html&&safeBody(m.html,files,remote)
    reader.innerHTML=`<div class="mb-read-top">${btn('back','‹ Lista','','mb-back')}
      <time>${esc(stamp(m.date,true))}</time>
@@ -460,7 +491,7 @@ const CrmMailbox=(()=>{
      <details class="mb-menu"><summary title="Więcej działań" aria-label="Więcej działań">${icon('more')}</summary><div>
       ${m.oversized?'':btn('copy','Edytuj jako nową','pen')+btn('eml','Pobierz .eml','down')}
       ${m.html?btn('plain',plain?'Pokaż oryginalny układ':'Pokaż sam tekst'):''}
-      ${move.map(k=>btn('move',({trash:'Przenieś do kosza',inbox:'Przenieś do odebranych',archive:'Archiwizuj',junk:'Przenieś do spamu'})[k],k==='trash'?'bin':'folder','',`data-dest="${k}"`)).join('')}
+      ${move.map(k=>btn('move',moveTitles[k],k==='trash'?'bin':'folder','',`data-dest="${k}"`)).join('')}
      </div></details></div>
     <h2>${esc(m.subject||'(bez tematu)')}</h2><div class="mb-addresses">
     ${field('Od',addresses(m.from))+field('Do',addresses(m.to))+field('DW',addresses(m.cc))+field('UDW',addresses(m.bcc))}
@@ -511,6 +542,7 @@ const CrmMailbox=(()=>{
       drawLinked()
      }).catch(()=>{})
     }
+    return true
    }catch(e){if(live(n)){clearReader();tell(explain(e),true)}}
    finally{if(live(n))busy(false)}
   }
@@ -777,6 +809,143 @@ const CrmMailbox=(()=>{
    composer.showModal()
    frame.srcdoc=frameCode(quoted,false,true)
   }
+  const moveTitles={inbox:'Przenieś do odebranych',other:'Przenieś do „Inne”',archive:'Archiwizuj',junk:'Przenieś do spamu',trash:'Usuń do kosza'}
+  const moveTargets=()=>Object.keys(moveTitles).filter(k=>k!==folder&&(folders.includes(k)||k==='other'||k==='trash'))
+  const isCurrent=ref=>selection?.ref.uid===ref.uid&&selection.ref.validity===ref.validity
+  const flagTitle=(cmd,m)=>cmd==='flag'?(m.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną'):(m.starred?'Usuń gwiazdkę':'Dodaj gwiazdkę')
+  function targetFor(row){
+   if(row&&listing){
+    const uid=Number(row.dataset.id),m=listing.rows.find(r=>r.uid===uid)
+    if(m)return {m,ref:{uid,validity:listing.validity,folder,box}}
+   }else if(selection&&mail)return {m:mail,ref:{...selection.ref,folder,box}}
+  }
+  async function changeMessage(cmd,target,dest){
+   if(!target||working||sending)return
+   const {ref,m}=target,n=seq
+   if(ref.box!==box||ref.folder!==folder)return
+   if(cmd==='move'){
+    if(!moveTargets().includes(dest))return
+    const prompt='Przenieść wiadomość „'+(m.subject||'Bez tematu').slice(0,100)+'” do folderu „'+names[dest]+'”?'+
+     (box==='shared'?'\nZmiana będzie widoczna dla całego zespołu.':'')
+    if(!confirm(prompt))return
+   }
+   busy(true);tell('')
+   try{
+    if(cmd==='move'){
+     const result=await call('move',{...ref,dest})
+     if(!live(n))return
+     if(!result?.moved)throw Error('move')
+     if(!folders.includes(dest)){folders.push(dest);drawFolders()}
+     if(isCurrent(ref)||listing.rows.length<=1&&!selection)await load()
+     else{
+      listing={...listing,rows:listing.rows.filter(r=>r.uid!==ref.uid),total:Math.max(0,listing.total-1)}
+      drawList();refreshDue=true
+     }
+     if(el.isConnected&&ref.box===box&&ref.folder===folder)tell('Przeniesiono do folderu „'+names[dest]+'”.'+(result.history===false?' Sprawdź powiązanie z kartą klienta. Serwer nie potwierdził nowego identyfikatora.':''),result.history===false)
+    }else{
+     const key=cmd==='flag'?'read':'starred'
+     const result=await call('flag',{...ref,[key]:!m[key]})
+     if(!live(n))return
+     const row=listing.validity===ref.validity&&listing.rows.find(r=>r.uid===ref.uid)
+     if(row)row[key]=result[key]
+     if(isCurrent(ref)){
+      mail[key]=result[key]
+      const b=reader.querySelector('[data-mb='+cmd+']')
+      if(b){
+       b.setAttribute('aria-pressed',String(result[key]))
+       b.title=flagTitle(cmd,mail);b.setAttribute('aria-label',b.title)
+       if(cmd==='flag')b.innerHTML=icon(mail.read?'mail':'check')
+      }
+     }
+     drawList()
+     if(unread||starred)refreshDue=true
+     if(box==='shared')tell('Zmieniono oznaczenie dla całego zespołu.')
+    }
+   }catch(e){if(live(n))tell(explain(e),true)}
+   finally{if(live(n)){busy(false);if(refreshDue)silentRefresh()}}
+  }
+  let context=null
+  function messageMenu(e,keyboard=false){
+   const row=e.target.closest('.mb-line[data-mb=read]')
+   if(!row&&(!reader.contains(e.target)||e.target.closest('input,textarea,select,a,[contenteditable]')||!selection||!keyboard&&window.getSelection()?.toString()))return
+   if(sending||composer.open||preview.open||creation.open)return
+   e.preventDefault();e.stopPropagation()
+   context?.close();menus()
+   const target=targetFor(row)
+   if(!target||working)return
+   const {m,ref}=target,n=seq,draft=folder==='drafts'
+   const host=row||reader.querySelector('.mb-read-top')
+   const group=(actions)=>'<div role="group">'+actions.filter(Boolean).join('')+'</div>'
+   const item=(cmd,title,key,dest='')=>'<button type="button" role="menuitem" tabindex="-1" data-act="'+cmd+'" data-dest="'+dest+'">'+icon(key)+esc(title)+'</button>'
+   const panel=document.createElement('div')
+   panel.className='mb-context-menu';panel.setAttribute('role','menu');panel.setAttribute('aria-label','Działania na wiadomości')
+   const address=counterpart(m),known=byEmail.get(address)||[]
+   const active=isCurrent(ref)
+   const linked=active&&selection.links.length
+   panel.innerHTML='<div class="mb-context-title">'+esc(m.subject||'Bez tematu')+'</div>'+
+    group([item('show','Otwórz wiadomość','mail'),
+     draft?item('resume','Edytuj szkic','pen'):m.reply&&item('reply','Odpowiedz','reply'),
+     !draft&&m.reply&&((m.to?.length||0)+(m.cc?.length||0)>1)&&item('all','Odpowiedz wszystkim','reply'),
+     !draft&&item('forward','Przekaż','next'),!draft&&item('copy','Edytuj jako nową','pen'),item('eml','Pobierz .eml','down')])+
+    group([item('flag',flagTitle('flag',m),m.read?'mail':'check'),item('star',flagTitle('star',m),'star')])+
+    (draft?'':group([!linked&&candidate(m)&&item('createClient','Nowy klient','person'),
+     (known.length===1||active&&card())&&item('client','Karta klienta','person'),
+     item('bind','Powiąż z klientem','team')]))+
+    group(moveTargets().map(k=>item('move',moveTitles[k],k==='trash'?'bin':k==='inbox'?'inbox':'folder',k)))
+   const controller=new AbortController()
+   const listen=(el,name,fn,capture=false)=>el.addEventListener(name,fn,{capture,signal:controller.signal})
+   const observer=new MutationObserver(()=>{if(!host?.isConnected||!live(n))close()})
+   function close(focus=false){
+    if(context?.panel!==panel)return
+    context=null;controller.abort();observer.disconnect();panel.remove()
+    host?.classList.remove('mb-context-on')
+    if(focus&&host?.isConnected)host.focus({preventScroll:true})
+   }
+   context={panel,close}
+   host?.classList.add('mb-context-on')
+   if(panel.showPopover)panel.popover='manual'
+   el.append(panel);panel.showPopover?.()
+   const a=host.getBoundingClientRect()
+   const x=keyboard?a.left+12:e.clientX,y=keyboard?a.top+20:e.clientY
+   panel.style.left=Math.max(8,Math.min(x,document.documentElement.clientWidth-panel.offsetWidth-8))+'px'
+   panel.style.top=Math.max(8,Math.min(y,innerHeight-panel.offsetHeight-8))+'px'
+   const entries=[...panel.querySelectorAll('button')]
+   const focus=i=>entries[(i+entries.length)%entries.length].focus({preventScroll:true})
+   function outside(ev){if(!panel.contains(ev.target))close()}
+   listen(document,'pointerdown',outside,true);listen(document,'focusin',outside,true)
+   listen(window,'blur',()=>close());listen(window,'resize',()=>close())
+   listen(document,'scroll',outside,true)
+   observer.observe(document.body,{childList:true,subtree:true})
+   panel.onkeydown=ev=>{
+    const i=entries.indexOf(document.activeElement)
+    if(ev.key==='Tab'){close(true);return}
+    const pos={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:entries.length-1}
+    if(ev.key==='Escape'||Object.hasOwn(pos,ev.key)){
+     ev.preventDefault();ev.stopPropagation()
+     if(ev.key==='Escape')close(true)
+     else{focus(pos[ev.key]);document.activeElement.scrollIntoView({block:'nearest'})}
+    }
+   }
+   panel.oncontextmenu=ev=>{ev.preventDefault();ev.stopPropagation()}
+   panel.onclick=async ev=>{
+    ev.stopPropagation()
+    const b=ev.target.closest('button[data-act]')
+    if(!b)return
+    close()
+    if(!live(n)||working||sending||ref.box!==box||ref.folder!==folder)return
+    const cmd=b.dataset.act
+    try{
+     if(['star','flag','move'].includes(cmd))return await changeMessage(cmd,target,b.dataset.dest)
+     if(!isCurrent(ref)&&!await read(ref.uid,ref.validity))return
+     if(!isCurrent(ref)||cmd==='show')return
+     if(mail.oversized&&['reply','all','copy','resume','forward','eml'].includes(cmd))return tell(explanations.large,true)
+     if(cmd==='createClient'&&!newSender())return tell('Sprawdź istniejące powiązanie z klientem.')
+     await action({dataset:{mb:cmd}})
+    }catch(error){if(el.isConnected)tell(explain(error),true)}
+   }
+   focus(0)
+  }
+  el.oncontextmenu=e=>messageMenu(e)
   async function action(b){
    const cmd=b.dataset.mb
    if(cmd==='endView')return closePreview()
@@ -842,31 +1011,13 @@ const CrmMailbox=(()=>{
     if(cmd==='remote')remote=true;else plain=!plain
     drawReader();return
    }
+   if(['flag','star','move'].includes(cmd)&&selection)return changeMessage(cmd,targetFor(null),b.dataset.dest)
    const n=seq
    busy(true);tell('')
    try{
     if(cmd==='check'){
      const r=await call('check')
      if(live(n))tell('Odbiór działa · '+(r.sent?'folder Wysłane dostępny':'folder Wysłane niedostępny')+' · '+(r.smtp?'logowanie do wysyłki działa':'błąd logowania do wysyłki')+'. Test nie wysyła wiadomości.',!r.sent||!r.smtp)
-    }else if(['flag','star'].includes(cmd)&&selection){
-     const key=cmd==='flag'?'read':'starred'
-     const result=await call('flag',{...selection.ref,[key]:!mail[key]})
-     if(!live(n))return
-     mail[key]=result[key]
-     b.setAttribute('aria-pressed',String(result[key]))
-     const title=cmd==='flag'?(mail.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną'):(mail.starred?'Usuń gwiazdkę':'Dodaj gwiazdkę')
-     b.title=title;b.setAttribute('aria-label',title)
-     if(cmd==='flag')b.innerHTML=icon(mail.read?'mail':'check')
-     const row=listing.rows.find(r=>r.uid===mail.uid)
-     if(row)row[key]=mail[key]
-     drawList()
-     if(unread||starred)refreshDue=true
-     if(box==='shared')tell('Zmieniono oznaczenie dla całego zespołu.')
-    }else if(cmd==='move'&&selection){
-     const dest=b.dataset.dest
-     if(!confirm('Przenieść wiadomość do folderu „'+names[dest]+'”?'+(box==='shared'?'\nZmiana będzie widoczna dla całego zespołu.':'')))return
-     await call('move',{...selection.ref,dest})
-     if(live(n)){await load();tell('Przeniesiono do folderu „'+names[dest]+'”.')}
     }else if(cmd==='eml'&&selection){
      const raw=await call('eml',selection.ref)
      if(live(n))saveAs(raw,'Wiadomosc-'+mail.uid+'.eml')
@@ -884,7 +1035,10 @@ const CrmMailbox=(()=>{
    if(!b)return
    e.stopPropagation();action(b).catch(()=>{busy(false);tell(explanations.unavailable,true)})
   }
-  el.onkeydown=e=>{if(e.key==='Escape')menus()}
+  el.onkeydown=e=>{
+   if(e.key==='Escape')menus()
+   if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')messageMenu(e,true)
+  }
   search.onsubmit=e=>{e.preventDefault();if(!sending&&!composer.open){page=0;q=query.value.trim();load()}}
   query.onsearch=()=>{if(!query.value&&q&&!composer.open){q='';page=0;load()}}
   load(true)

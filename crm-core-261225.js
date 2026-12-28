@@ -2772,7 +2772,7 @@ function customerRows(db,stages,now){
   r.people=db.links?.get(c.id)||[]
   r.shared=r.people.length>0
   r.duplicates=cardMatches(db,c).length
-  r.index=[c.name,c.phone,c.email,c.nip,c.address,c.contact_person,r.owner,...r.people.map(p=>p.name),...r.terms,...r.projects.flatMap(x=>[x.title,x.address,x.stage,...x.scope])].map(norm).join(' ')
+  r.index=[c.name,c.phone,c.email,c.nip,c.address,c.contact_person,c.lead_source,r.owner,...r.people.map(p=>p.name),...r.terms,...r.projects.flatMap(x=>[x.title,x.address,x.stage,...x.scope])].map(norm).join(' ')
  }
  return {rows:[...rows.values()],norm}
 }
@@ -2796,7 +2796,7 @@ function bindCustomerList(root,db,stages,esc,button,state){
  const size=25
  function row({c,owner,projects,next,late,missing,unassigned,archived,duplicates,people}){
   const company=c.client_type==='company',badges=[company?'Firma':'Osoba prywatna',c.nip?'NIP '+c.nip:'']
-  const info=[c.contact_person,c.address].filter(Boolean).map(esc).join(' · ')
+  const info=[c.contact_person,c.address,c.lead_source].filter(Boolean).map(esc).join(' · ')
   const initials=c.name.trim().split(/\s+/).slice(0,2).map(s=>s.charAt(0)).join('').toLocaleUpperCase('pl')
   const id='<div class="customer-name"><span aria-hidden="true" class="customer-icon '+(company?'company':'')+'">'+esc(initials)+'</span><div>'+button(c.name,'client',c.id,'customer-link')+'<small>'+badges.filter(Boolean).map(esc).join(' · ')+'</small>'+(info?'<small>'+info+'</small>':'')+'</div></div>'
   const links=[clientPhone(c,esc),clientEmail(c,esc)].filter(Boolean)
@@ -2848,6 +2848,23 @@ function bindCustomerList(root,db,stages,esc,button,state){
  if(el('[data-team-clear]'))el('[data-team-clear]').onclick=clear.onclick
  draw()
 }
+const leadChannels=['Formularz WWW','E-mail','Telefon','Salon Domar','Polecenie','Google','Facebook','Instagram','Oferteo','Fixly','Partner handlowy','Inne']
+function sourcePicker(esc,source=''){
+ const channel=source&&!leadChannels.includes(source)?'Inne':source
+ const note=source&&channel==='Inne'&&source!=='Inne'?source.replace(/^Inne · /,''):''
+ return '<label>Źródło pozyskania<select name="lead_source"><option value="">Nie określono</option>'+
+  leadChannels.map(k=>'<option'+(channel===k?' selected':'')+'>'+esc(k)+'</option>').join('')+'</select></label>'+
+  '<label data-source-note hidden>Jakie źródło? (opcjonalnie)<input name="source_note" maxlength="150" value="'+esc(note)+'"></label>'
+}
+function bindSource(form){
+ const select=form.elements.lead_source
+ select.onchange=()=>{form.querySelector('[data-source-note]').hidden=select.value!=='Inne'}
+ select.onchange()
+}
+function chosenSource(read){
+ const channel=read('lead_source')
+ return channel==='Inne'&&read('source_note')?'Inne · '+read('source_note'):channel||null
+}
 function matchingClients(clients,data){
  const phone=v=>String(v||'').replace(/[ ().-]/g,'').replace(/^(?:\+48|0048|48)(?=\d{9}$)/,'')
  const email=v=>String(v||'').trim().toLowerCase()
@@ -2893,7 +2910,7 @@ function clientEditor(root,db,c,assign,esc,button,render){
  const edit='<div class="cx-choice"><label><input type="radio" name="client_type" value="private" '+(!company?'checked':'')+'>Osoba prywatna</label><label><input type="radio" name="client_type" value="company" '+(company?'checked':'')+'>Firma</label></div>'+
   field('name','Nazwa klienta',true)+'<div data-company>'+field('nip','NIP')+field('contact_person','Osoba kontaktowa')+'</div>'+
   (company&&(c.nip||c.contact_person)?'<label class="confirm-transfer" data-remove hidden><input type="checkbox" name="remove">Potwierdzam usunięcie NIP i osoby kontaktowej przy zmianie typu klienta.</label>':'')+
-  field('phone','Telefon')+field('email','E-mail')+field('address','Adres klienta')+
+  field('phone','Telefon')+field('email','E-mail')+field('address','Adres klienta')+sourcePicker(esc,c.lead_source)+
   '<label>Informacje o kliencie<textarea name="notes" rows="3" maxlength="4000">'+esc(c.notes)+'</textarea></label>'+
   '<p>Adresy istniejących inwestycji i zapisane wersje ofert pozostaną bez zmian.</p><div data-matches hidden aria-live="polite"></div>'
  dlg.innerHTML='<form class="customer-edit"><h2>'+(assign?(pending?'Przydziel opiekuna':'Zmień opiekuna'):'Edytuj dane klienta')+'</h2><b>'+esc(c.name)+'</b>'+
@@ -2916,6 +2933,7 @@ function clientEditor(root,db,c,assign,esc,button,render){
    if(controls.remove){controls.remove.checked=false;controls.remove.required=!firm;f.querySelector('[data-remove]').hidden=firm}
   }
   f.querySelectorAll('[name=client_type]').forEach(r=>r.onchange=setType);setType()
+  bindSource(f);controls.email.maxLength=254
   check=clientWarning(f,db,button,c)
   check()
  }
@@ -2931,7 +2949,7 @@ function clientEditor(root,db,c,assign,esc,button,render){
    const nip=read('nip').replace(/^PL/i,'').replace(/[\s-]/g,'')
    if(!read('name'))return fail('Uzupełnij nazwę klienta.')
    if(read('nip')&&!/^\d{10}$/.test(nip))return fail('NIP powinien zawierać 10 cyfr.')
-   const fields={name:read('name'),phone:read('phone'),email:read('email'),address:read('address'),notes:read('notes'),client_type:read('client_type'),nip:nip||null,contact_person:read('contact_person')||null}
+   const fields={name:read('name'),phone:read('phone'),email:read('email'),address:read('address'),notes:read('notes'),lead_source:chosenSource(read),client_type:read('client_type'),nip:nip||null,contact_person:read('contact_person')||null}
    if(matchingClients(db.clients.filter(t=>t.id!==c.id),fields).length&&!data.has('separate')){check();return fail('Sprawdź dane podobnego klienta.')}
    payload.p_fields=fields
   }
@@ -3000,7 +3018,7 @@ function lifeStatus(db,c,button,esc){
  return found.length?'<div class="life-note"><b>Możliwe duplikaty · '+found.length+'</b>'+found.slice(0,4).map(({c,keys})=>'<div class="cx-row">'+button(c.name,'client',c.id,'customer-link')+'<small>Zgodność · '+keys.join(', ')+'</small></div>').join('')+'</div>':''
 }
 async function cardHistory(dlg,db,c,esc,button){
- const labels={name:'Nazwa',phone:'Telefon',email:'E-mail',address:'Adres',contact_person:'Osoba kontaktowa',client_type:'Typ klienta',nip:'NIP',notes:'Informacje',owner:'Opiekun',source:'Scalenie'}
+ const labels={name:'Nazwa',phone:'Telefon',email:'E-mail',address:'Adres',contact_person:'Osoba kontaktowa',client_type:'Typ klienta',nip:'NIP',notes:'Informacje',lead_source:'Źródło pozyskania',owner:'Opiekun',source:'Scalenie'}
  const events={...(db.share?CrmCollaboration.actions:{}),created:'Utworzenie karty',edited:'Edycja danych',assigned:'Zmiana opiekuna',archived:'Archiwizacja',restored:'Przywrócenie',merged:'Scalenie z inną kartą',absorbed:'Dołączenie drugiej karty'}
  const show=(k,v)=>!v?'—':k==='client_type'?(v==='company'?'Firma':'Osoba prywatna'):esc(v)
  dlg.innerHTML='<div class="card-life"><h2>Historia zmian</h2><b>'+esc(c.name)+'</b><p>'+(db.share?'Zmiany na karcie i w powiązanych sprawach. Czas polski. Starsze wpisy obejmują tylko zarejestrowane wcześniej operacje.':'Historia obejmuje operacje od włączenia rejestru.')+'</p><div data-log></div><p role="status"></p><div class="cx-buttons"><button type="button" data-older>Starsze zmiany</button>'+button('Zamknij','cancel')+'</div></div>'
@@ -7067,6 +7085,7 @@ function caseWorkspace(root,db){
     const scope=hasCases?'<div class="inv-context"><label class="cx-filter">Zakres <select data-filter><option value="">Wszystkie inwestycje ('+allCases.length+')</option>'+allCases.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.title)+(i.address&&!i.title.includes(i.address)?' · '+esc(i.address):'')+'</option>').join('')+'</select></label>'+(x&&!client.archived_at?button('+ Inwestycja','newCase'):'')+'</div>':''
     const sidebar='<aside><h2>'+(client.client_type==='company'?'Dane firmy':'Osoba prywatna')+'</h2>'+
       (client.nip?'<small>NIP</small>'+esc(client.nip):'')+
+      '<small>Źródło pozyskania</small>'+esc(client.lead_source||'Nie określono')+
       (client.contact_person?'<small>Osoba kontaktowa</small>'+esc(client.contact_person):'')+
       '<small>Telefon</small>'+(contact||'—')+'<small>E-mail</small>'+(mail||'—')+
       '<small>'+(client.client_type==='company'?'Adres siedziby':'Adres klienta')+'</small>'+(esc(client.address)||'—')+
@@ -7231,7 +7250,7 @@ function caseWorkspace(root,db){
   dlg.innerHTML=`<form><h2>${source?'Nowy klient z wiadomości':isClient?'Nowy klient':editing?'Edytuj inwestycję':isCase?'Nowa inwestycja':record?'Przypisz wpis':'Nowe działanie'}</h2><p>${source?esc(source.notice):isClient?'':esc(customer.name)}</p>
   ${isClient?`<div class="cx-choice"><label><input type="radio" name="client_type" value="private" checked>Osoba prywatna</label><label><input type="radio" name="client_type" value="company">Firma</label></div>
     ${input('Imię i nazwisko','name')}<div data-company hidden>${input('NIP (opcjonalnie)','nip','',false)}${input('Osoba kontaktowa (opcjonalnie)','contact_person','',false)}</div>
-    ${input('Telefon','phone','',false,'tel')}${input('E-mail','email','',false,'email')}${input('Adres klienta','address','',false)}<div data-matches hidden aria-live="polite"></div>`:
+    ${input('Telefon','phone','',false,'tel')}${input('E-mail','email','',false,'email')}${input('Adres klienta','address','',false)}${sourcePicker(esc,source?.channel)}<div data-matches hidden aria-live="polite"></div>`:
     isCase?input('Nazwa inwestycji','title',editing?.title)+input('Adres inwestycji','address',editing?.address??customer.address)+
     '<label>Zakres prac</label><div class="cx-buttons inv-scope">'+scopes.map(s=>'<label><input type="checkbox" name="scope" value="'+s+'" '+(editing?.scope.includes(s)?'checked':'')+'> '+s+'</label>').join('')+'</div>'+
     (editing?'<p>Etap zmienisz na karcie. Zapisane wersje ofert i adres klienta pozostaną bez zmian.</p>':'<label>Etap<select name="stage">'+opts(stages,forOffer?'Wycena':stages[0])+'</select></label><div data-loss hidden>'+lossInputs()+'</div>'):
@@ -7262,10 +7281,12 @@ function caseWorkspace(root,db){
    }
    f.querySelectorAll('[name=client_type]').forEach(x=>x.onchange=update);update()
    const matchButton=(label,cmd,id,cls)=>db.clients.some(c=>c.id===id&&c.archived_at)?'<span>'+esc(label)+'</span>':button(label,'chooseForOffer',id,cls)
+   bindSource(f)
    refreshWarning=clientWarning(f,db,forOffer?matchButton:button)
    if(source){
     f.elements.email.maxLength=254
     f.elements.email.value=source.email
+    f.elements.phone.value=source.phone||''
     f.elements.email.readOnly=true
     const name=f.elements.namedItem('name')
     name.value=source.name
@@ -7306,7 +7327,7 @@ function caseWorkspace(root,db){
     if(isClient){
      const nip=read('nip').replace(/^PL/i,'').replace(/[\s-]/g,'')
      if(read('nip')&&!/^\d{10}$/.test(nip))return fail('NIP powinien zawierać 10 cyfr.')
-     const row={id,client_type:read('client_type'),nip:nip||null,contact_person:read('contact_person')||null,name:read('name'),phone:read('phone'),email:read('email'),address:read('address')}
+     const row={id,client_type:read('client_type'),lead_source:chosenSource(read),nip:nip||null,contact_person:read('contact_person')||null,name:read('name'),phone:read('phone'),email:read('email'),address:read('address')}
      if(matchingClients(db.clients,row).length&&!data.has('separate')){
       refreshWarning()
       return fail('Sprawdź podobną kartę lub potwierdź dodanie osobnego klienta.')
