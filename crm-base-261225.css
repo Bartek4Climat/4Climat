@@ -109,7 +109,7 @@ nav{overflow-y:auto}
 .ops-view .cx-buttons a{width:100%;font-weight:600;color:#007777}
 
 .cx dialog.mail-dialog{width:min(820px,94vw);max-width:94vw}
-.mail-dialog [data-mail]{border:1px solid #d5e5ee;border-radius:12px;max-height:44vh;overflow:auto;margin:15px 0}
+.mail-dialog [data-mail]{border:0;max-height:44vh;overflow:auto;margin:15px 0}
 .cx .mail-dialog textarea{display:block;width:100%;padding:12px;font:14px/1.5 "Segoe UI";border-radius:8px;border:1px solid #c8dce8}
 .cal span[data-kind="Montaż"]{color:#852542;background:#ffd6df}
 .cal span[data-kind="Wizja"],.cal span[data-kind="Serwis"]{color:#803300;background:#ffdfbe}

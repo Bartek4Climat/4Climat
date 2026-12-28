@@ -4992,7 +4992,7 @@ function offerMail(a,note,esc,contact={},options={}){
    cell('<b>'+esc(signature.name)+(signature.name==='4Climat'?'':' · '+esc(profile?.name||'4Climat'))+'</b><br>'+esc(signature.role)+'<br>'+
     link('tel:'+phone,signature.phone)+' &nbsp;·&nbsp; '+link('mailto:'+signature.email,signature.email),
     'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
-  const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:1px solid #d8e6e5">'+table(
+  const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:0">'+table(
    body+
    block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card
   )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
