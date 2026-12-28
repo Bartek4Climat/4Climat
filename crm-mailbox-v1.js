@@ -67,12 +67,18 @@ const CrmMailbox=(()=>{
   if(!window.DOMPurify?.isSupported)return null
   const allowed='div span p hr br a img section article header footer main center table caption colgroup col thead tbody tfoot tr th td address pre code h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote strong b em i u ins strike s del sup sub small big font mark abbr'.split(' ')
   if(!edit)allowed.push('style')
-  const frag=DOMPurify.sanitize('<div></div>'+html,{RETURN_DOM_FRAGMENT:true,ALLOWED_TAGS:allowed,
+  const frag=DOMPurify.sanitize(html,{FORCE_BODY:true,RETURN_DOM_FRAGMENT:true,ALLOWED_TAGS:allowed,
    ALLOWED_ATTR:'style class href title alt src width height role align valign border bgcolor cellpadding cellspacing rowspan colspan dir lang color face size start'.split(' '),
    ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false,ALLOW_UNKNOWN_PROTOCOLS:false})
   const container=document.createElement('template')
   container.content.append(frag)
-  let blocked=0
+  let blocked=0,missing=0
+  const embedded=new Set()
+  const cidKey=raw=>{
+   let s=String(raw||'')
+   try{s=decodeURIComponent(s)}catch{}
+   return s.trim().replace(/^<|>$/g,'').toLowerCase()
+  }
   for(const a of container.content.querySelectorAll('a')){
    const url=a.getAttribute('href')||''
    if(!/^(https?:\/\/|mailto:|tel:)/i.test(url))a.removeAttribute('href')
@@ -82,16 +88,19 @@ const CrmMailbox=(()=>{
    const src=img.getAttribute('src')||''
    img.removeAttribute('src');img.referrerPolicy='no-referrer'
    if(/^cid:/i.test(src)){
-    const cid=src.slice(4).replace(/^<|>$/g,'').toLowerCase()
-    const f=files.find(t=>t.cid?.toLowerCase()===cid&&t.data)
-    if(f&&/^image\/(png|jpeg|gif|webp)$/i.test(f.type))img.setAttribute('src','data:'+f.type+';base64,'+f.data)
+    const cid=cidKey(src.slice(4))
+    const f=cid&&files.find(t=>cidKey(t.cid)===cid&&t.data)
+    if(f&&/^image\/(png|jpeg|gif|webp)$/i.test(f.type)){
+     img.setAttribute('src','data:'+f.type+';base64,'+f.data)
+     embedded.add(f.file)
+    }else missing++
    }else if(/^data:image\/(jpeg|png|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(src))img.setAttribute('src',src)
    else if(/^https:\/\//i.test(src)){
     if(remote&&!edit)img.setAttribute('src',src)
     else blocked++
    }
   }
-  return {html:container.innerHTML,blocked}
+  return {html:container.innerHTML,blocked,missing,embedded}
  }
  function frameCode(html,remote=false,edit=false){
   return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">
@@ -120,7 +129,7 @@ const CrmMailbox=(()=>{
    <div class="mb-feedback" aria-live="polite"></div>
    <div class="mb-main" hidden><div class="mb-list">
     <div class="mb-folders">${btn('inbox','Odebrane','inbox')}${btn('sent','Wysłane','sent')}<details class="mb-menu mb-other"><summary title="Pozostałe foldery">${icon('folder')}<span>Więcej</span> ▾</summary><div></div></details></div>
-    <form class="mb-search" role="search"><input type="search" name="query" aria-label="Szukaj w folderze" placeholder="Temat, nazwisko lub adres…" autocomplete="off" maxlength="150" value="${esc(filter)}"><button type="submit" title="Szukaj" aria-label="Szukaj">${icon('search')}</button></form>
+    <form class="mb-search" role="search"><input type="search" name="query" aria-label="Szukaj w folderze" placeholder="Temat, nazwisko lub adres…" autocomplete="off" maxlength="150" value="${esc(filter)}">${btn('scope','+ Treść','','mb-scope','aria-label="Szukaj również w treści" title="Szukaj również w treści" aria-pressed="false"')}<button type="submit" title="Szukaj" aria-label="Szukaj">${icon('search')}</button></form>
     <div class="mb-count"><span role="status"></span>${btn('unread','Nieprzeczytane')}${tool('starred','Tylko oznaczone gwiazdką','star')}</div>
     <div class="mb-items"></div><div class="mb-pages"></div></div>
     <div class="mb-reader"></div></div>
@@ -132,7 +141,7 @@ const CrmMailbox=(()=>{
   const composer=get('.mb-compose'),preview=get('.mb-preview'),button=k=>get('[data-mb='+k+']')
   let accounts=[],box=initial?.box==='personal'?'personal':'shared',folder='inbox',q=filter,unread=false,starred=false,page=0
   let listing=null,mail=null,selection=null,seq=0,working=false,sending=false,dirty=false,remote=false,plain=false
-  let folders=['inbox','sent'],activeUrl='',polling=false,first=initial,lastPulse={},refreshDue=false,folderSerial=0
+  let folders=['inbox','sent'],activeUrl='',polling=false,first=initial,lastPulse={},refreshDue=false,folderSerial=0,previewSerial=0,full=false
   const live=n=>n===seq&&el.isConnected
   const account=()=>accounts.find(x=>x.box===box)
   const call=(op,params={})=>db.mailbox({op,box,folder,...params})
@@ -196,7 +205,7 @@ const CrmMailbox=(()=>{
    pages.innerHTML=listing.pages>1?btn('prev','‹ Nowsze','','',!page?'disabled':'')+`<small>${page+1} / ${listing.pages}</small>`+btn('next','Starsze ›','','',page+1>=listing.pages?'disabled':''):''
    items.scrollTop=y
   }
-  const filters=()=>({q,page,unread,starred})
+  const filters=()=>({q,page,unread,starred,full})
   async function load(refresh=false){
    const n=++seq
    clearReader();busy(true);tell('');listing=null
@@ -229,7 +238,8 @@ const CrmMailbox=(()=>{
    polling=true;const n=seq
    try{
     const result=await call('list',filters())
-    if(!live(n)||working||composer.open||preview.open)return
+    if(!live(n))return
+    if(working||composer.open||preview.open){refreshDue=true;return}
     listing=result;page=result.page;drawList();syncStatus(false)
    }catch{if(live(n))syncStatus(true)}
    finally{polling=false}
@@ -254,7 +264,7 @@ const CrmMailbox=(()=>{
     return `<div class="mb-chip">${btn(kind?'view':'file','<span>'+esc(f.name)+'</span><small>'+bytes(f.bytes)+'</small>',kind==='pdf'?'pdf':'file',kind==='pdf'?'mb-is-pdf':'',`data-file="${f.file}" title="${kind?'Otwórz':'Pobierz'} ${desc}"`)}
     ${kind?tool('file','Pobierz '+esc(f.name),'down',`data-file="${f.file}"`):''}</div>`
    }
-   const files=m.attachments||[],inline=files.filter(f=>f.inline)
+   const files=m.attachments||[],inline=files.filter(f=>f.inline&&f.data)
    const draft=folder==='drafts',mayReply=!draft&&m.reply&&!m.oversized
    const move=folders.filter(k=>k!==folder&&['inbox','trash','archive','junk'].includes(k))
    const safe=!plain&&m.html&&safeBody(m.html,files,remote)
@@ -276,7 +286,8 @@ const CrmMailbox=(()=>{
     ${mayReply&&(m.to.length+m.cc.length>1)?btn('all','Odpowiedz wszystkim'):''}
     ${!m.oversized&&!draft?btn('forward','Przekaż','next'):''}${card()?btn('client','Karta klienta','person'):''}</div>
     ${m.oversized?'<p class="mb-info">Wiadomość przekracza 24 MB. Otwórz ją w poczcie internetowej.</p>':''}
-    ${files.length?'<div class="mb-files">'+files.filter(f=>!f.inline).map(file).join('')+(inline.length?'<details><summary>Obrazy w treści ('+inline.length+')</summary>'+inline.map(file).join('')+'</details>':'')+'</div>':''}
+    ${files.length?'<div class="mb-files">'+files.filter(f=>!f.inline||!f.data).map(file).join('')+(inline.length?'<details><summary>Obrazy w treści ('+inline.length+')</summary>'+inline.map(file).join('')+'</details>':'')+'</div>':''}
+    ${safe?.missing?'<div class="mb-warn">Nie udało się osadzić wszystkich obrazów. Sprawdź załączniki.</div>':''}
     ${safe?.blocked&&!remote?'<div class="mb-remote">Obrazy z internetu są zablokowane. '+btn('remote','Pokaż obrazy')+'</div>':''}
     ${safe?'<iframe title="Treść wiadomości" class="mb-letter" referrerpolicy="no-referrer" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>':
      '<div class="mb-text">'+esc(m.text||(!m.oversized?'Wiadomość nie zawiera tekstu.':''))+'</div>'}
@@ -296,19 +307,20 @@ const CrmMailbox=(()=>{
    finally{if(live(n))busy(false)}
   }
   function closePreview(){
+   previewSerial++
    preview.close();preview.replaceChildren()
    if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=''}
    if(refreshDue&&!composer.open)silentRefresh()
   }
   preview.oncancel=e=>{e.preventDefault();closePreview()}
   async function openFile(f,blob){
-   const n=seq
+   const n=seq,request=++previewSerial
    preview.innerHTML=`<div class="mb-preview-head"><b>${esc(f.name)}</b>${tool('endView','Zamknij podgląd','close')}</div>${blank('Wczytuję podgląd…','file')}`
    preview.showModal()
    try{
     const raw=await blob
     const type=await previewTypes(raw)
-    if(!live(n)||!preview.open)return
+    if(request!==previewSerial||!live(n)||!preview.open)return
     if(!type)throw Error('preview')
     const data=new Blob([raw],{type})
     activeUrl=URL.createObjectURL(data)
@@ -316,7 +328,7 @@ const CrmMailbox=(()=>{
      <a target="_blank" rel="noopener noreferrer" href="${activeUrl}">Nowa karta</a>
      <a href="${activeUrl}" download="${esc(f.name)}">${icon('down')} Pobierz</a>${tool('endView','Zamknij podgląd','close')}</div>
      ${type==='application/pdf'?'<iframe title="Podgląd PDF" src="'+activeUrl+'#view=FitH"></iframe>':'<img alt="Podgląd załącznika" src="'+activeUrl+'">'}`
-   }catch(e){if(live(n)&&preview.open)preview.querySelector('p').textContent=explain(e)}
+   }catch(e){if(request===previewSerial&&live(n)&&preview.open)preview.querySelector('p').textContent=explain(e)}
   }
   const split=v=>v.split(/[;,\s]+/).map(x=>x.trim()).filter(Boolean)
   const addrList=rows=>(rows||[]).map(t=>t.address).filter(Boolean)
@@ -340,7 +352,7 @@ const CrmMailbox=(()=>{
    const text=esc(m?.text||'').replaceAll('\n','<br>')
    const quoted=respond||forward?`<div><br></div><div><br></div><blockquote><b>${esc(stamp(m.date,true))} · ${esc(addresses(m.from))}</b><br>${esc(m.subject)}<br><br>${sanitized?.html||text}</blockquote>`:sanitized?.html||text||'<div><br></div>'
    const files=packet?.files?.map(x=>({name:x.name,size:x.file.size,blob:x.file}))||
-    (original?m.attachments.filter(f=>!f.inline).map(f=>({...f,size:f.bytes})):[])
+    (original?m.attachments.filter(f=>!f.inline||!sanitized?.embedded.has(f.file)).map(f=>({...f,size:f.bytes})):[])
    composer.innerHTML=`<form class="mb-compose-form" autocomplete="off">
     <div class="mb-preview-head"><b>${title}</b>${tool('cancel','Zamknij edytor','close')}</div>
     <div class="mb-fields"><div class="mb-from"><label><span>Od</span><select name="sender" ${m?'disabled':''}>${accounts.filter(a=>a.state==='ready').map(a=>`<option value="${a.box}" ${a.box===box?'selected':''}>${esc(a.user)}</option>`).join('')}</select></label>
@@ -349,6 +361,7 @@ const CrmMailbox=(()=>{
     <datalist id="mb-people">${db.clients.filter(c=>c.email&&!c.archived_at&&!c.merged_into).map(c=>`<option value="${esc(c.email)}">${esc(c.name||'')}</option>`).join('')}</datalist>
     <label><span>Temat</span><input type="text" name="subject" maxlength="600" placeholder="Temat wiadomości" value="${esc(subject)}"></label></div>
     ${respond&&folder!=='sent'&&m.reply.toLowerCase()!==m.from[0]?.address?.toLowerCase()?'<div class="mb-warn">Adres odpowiedzi różni się od nadawcy. Sprawdź odbiorcę.</div>':''}
+    ${incoming&&(!sanitized||sanitized.missing||sanitized.blocked)?'<div class="mb-warn">Nie wszystkie elementy można dołączyć. Sprawdź obrazy i załączniki przed zapisaniem lub wysłaniem.</div>':''}
     <div class="mb-format">${fmt('bold','Pogrubienie','<b>B</b>')+fmt('italic','Kursywa','<i>I</i>')+fmt('underline','Podkreślenie','<u>U</u>')+fmt('insertUnorderedList','Lista punktowana','• ≡')+fmt('insertOrderedList','Lista numerowana','1. ≡')+fmt('createLink','Dodaj link','Link')+fmt('removeFormat','Wyczyść formatowanie','T×')+fmt('undo','Cofnij','↶')+fmt('redo','Ponów','↷')+fmt('signature','Wstaw podpis pracownika','Podpis')}
     ${btn('addFile','Załącz','file')}<input type="file" name="attachments" hidden multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.pptx,.odt,.ods,.zip,.txt,.csv,.ics"></div>
     <iframe title="Edytor wiadomości" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
@@ -491,6 +504,14 @@ const CrmMailbox=(()=>{
     box=b.dataset.box;folder='inbox';page=0;unread=starred=false;folders=['inbox','sent']
     return load(true)
    }
+   if(cmd==='scope'){
+    full=!full
+    b.setAttribute('aria-pressed',String(full))
+    query.placeholder=full?'Szukaj także w treści…':'Temat, nazwisko lub adres…'
+    query.focus()
+    if(q||query.value.trim()){page=0;q=query.value.trim();return load()}
+    return
+   }
    if(cmd==='refresh')return load(true)
    if(['inbox','sent','folder'].includes(cmd)){folder=b.dataset.folder||cmd;page=0;unread=starred=false;return load()}
    if(cmd==='prev'||cmd==='next'){page=Math.max(0,page+(cmd==='prev'?-1:1));return load()}
@@ -501,6 +522,11 @@ const CrmMailbox=(()=>{
    if(cmd==='read'&&listing)return read(Number(b.dataset.id))
    if(cmd==='back'){clearReader();drawList();return}
    if(working)return
+   if(cmd==='view'&&selection){
+    const file=Number(b.dataset.file)
+    tell('')
+    return openFile(mail.attachments[file],call('attachment',{...selection.ref,file}))
+   }
    if(cmd==='client'&&card())return openClient(card().id)
    if(['reply','all','copy','resume','forward'].includes(cmd)&&mail)return compose(cmd)
    if(cmd==='expand'){board.classList.toggle('wide');drawReader();return}
@@ -536,11 +562,10 @@ const CrmMailbox=(()=>{
     }else if(cmd==='eml'&&selection){
      const raw=await call('eml',selection.ref)
      if(live(n))saveAs(raw,'Wiadomosc-'+mail.uid+'.eml')
-    }else if(['file','view'].includes(cmd)&&selection){
+    }else if(cmd==='file'&&selection){
      const file=Number(b.dataset.file),att=mail.attachments[file]
-     const raw=call('attachment',{...selection.ref,file})
-     if(cmd==='view')await openFile(att,raw)
-     else{const blob=await raw;if(live(n))saveAs(blob,att.name)}
+     const blob=await call('attachment',{...selection.ref,file})
+     if(live(n))saveAs(blob,att.name)
     }
    }catch(e){if(live(n))tell(explain(e),true)}
    finally{if(live(n)){busy(false);if(refreshDue&&!preview.open)silentRefresh()}}
