@@ -49,9 +49,11 @@ const CrmProduct=(()=>{
  function functionList(values,esc,badges=[]){
   if(!values?.length)return ''
   if(badges.length===values.length&&badges.every((b,i)=>b.label===values[i])){
-   const tiles=badges.map(b=>'<div role="listitem"'+(b.detail?' title="'+esc(b.detail).replaceAll('"','&quot;')+'"':'')+' style="display:flex;align-items:center;gap:8px;padding:8px;background:#eff8f7;border-radius:10px;color:#20465b;font-size:13px;font-weight:600;line-height:1.35">'+
-    '<img width="38" height="38" style="flex:none;width:38px;height:38px" alt="" src="'+b.src+'"><span>'+esc(b.label)+'</span></div>')
-   return '<section class="cp-functions"><h3>Najważniejsze funkcje</h3><div role="list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(165px,calc((100% - 14px)/3))),1fr));gap:7px">'+tiles.join('')+'</div></section>'
+   const tiles=badges.map(b=>'<div role="listitem" style="display:flex;align-items:flex-start;gap:11px;padding:8px 0;color:#103450;line-height:1.4">'+
+    '<img width="48" height="48" style="flex:none;width:48px;height:48px" alt="" src="'+b.src+'">'+
+    '<div style="min-width:0;overflow-wrap:anywhere"><strong style="font-size:14px">'+esc(b.label)+'</strong>'+
+    '<div style="margin-top:3px;font-size:13px;color:#436073">'+esc(b.detail)+'</div></div></div>')
+   return '<section class="cp-functions"><h3>Najważniejsze funkcje</h3><div role="list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(274px,calc((100% - 24px)/2))),1fr));gap:4px 24px">'+tiles.join('')+'</div></section>'
   }
   const items=values.map(value=>{
    const [label,...rest]=value.split(' – ')
