@@ -6872,34 +6872,63 @@ function caseWorkspace(root,db){
  let visibleMail=[]
  const mailSlot=(html='')=>db.mailTrail?'<div data-mail-trail>'+html+'<small role="status">Wczytuję korespondencję…</small></div>':html
  function mailLine(m,index){
-  const sender=m.box==='personal'?'Imienna · tylko Ty':'Zespołowa'
+  const sender=m.both?'Obie skrzynki':m.box==='personal'?'Imienna · tylko Ty':'Zespołowa'
   const offers=(m.offer_ids||[]).map(id=>db.actions.find(a=>a.id===id)?.title).filter(Boolean)
   const kind=offers.length?'Oferta wysłana':m.direction==='sent'?'E-mail wysłany':'E-mail odebrany'
   return '<div class="cx-line crm-mail-event"><div><small>'+esc(kind+' · '+sender)+'</small><b>'+esc(m.subject||'(bez tematu)')+'</b>'+
-   (offers.length?'<small>'+esc(offers.join(' · '))+'</small>':'')+'<span>'+esc(date(m.occurred_at))+' · '+(m.automatic?'Nadawca · ':'Powiązanie · ')+esc(m.actor_name)+'</span></div>'+button('Otwórz e-mail','mailEvent',String(index))+'</div>'
+   (offers.length?'<small>'+esc(offers.join(' · '))+'</small>':'')+'<span>'+esc(date(m.occurred_at))+' · '+(m.origin==='imap'?'Dopasowano po adresie e-mail':(m.automatic?'Nadawca · ':'Powiązanie · ')+esc(m.actor_name))+'</span></div>'+button('Otwórz e-mail','mailEvent',String(index))+'</div>'
  }
- async function populateMail(slot,other){
+ async function populateMail(slot,other,refresh=false){
+  if(slot.mailBusy)return
   const x=current(),view=tab
-  visibleMail=[]
+  slot.mailBusy=true
+  if(!refresh){
+   visibleMail=[]
+   slot.updateMessages=()=>populateMail(slot,other,true)
+  }
   try{
-   const records=await db.mailTrail(client.id,x?.id,view==='Przegląd')
+   const messages=await db.mailTrail(client.id,x?.id,view==='Przegląd')
+   const unique=new Map()
+   for(const m of messages){
+    const key=m.message_id?JSON.stringify([m.message_id,m.subject,m.direction]):m.id
+    const old=unique.get(key)
+    if(!old)unique.set(key,m)
+    else if(old.box!==m.box){
+     const preferred=old.origin==='crm'?old:m.origin==='crm'?m:old.box==='shared'?old:m
+     unique.set(key,{...preferred,both:true})
+    }
+   }
+   const records=Array.from(unique.values())
    if(!slot.isConnected)return
-   visibleMail=records
+   if(refresh&&slot.loaded&&visibleMail.length===records.length&&records.every((r,i)=>r.id===visibleMail[i]?.id&&r.both===visibleMail[i]?.both))return
+   visibleMail=records;slot.loaded=true
    const rows=records.map((m,i)=>({created_at:m.occurred_at,mailIndex:i}))
-   const list=view==='Korespondencja'?rows:[...other,...rows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
+   const history=view==='Korespondencja'?rows:[...other,...rows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
    const count=root.querySelector('[data-trail-count]')
-   if(count)count.textContent=list.length
-   let limit=view==='Przegląd'?4:60
+   const filters=root.querySelector('[data-mail-direction]')
+   if(filters){
+    const inbox=records.filter(m=>m.direction==='received').length
+    for(const b of filters.querySelectorAll('button')){
+     const t=b.dataset.scope
+     b.querySelector('span').textContent=t==='sent'?records.length-inbox:t==='received'?inbox:records.length
+     b.onclick=()=>{slot.direction=t;slot.depth=60;paint()}
+    }
+   }
    function paint(){
+    const scope=slot.direction||'all'
+    const list=scope==='all'?history:rows.filter(r=>records[r.mailIndex].direction===scope)
+    if(count)count.textContent=list.length
+    if(filters)for(const b of filters.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.scope===scope))
+    const limit=slot.depth||(view==='Przegląd'?4:60)
     slot.innerHTML=list.slice(0,limit).map(a=>a.mailIndex==null?line(a):mailLine(records[a.mailIndex],a.mailIndex)).join('')||
-     empty(view==='Korespondencja'?'Brak powiązanych wiadomości. W Poczcie możesz przypisać wcześniejsze e-maile do tej karty.':'Brak wcześniejszych wpisów.')
+     empty(view==='Korespondencja'?(x?'Brak wiadomości przypisanych do tej inwestycji. Zobacz całą korespondencję klienta.':scope!=='all'?'Brak wiadomości w tym widoku.':'Brak powiązanych wiadomości. W Poczcie możesz też przypisać wiadomość ręcznie.'):'Brak wcześniejszych wpisów.')
     if(view!=='Przegląd'&&list.length>limit){
      const more=document.createElement('button');more.type='button';more.textContent='Pokaż starsze wpisy'
-     more.onclick=()=>{limit+=60;paint()};slot.append(more)
+     more.onclick=()=>{slot.depth=limit+60;paint()};slot.append(more)
     }
    }
    paint()
-  }catch{if(slot.isConnected)slot.querySelector('[role=status]')?.replaceChildren('Nie udało się odczytać historii poczty. Otwórz ponownie zakładkę.')}
+  }catch{if(slot.isConnected)slot.querySelector('[role=status]')?.replaceChildren('Nie udało się odczytać historii poczty. Otwórz ponownie zakładkę.')}finally{slot.mailBusy=false}
  }
  function line(a){
    if(typeof a.brief==='function')return a.brief()
@@ -6969,7 +6998,10 @@ function caseWorkspace(root,db){
     let details=''
     if(tab==='Korespondencja'&&db.mailTrail){
       details='<div class="cx-row client-section"><h2>Korespondencja <em data-trail-count>…</em></h2><div class="cx-buttons">'+
-       (mail?button('Szukaj w poczcie','clientMail'):'')+(!client.archived_at?button('Napisz','mailNew','','cx-main'):'')+'</div></div>'+mailSlot()
+       (mail?button('Szukaj w poczcie','clientMail'):'')+(!client.archived_at?button('Napisz','mailNew','','cx-main'):'')+'</div></div>'+
+       (x?'<div class="crm-mail-scope">Zakres obejmuje tylko tę inwestycję. '+button('Cała korespondencja klienta','allClientMail')+'</div>':'')+
+       '<div class="crm-mail-filter" data-mail-direction role="group" aria-label="Kierunek korespondencji">'+
+        [['all','Wszystkie'],['received','Odebrane'],['sent','Wysłane']].map(([key,title])=>'<button type="button" data-scope="'+key+'" aria-pressed="'+(key==='all')+'">'+title+' <span>…</span></button>').join('')+'</div>'+mailSlot()
     }else if(!hasCases&&tab==='Aktywność'&&db.mailTrail){
       details='<h2>Aktywność <em data-trail-count>…</em></h2>'+mailSlot()
     }else if(!hasCases&&client.archived_at){
@@ -7472,6 +7504,7 @@ function caseWorkspace(root,db){
   if(cmd==='page')return navigate(key)
   if(cmd==='old')return db.old(client.id)
   if(cmd==='collaboration'&&db.share&&client)return CrmCollaboration.open(root.querySelector('dialog'),db,client,esc,button,render)
+  if(cmd==='allClientMail'&&page==='Karta'&&tab==='Korespondencja'){selected='';return render()}
   if(cmd==='mailEvent'&&page==='Karta'){
    const trail=visibleMail[Number(key)]
    if(trail&&trail.client_id===client?.id){active='Poczta';return navigate('Poczta',{box:trail.box,trail})}
@@ -7543,7 +7576,11 @@ function caseWorkspace(root,db){
   crmNavigation.assigned(taskCount(db))
   if(page==='Pulpit'&&root.querySelector('#d2,.dash-grid')||['Zadania','Kalendarz'].includes(page)&&root.querySelector('.plan-filters'))render()
  }
- const instance={open,navigate,openHit,checkShares:db.checkShares,refreshTasks}
+ function refreshMail(){
+  if(page!=='Karta'||document.hidden||busy||workspace!==instance||document.querySelector('dialog[open]'))return
+  root.querySelector('[data-mail-trail]')?.updateMessages?.()
+ }
+ const instance={open,navigate,openHit,checkShares:db.checkShares,refreshTasks,refreshMail}
  return instance
 }
 
@@ -7648,9 +7685,9 @@ async function loadTeam(target=null){
    return request('/rest/v1/crm_mail_activity?select=client_id&box=eq.'+encodeURIComponent(box)+'&message_key=eq.'+encodeURIComponent(key))
   }
   db.mailTrail=(id,investment,short)=>{
-   const path='crm_mail_activity?select=id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,actor_name,offer_ids,occurred_at,automatic&client_id=eq.'+encodeURIComponent(id)+
+   const path='crm_mail_activity?select=id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,actor_name,offer_ids,occurred_at,automatic,origin&client_id=eq.'+encodeURIComponent(id)+
     (investment?'&investment_ids=cs.'+encodeURIComponent('{'+investment+'}'):'')+'&order=occurred_at.desc,id'
-   return short?request('/rest/v1/'+path+'&limit=4'):pages(path)
+   return short?request('/rest/v1/'+path+'&limit=8'):pages(path)
   }
  }
  db.taskPeople=client=>request('/rest/v1/rpc/crm_task_people','POST',{p_client:client})

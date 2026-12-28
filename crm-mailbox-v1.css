@@ -247,3 +247,9 @@
 .mbx .mb-bound{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#527182;margin-top:8px}
 .mbx .mb-bound button{font-size:12px;min-height:26px;padding:3px 7px;background:#e6f4f1;color:#07695e;border:0}
 .mbx .mb-bound svg{width:14px;height:14px}
+
+.cx .crm-mail-filter,.cx .crm-mail-scope{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 12px;font-size:13px;color:#415f75}
+.cx .crm-mail-filter button,.cx .crm-mail-scope button{min-height:32px;padding:5px 11px;font-size:12px;border-radius:8px}
+.cx .crm-mail-filter button[aria-pressed=true]{color:#056859;background:#dbf6ed;border-color:#66b7a4}
+.cx .crm-mail-filter button span{font-variant-numeric:tabular-nums;margin-left:4px;font-size:11px;color:inherit}
+@media(max-width:600px){.cx .crm-mail-filter button{padding:5px 7px}.cx .crm-mail-filter{gap:4px}}
