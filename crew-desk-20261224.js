@@ -99,7 +99,7 @@ function validNip(nip){
   dlg.innerHTML='<div class="cd-head"><div><small>PODWYKONAWCA</small><h2>'+esc(c.name)+'</h2></div>'+btn('close','Zamknij')+'</div><div class="cd-tabs"></div><div class="cd-content"></div><div class="cd-notice" role="status"></div>'
   const body=q('.cd-content'),tabs=q('.cd-tabs')
   const note=(msg='',bad=false)=>{const box=q('.cd-notice');box.textContent=msg;box.classList.toggle('cd-error',bad)}
-  const close=()=>{if(!busy&&(!dirty||confirm('Zamknąć bez zapisywania zmian?')))dlg.close()}
+  const close=async()=>{if(!busy&&(!dirty||await CrmDialog.ask('Zamknąć bez zapisywania zmian?')))dlg.close()}
   dlg.onclose=()=>{dlg.remove();onReturn?.()}
   dlg.oncancel=e=>{e.preventDefault();close()}
   dlg.showModal()
@@ -229,7 +229,7 @@ function validNip(nip){
    if(!b||busy)return
    const [key,id]=b.dataset.do.split(':')
    if(key==='close')return close()
-   if(dirty&&!confirm('Odrzucić niezapisane zmiany?'))return
+   if(dirty&&!await CrmDialog.ask('Odrzucić niezapisane zmiany?'))return
    note()
    const row=model[tab]?.[id]
    if(key==='reload')return reload()
@@ -241,7 +241,7 @@ function validNip(nip){
    if(key==='invoice')return send('pdf',row)
    if(key==='payment')return editor(row)
    if(key==='state'){
-    if(confirm((row.archived?'Przywrócić':'Przenieść do archiwum')+' „'+row.label+'”?'))return send(tab==='rates'?'rate_state':'paper_state',row,{archived:!row.archived})
+    if(await CrmDialog.ask((row.archived?'Przywrócić':'Przenieść do archiwum')+' „'+row.label+'”?'))return send(tab==='rates'?'rate_state':'paper_state',row,{archived:!row.archived})
     return
    }
    if(key==='job'||key==='settle'){

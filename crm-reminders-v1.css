@@ -1,0 +1,56 @@
+/* Dialogi aplikacji */
+dialog.crm-prompt {
+ --cp-bg:#fff;--cp-text:#102f47;--cp-body:#385269;--cp-line:#d8e4eb;--cp-icon:#006e66;--cp-soft:#e2f5f2;--cp-action:#00766d;
+ width:min(440px,calc(100vw - 28px));max-width:100%;max-height:calc(100dvh - 34px);
+ box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;
+ border:1px solid var(--cp-line);border-radius:18px;background:var(--cp-bg);color:var(--cp-text);
+ font:14px/1.52 "Segoe UI",system-ui,sans-serif;box-shadow:0 20px 72px #0828413b
+}
+dialog.crm-prompt::backdrop{background:rgb(8 33 51 / .4);backdrop-filter:blur(2px)}
+dialog.crm-prompt.is-danger{--cp-soft:#fff0eb;--cp-icon:#b7402d;--cp-action:#b23c28}
+body.pref-dark dialog.crm-prompt{--cp-bg:#152c40;--cp-text:#f2f8fb;--cp-body:#c4d7e5;--cp-line:#3c566c;--cp-soft:#184744;--cp-icon:#95e6d8}
+body.pref-dark dialog.crm-prompt.is-danger{--cp-soft:#4f2c2d;--cp-icon:#ffb5a8}
+dialog.crm-prompt form{display:block;padding:22px;margin:0}
+dialog.crm-prompt .cp-head,dialog.crm-prompt .cp-foot{display:flex;align-items:center;gap:12px;padding:0;border:0;background:transparent;position:static;color:inherit}
+dialog.crm-prompt .cp-head span{display:grid;place-items:center;width:40px;height:40px;flex-shrink:0;border-radius:13px;background:var(--cp-soft);color:var(--cp-icon)}
+dialog.crm-prompt h2{flex:1;letter-spacing:-.3px;font:700 19px/1.25 "Segoe UI",system-ui,sans-serif;color:inherit;margin:0}
+dialog.crm-prompt button,dialog.crm-prompt input{font:600 14px/1.3 "Segoe UI",system-ui,sans-serif;border:1px solid var(--cp-line);background:var(--cp-bg);color:var(--cp-text);border-radius:10px;padding:9px 16px;box-shadow:none;min-height:40px;cursor:pointer}
+dialog.crm-prompt button.cp-x{display:grid;place-items:center;min-height:34px;width:34px;padding:0;border:0;color:var(--cp-body)}
+dialog.crm-prompt .cp-x svg{width:18px}
+dialog.crm-prompt p,dialog.crm-prompt label{display:block;margin:16px 0 0;color:var(--cp-body);font:inherit;white-space:pre-line;overflow-wrap:anywhere}
+dialog.crm-prompt input{width:100%;box-sizing:border-box;margin:6px 0 0;font-weight:400;cursor:text}
+dialog.crm-prompt small{display:block;color:var(--cp-body)}
+dialog.crm-prompt .cp-foot{justify-content:flex-end;flex-wrap:wrap;gap:9px;margin-top:22px}
+dialog.crm-prompt button:hover{border-color:var(--cp-icon);background:var(--cp-soft)}
+dialog.crm-prompt [data-cp-ok]{border-color:var(--cp-action);background:var(--cp-action);color:white}
+dialog.crm-prompt [data-cp-ok]:hover{filter:brightness(.93);background:var(--cp-action)}
+dialog.crm-prompt :is(button,input):focus-visible{outline:2px solid #159c93;outline-offset:2px}
+@media(max-width:440px){
+ dialog.crm-prompt form{padding:16px}
+ dialog.crm-prompt .cp-foot button{flex:1 1 124px;padding:9px 7px;font-size:13px}
+ dialog.crm-prompt h2{font-size:17px}
+}
+/* Terminy i przypomnienia */
+.st .st-form .st-task-prefs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border:1px solid var(--line,#d9e6ed);border-radius:14px;background:#079c8908}
+.st .st-form .st-task-prefs .st-task-caption,.st .st-form .st-task-prefs>small{display:block;position:static;grid-column:1/-1;background:none;padding:0;color:inherit;border:0}
+.st .st-task-prefs .st-task-caption b{font-size:16px}
+.st .st-form .st-task-prefs small{display:block;font:400 13px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--muted,#506578)}
+.st .st-layout .st-form .st-task-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,35%);gap:10px;align-items:center;grid-column:1/-1;border-bottom:1px solid var(--line,#d9e6ed);padding-bottom:12px}
+.st .st-layout .st-form .st-task-pair .nt-choice{border:0;padding:10px 0;font-weight:600}
+.st .st-layout .st-form .st-task-pair label:not(.nt-choice){font-size:12px;min-width:0}
+.st .st-task-pair:has(input:not(:checked)) label:not(.nt-choice){opacity:.78}
+body.online .plan-row[data-task-focus]{outline:2px solid #08988b;outline-offset:-2px;border-radius:12px;background:#07ab9212}
+#nt-center .nt-row:has(.nt-delay){flex-wrap:wrap;padding-right:10px}
+#nt-center .nt-row:has(.nt-delay)>[data-nt=open]{min-width:0;flex:1 1 0}
+#nt-center .nt-delay,#nt-pop .nt-delay{grid-column:1/-1;flex:0 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;box-sizing:border-box;padding:0 0 12px 64px;font-size:12px;color:var(--nt-muted,var(--ui-muted,#526678))}
+#nt-pop .nt-delay{padding:0 14px 14px}
+#nt-pop .nt-feedback{padding:16px;font-weight:600}
+#nt-center .nt-delay button,#nt-pop .nt-delay button{font-size:12px;line-height:1.2;font-weight:600;min-height:30px;padding:6px 10px;border:1px solid var(--nt-line,var(--ui-edge,#cfe2e2));border-radius:9px;color:var(--nt-accent,var(--ui-green,#006b61))}
+#nt-center .nt-delay button:hover,#nt-pop .nt-delay button:hover{background:#0e978b1a}
+@media(max-width:660px){
+ .st .st-form .st-task-prefs{grid-template-columns:minmax(0,1fr);padding:12px}
+ .st .st-layout .st-form .st-task-pair{grid-template-columns:minmax(0,1fr);gap:2px}
+ .st .st-layout .st-form .st-task-pair .nt-choice{padding-block:3px}
+ #nt-center .nt-delay{padding-left:12px;gap:5px}
+ #nt-center .nt-delay button,#nt-pop .nt-delay button{padding-inline:7px;min-height:34px}
+}

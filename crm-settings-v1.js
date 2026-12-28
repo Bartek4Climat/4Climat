@@ -81,7 +81,17 @@ const CrmSettings=(()=>{
   "alertAccess": ["Udostępnienia i zmiany opiekuna","toggle",null,true],
   "alertClient": ["Dane klienta","toggle",null,true],
   "alertNotes": ["Notatki i dokumenty","toggle",null,true],
-  "alertTasks": ["Kontakty, zadania i wizje","toggle",null,true],
+  "alertTasks": ["Zmiany kontaktów, zadań i wizji na kartach klientów","toggle",null,true],
+  "taskEve": ["Dzień przed terminem","toggle",null,true],
+  "taskEveHour": ["Godzina dzień wcześniej","select",[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23],16],
+  "taskMorning": ["W dniu zadania","toggle",null,true],
+  "taskMorningHour": ["Godzina w dniu zadania","select",[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23],8],
+  "taskAdvance": ["Przed rozpoczęciem","toggle",null,true],
+  "taskMinutes": ["Wyprzedzenie","select",[5,10,15,30,60,120],15],
+  "taskLate": ["Po terminie","toggle",null,true],
+  "taskGrace": ["Opóźnienie","select",[0,15,30,60],0],
+  "taskAssigned": ["Gdy ktoś przypisze mi zadanie","toggle",null,true],
+  "taskSnooze": ["Pokaż opcję „Odłóż”","toggle",null,true],
   "alertOffers": ["Nowe i wysłane oferty","toggle",null,true],
   "alertAccepted": ["Akceptacja wariantu oferty","toggle",null,true],
   "alertJobs": ["Inwestycje i etapy sprzedaży","toggle",null,true],
@@ -406,7 +416,7 @@ const CrmSettings=(()=>{
  const defaults=k=>Object.fromEntries(Object.entries(fields[k]).map(([name,d])=>[name,d[3]]))
  const clean=(k,d={})=>Object.fromEntries(Object.keys(fields[k]).map(n=>[n,d[n]??fields[k][n][3]]))
  const money=n=>(n/100).toFixed(2).replace('.',',')
- const option=(n,v)=>n==='hour'?String(v).padStart(2,'0')+':00':n==='vat'?v+'%':n==='advance'||n==='follow'?v?v===1?'1 dzień':v+' dni':n==='advance'?'Jak w module Serwis':'Bez podpowiedzi':labels[v]||v
+ const option=(n,v)=>n==='taskGrace'&&!v?'Od razu':['taskMinutes','taskGrace'].includes(n)?v===60?'1 godz.':v===120?'2 godz.':v+' min':['hour','taskEveHour','taskMorningHour'].includes(n)?String(v).padStart(2,'0')+':00':n==='vat'?v+'%':n==='advance'||n==='follow'?v?v===1?'1 dzień':v+' dni':n==='advance'?'Jak w module Serwis':'Bez podpowiedzi':labels[v]||v
  const localRole=db=>{try{return localStorage.getItem('4c.mail.role.v2.'+db.calendarOwner)?.trim()||''}catch{return ''}}
  function appearance(pref){
   const b=document.body
@@ -494,8 +504,8 @@ const CrmSettings=(()=>{
   const q=sel=>root.querySelector(sel)
   const role=()=>s.state?.role||s.role
   const editable=()=>personal.includes(k)||(k==='staff'?role()==='owner':s.state?.edit)
-  const guard=()=>!busy&&(!dirty||confirm('Odrzucić niezapisane zmiany?'))
-  const leave=()=>{if(q('[data-team-host]')?.mayLeave?.()===false||!guard())return false;appearance(s.look);dirty=false;return true}
+  const guard=async()=>!busy&&(!dirty||await CrmDialog.ask('Odrzucić niezapisane zmiany?'))
+  const leave=async()=>{if(await q('[data-team-host]')?.mayLeave?.()===false||!await guard())return false;appearance(s.look);dirty=false;return true}
   const msg=(t,err=false)=>{const a=q('.st-msg');if(a){a.textContent=t;a.classList.toggle('st-error',err)}}
   const btn=(action,title,cls='')=>'<button type="button" class="'+cls+'" data-st="'+action+'">'+esc(title)+'</button>'
   const row=(title,desc,control='')=>'<div class="st-row"><div><b>'+esc(title)+'</b><small>'+esc(desc)+'</small></div>'+control+'</div>'
@@ -556,7 +566,13 @@ const CrmSettings=(()=>{
    const top='<div class="st-title">'+icon(k)+'<h2>'+esc(sections[k][0])+'</h2></div>'+note(sections[k][1])
    const save=editable()?'<div class="st-save">'+btn('reset','Cofnij zmiany')+'<button type="submit" class="cx-main">Zapisz zmiany</button></div>':''
    const keys=Object.keys(fields[k]||{})
-   const links=k==='notifications'?'<div class="st-wide nt-scope"><b>Centrum powiadomień</b><small>O terminach prac i kontaktu przypomnimy dzień wcześniej, w dniu terminu i raz po jego upływie. Powiadomienia widzisz tylko w CRM.</small></div>'+keys.filter(n=>fields[k][n][1]==='toggle').map(control).join('')+'<div class="st-wide nt-scope"><b>Plan dnia i kontakty</b></div>'+keys.filter(n=>fields[k][n][1]!=='toggle').map(control).join(''):keys.map(control).join('')
+   const other=keys.filter(n=>!n.startsWith('task'))
+   const links=k==='notifications'?
+    '<section class="st-wide st-task-prefs"><div class="st-task-caption"><b>Przypomnienia o zadaniach</b><small>Dotyczą Twoich zadań osobistych i zadań, za które odpowiadasz. Godziny według czasu polskiego.</small></div>'+
+    [['taskEve','taskEveHour'],['taskMorning','taskMorningHour'],['taskAdvance','taskMinutes'],['taskLate','taskGrace']].map(pair=>'<div class="st-task-pair">'+pair.map(control).join('')+'</div>').join('')+
+    control('taskAssigned')+control('taskSnooze')+
+    '<small>Możesz odłożyć przypomnienie o 15 minut, o godzinę lub do jutra na godzinę ustawioną w sekcji „W dniu zadania”. Termin zadania się nie zmieni. Po otwarciu CRM zobaczysz aktualne przypomnienia.</small></section>'+
+    '<div class="st-wide nt-scope"><b>Centrum powiadomień</b><small>O terminach prac i kontaktu przypomnimy dzień wcześniej, w dniu terminu i raz po jego upływie. Powiadomienia widzisz tylko w CRM.</small></div>'+other.filter(n=>fields[k][n][1]==='toggle').map(control).join('')+'<div class="st-wide nt-scope"><b>Plan dnia i kontakty</b></div>'+other.filter(n=>fields[k][n][1]!=='toggle').map(control).join(''):keys.map(control).join('')
    const head=k==='profile'?row(db.advisor,db.staffEmail,'<span class="st-chip">'+esc(roles[role()])+'</span>'):''
    const content=s.offline?'<h2>Brak połączenia z ustawieniami</h2>'+note('Nie udało się odczytać ustawień. Możesz ponowić próbę bez wylogowania.')+btn('reload','Spróbuj ponownie'):
     top+(k==='security'?security():head+'<form class="st-form"><fieldset>'+links+'</fieldset>'+save+'</form>'+extras())
@@ -609,14 +625,14 @@ const CrmSettings=(()=>{
    }catch(e){return msg(e.message,true)}
    if(!Object.keys(changed).length){dirty=false;return msg('Nie wprowadzono zmian.')}
    const mine=personal.includes(k)
-   if(!mine&&!confirm('Zapisać zmiany dla całego zespołu?'+(k==='pricing'||k==='letters'?' Będą używane także w nowych przypomnieniach serwisowych.':'')+('bank' in changed?' Sprawdź numer rachunku przed zatwierdzeniem.':'')))return
+   if(!mine&&!await CrmDialog.ask('Zapisać zmiany dla całego zespołu?'+(k==='pricing'||k==='letters'?' Będą używane także w nowych przypomnieniach serwisowych.':'')+('bank' in changed?' Sprawdź numer rachunku przed zatwierdzeniem.':'')))return
    const rev=mine?s.state.meRev:s.state.orgRev
    lock(true);msg('Zapisywanie…')
    try{
     const res=await s.request(rpc,'POST',{p_section:k,p_values:changed,p_revision:rev})
     if(res?.error==='stale')throw Error('stale')
     assign(db,res)
-    if(k==='notifications'&&'alertSteps' in changed)window.dispatchEvent(new Event('crm-work-changed'))
+    if(k==='notifications'&&Object.keys(changed).some(n=>n==='alertSteps'||n.startsWith('task')))window.dispatchEvent(new Event('crm-work-changed'))
     if(k==='profile'&&'position' in changed){try{localStorage.removeItem('4c.mail.role.v2.'+db.calendarOwner)}catch{}}
     dirty=false
     draw(mine?'Zapisano Twoje ustawienia.':'Zapisano ustawienia firmy. Pozostałe osoby zobaczą zmiany po odświeżeniu danych.')
@@ -631,7 +647,7 @@ const CrmSettings=(()=>{
    if(busy)return
    const form=event.currentTarget,f=form.elements
    if(f.newpass.value!==f.again.value||f.newpass.value===f.current.value)return msg('Wpisz dwukrotnie takie samo nowe hasło, inne niż obecne.',true)
-   if(!confirm('Zmienić hasło do Twojego konta CRM?'))return
+   if(!await CrmDialog.ask('Zmienić hasło do Twojego konta CRM?'))return
    lock(true)
    try{
     await s.request('/auth/v1/user','PUT',{current_password:f.current.value,password:f.newpass.value})
@@ -645,7 +661,7 @@ const CrmSettings=(()=>{
    if(!b)return
    const t=b.dataset.section,a=b.dataset.st
    if(t){
-    if(t===k||!leave())return
+    if(t===k||!await leave())return
     k=t;stale=false;mode='offer';draw()
     q('[data-section="'+k+'"]').focus({preventScroll:true})
     if(window.innerWidth<=900)q('.st-layout article').scrollIntoView({block:'start'})
@@ -657,7 +673,7 @@ const CrmSettings=(()=>{
     preview();return
    }
    if(a==='reload'){
-    if(!leave())return
+    if(!await leave())return
     lock(true)
     try{
      assign(db,await s.request(rpc,'POST',{}));stale=false

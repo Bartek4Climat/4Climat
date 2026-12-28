@@ -23,15 +23,15 @@ const CrmTeam=(()=>{
   const restrict=()=>!owner()&&!model.canAdd?'Tylko podgląd. Właściciel może przyznać Ci zarządzanie kontami doradców.':!owner()?'Możesz dodawać i obsługiwać doradców. Role i dostęp do kosztów ustala właściciel.':'Role i uprawnienia możesz zmieniać tylko na kontach innych pracowników.'
   const dirtyState=()=>busy||!!link||dirty
   host.changes=dirtyState
-  function askLeave(){
+  async function askLeave(){
    if(busy)return false
-   if(link&&!confirm('Zamknąć bez ponownego wyświetlenia linku? W razie potrzeby wygenerujesz nowy.'))return false
-   if(dirty&&!confirm('Odrzucić zmiany w koncie pracownika?'))return false
+   if(link&&!await CrmDialog.ask('Zamknąć bez ponownego wyświetlenia linku? W razie potrzeby wygenerujesz nowy.'))return false
+   if(dirty&&!await CrmDialog.ask('Odrzucić zmiany w koncie pracownika?'))return false
    return true
   }
   host.mayLeave=askLeave
-  function close(){
-   if(!askLeave())return
+  async function close(){
+   if(!await askLeave())return
    dlg.close();dlg.replaceChildren();link='';dirty=false
   }
   dlg.oncancel=ev=>{ev.preventDefault();close()}
@@ -141,7 +141,7 @@ const CrmTeam=(()=>{
      data.finance=data.role==='lead'&&!!el.finance?.checked
      data.delegate=data.role==='lead'&&!!el.delegate?.checked
      if(data.name===m.name&&data.role===m.role&&data.finance===m.finance&&data.delegate===m.delegate)return warn('Nie wprowadzono zmian.')
-     if((data.role!==m.role||data.finance!==m.finance||data.delegate!==m.delegate)&&!confirm('Zmienić uprawnienia użytkownika '+m.name+'? Rola · '+roles[data.role]+'. Koszty · '+(data.finance?'tak':'nie')+'. Zarządzanie doradcami · '+(data.delegate?'tak':'nie')+'.'))return
+     if((data.role!==m.role||data.finance!==m.finance||data.delegate!==m.delegate)&&!await CrmDialog.ask('Zmienić uprawnienia użytkownika '+m.name+'? Rola · '+roles[data.role]+'. Koszty · '+(data.finance?'tak':'nie')+'. Zarządzanie doradcami · '+(data.delegate?'tak':'nie')+'.'))return
     }
     busy=true;f.inert=true;warn('Zapisywanie…')
     try{

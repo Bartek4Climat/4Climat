@@ -226,12 +226,12 @@ const ServiceReminders=(()=>{
     if(!desk.manager||!setup())return
     const data={revision:desk.revision}
     if(cmd==='test'){
-     if(!confirm('Wysłać jedną przykładową wiadomość na kontakt@4climat.pl? Żaden klient jej nie otrzyma.'))return
+     if(!await CrmDialog.ask('Wysłać jedną przykładową wiadomość na kontakt@4climat.pl? Żaden klient jej nie otrzyma.'))return
      data.confirm_to='kontakt@4climat.pl'
     }
     if(cmd==='enable'){
      const n=rows.filter(d=>d.status==='ready'&&!d.attempt).length
-     if(!desk.can_enable||!confirm('Czy test dotarł do firmowej skrzynki i włączasz wysyłkę do klientów dla wszystkich zatwierdzonych systemów? Liczba obecnie gotowych przypomnień wynosi '+n+'.'))return
+     if(!desk.can_enable||!await CrmDialog.ask('Czy test dotarł do firmowej skrzynki i włączasz wysyłkę do klientów dla wszystkich zatwierdzonych systemów? Liczba obecnie gotowych przypomnień wynosi '+n+'.'))return
      data.confirmed=true
     }
     return load(cmd,null,data,({enable:'Wysyłka dla firmy włączona.',pause:'Wysyłka dla firmy wstrzymana.',verify:'Zlecono kontrolę bez wysyłania e-maila. Odśwież za minutę.',test:'Test na skrzynkę firmową czeka w kolejce. Odśwież za minutę.'})[cmd])
@@ -246,7 +246,7 @@ const ServiceReminders=(()=>{
      dlg.scrollTop=0;return
     }
     const gross=cmd==='price'?Number(whole)*100+Number(fraction.padEnd(2,'0')):d.catalog_cents
-    if(!confirm('Zapisać dla terminu '+date(d.due)+' kwotę „'+amount({gross_cents:gross})+'”? Zmiana obejmie również automatyczne przypomnienie.'))return
+    if(!await CrmDialog.ask('Zapisać dla terminu '+date(d.due)+' kwotę „'+amount({gross_cents:gross})+'”? Zmiana obejmie również automatyczne przypomnienie.'))return
     return load('price',d.id,{...data,gross,reset:cmd==='reset',price_revision:d.price_revision,category:d.category,units_in:d.units_in,units_out:d.units_out},'Zaktualizowano cenę i treść wiadomości.')
    }
    if((cmd==='eml'||cmd==='desktop'||cmd==='save')&&q('[name=rm-price]')&&q('[name=rm-price]').value!==q('[name=rm-price]').getAttribute('value')){
@@ -256,18 +256,18 @@ const ServiceReminders=(()=>{
     data.active=cmd==='save'
     data.days=data.active?Number(q('[name=rm-days]').value):d.days
     if(data.active){
-     if(!confirm('Potwierdzasz adres '+d.email+' i zgodę klienta na przypomnienia dla systemu '+d.system+'? Koszt przeglądu · '+amount(d)+'. Wyprzedzenie wynosi '+data.days+' dni.'))return
+     if(!await CrmDialog.ask('Potwierdzasz adres '+d.email+' i zgodę klienta na przypomnienia dla systemu '+d.system+'? Koszt przeglądu · '+amount(d)+'. Wyprzedzenie wynosi '+data.days+' dni.'))return
      data.confirmed=true
     }
     return load('save',d.id,data,data.active?'Zapisano ustawienia systemu.'+(desk.enabled?'':' Wysyłka dla firmy pozostaje wstrzymana.'):'Wyłączono automatyczne przypomnienia dla systemu.')
    }
    if(cmd==='eml'||cmd==='desktop'){
-    if(!d.my_draft&&!confirm('Przygotować ręczny szkic do '+d.email+'? Koszt przeglądu · '+amount(d)+'. CRM zablokuje automatyczną wysyłkę dla terminu '+date(d.due)+'.'))return
+    if(!d.my_draft&&!await CrmDialog.ask('Przygotować ręczny szkic do '+d.email+'? Koszt przeglądu · '+amount(d)+'. CRM zablokuje automatyczną wysyłkę dla terminu '+date(d.due)+'.'))return
     data.confirmed=true;data.expected_gross=d.gross_cents
     return load('draft',d.id,data,'Otwórz pobrany plik. Po wysłaniu wiadomości oznacz ją jako wysłaną.',cmd)
    }
-   if(cmd==='manual'&&confirm('Potwierdzasz, że wiadomość na ten termin została już wysłana ręcznie?'))return load(cmd,d.id,data,'Odnotowano ręczną wysyłkę.')
-   if(cmd==='release'&&confirm('Anulować szkic w CRM? Usuń również pobrany plik. Przypomnienie ponownie będzie podlegać automatycznym ustawieniom systemu.'))return load(cmd,d.id,data,'Anulowano szkic w CRM.')
+   if(cmd==='manual'&&await CrmDialog.ask('Potwierdzasz, że wiadomość na ten termin została już wysłana ręcznie?'))return load(cmd,d.id,data,'Odnotowano ręczną wysyłkę.')
+   if(cmd==='release'&&await CrmDialog.ask('Anulować szkic w CRM? Usuń również pobrany plik. Przypomnienie ponownie będzie podlegać automatycznym ustawieniom systemu.'))return load(cmd,d.id,data,'Anulowano szkic w CRM.')
   }
   dlg.oncancel=ev=>{if(busy)ev.preventDefault()}
   dlg.onclose=()=>dlg.remove()

@@ -278,7 +278,7 @@ const Multi=(()=>{
    (prev?'<button data-queue '+(!ready?'disabled':'')+'>Odłóż zestaw i dobierz kolejny</button>':'')
    if(queued.length)el('.ms-choice').insertAdjacentHTML('beforeend','<section class="ms-queue"><h3>Gotowe do porównania · '+queued.length+'</h3>'+queued.map((v,i)=>'<p>'+esc(v.multiSet.map(t=>t.multi.kod).join(' + '))+' <button data-drop="'+i+'">Usuń zestaw</button></p>').join('')+'<button data-finish-batch>Użyj tylko gotowych ('+queued.length+')</button></section>')
   }
-  dlg.oncancel=e=>{if(queued.length&&!confirm('Odrzucić odłożone zestawy?'))e.preventDefault()}
+  dlg.oncancel=e=>{if(queued.length){e.preventDefault();CrmDialog.ask('Odrzucić odłożone zestawy?').then(ok=>{if(ok)dlg.close()})}}
   dlg.oninput=e=>{
    e.stopPropagation()
    if(e.target.dataset.finish!=null){
@@ -290,7 +290,7 @@ const Multi=(()=>{
    if(e.target===search){page=0;render()}
   }
   dlg.onchange=e=>{e.stopPropagation();if(e.target===brand){page=0;render()}}
-  dlg.onclick=e=>{
+  dlg.onclick=async e=>{
    e.stopPropagation()
    const b=e.target.closest('button');if(!b)return
    const d=b.dataset
@@ -307,12 +307,12 @@ const Multi=(()=>{
     detail.showModal();return
    }
    if('close'in d){
-    if(!queued.length||confirm('Odrzucić odłożone zestawy?'))dlg.close()
+    if(!queued.length||await CrmDialog.ask('Odrzucić odłożone zestawy?'))dlg.close()
     return
    }
    if('drop'in d){queued.splice(Number(d.drop),1);render();return}
    if('finishBatch'in d&&queued.length){
-    if(!o||confirm('Pominąć bieżący zestaw i użyć tylko odłożonych?'))finish()
+    if(!o||await CrmDialog.ask('Pominąć bieżący zestaw i użyć tylko odłożonych?'))finish()
     return
    }
    if('apply'in d||'queue'in d){
@@ -326,7 +326,7 @@ const Multi=(()=>{
    else{
     page=0
     if(d.unit){const p=rows.find(x=>x.id===d.unit);if(p.out){o={...p};if(indoorSeed&&sameBrand(o,indoorSeed)&&available(o,0))units.push({...indoorSeed});indoorSeed=null}else if(available(o,units.length))units.push({...p,room:rooms[units.length]||''});search.value=''}
-    if('reset'in d){if(units.length&&!confirm('Zmiana agregatu wyczyści listę wybranych jednostek. Kontynuować?'))return;reset()}
+    if('reset'in d){if(units.length&&!await CrmDialog.ask('Zmiana agregatu wyczyści listę wybranych jednostek. Kontynuować?'))return;reset()}
     if('remove'in d)units.splice(+d.remove,1)
    }
    render()
@@ -1221,7 +1221,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
    else{b.opis=data.description.trim();b.specs.catalog_number=b.kod;b.specs.typ_jednostki=b.typ;b.specs.confirmed_color=b.color}
    if(copy&&p.specs)for(const k of ['ech2o','monoblok','bez_zasobnika','foto_przyblizone'])if(typeof p.specs[k]==='boolean')b.specs[k]=p.specs[k]
    if(db.catalogRows.some(x=>x.key!==key&&x.t===t&&C.norm(x.p.marka)===C.norm(b.marka)&&C.norm(C.code(x.p))===C.norm(b.kod)&&!x.p.archived)){
-    if(!confirm('Ten kod występuje już u tego producenta. Sprawdź kolor, pojemność i konfigurację. Zapisać osobny wariant?'))return
+    if(!await CrmDialog.ask('Ten kod występuje już u tego producenta. Sprawdź kolor, pojemność i konfigurację. Zapisać osobny wariant?'))return
    }
    let upload
    if(data.photo?.size)upload=await encodePicture(data.photo)
@@ -1229,7 +1229,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
     await db.productPhotos?.([p])
     const src=C.src(p)
     if(src.startsWith('data:image/'))upload=await encodePicture(await (await fetch(src)).blob())
-    else if(src&&!confirm('Skopiować produkt bez zdjęcia zewnętrznego?'))return
+    else if(src&&!await CrmDialog.ask('Skopiować produkt bez zdjęcia zewnętrznego?'))return
    }
    if(upload)b.imageKey='img-'+crypto.randomUUID()
    return [C.change(db,key,b,upload)]
@@ -1300,7 +1300,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
     if((!gross&&(raw||!optional))||gross>999999.99)fail('Podaj dodatnią cenę brutto z dokładnością do grosza.')
     const cents=gross==null?null:Math.round(gross*100)
     if(cents===value){dlg.close();return}
-    if(!confirm('Zapisać stawkę przeglądu dla zespołu? Zmiana obejmie również przyszłe przypomnienia.'))return
+    if(!await CrmDialog.ask('Zapisać stawkę przeglądu dla zespołu? Zmiana obejmie również przyszłe przypomnienia.'))return
     await CrmSettings.setReviewPrice(db,key,cents,revision)
     if(!dlg.isConnected)return
     dlg.close();services();message('Zapisano cenę przeglądu w cenniku i ustawieniach firmy.')
@@ -1343,10 +1343,10 @@ function splitCatalogue(root,db,esc,pick,productKey){
  function editRule({key,brand,group,number,body:b}){
   const attr='type="number" min="0" max="99.99" step="0.01"'
   modal(brand+' · '+group,'<p>Zmiana obejmie '+number+' produktów. Aby wyłączyć promocję, wyczyść jej trzy pola.</p>'+input('discount','Rabat standardowy (%)',b.discount,attr+' required')+
-   box('Promocja opcjonalna',input('promo','Łączny rabat promocyjny (%)',b.promo,attr)+input('start','Od',b.start,'type="date"')+input('end','Do włącznie',b.end,'type="date"')),'Zapisz warunki',d=>{
+   box('Promocja opcjonalna',input('promo','Łączny rabat promocyjny (%)',b.promo,attr)+input('start','Od',b.start,'type="date"')+input('end','Do włącznie',b.end,'type="date"')),'Zapisz warunki',async d=>{
     const discount=+d.discount,promo=d.promo===''?null:+d.promo
     if((d.start||d.end||promo!==null)&&(!d.start||!d.end||d.start>d.end||promo===null||promo<=discount))fail('Podaj obie daty i promocyjny rabat wyższy od standardowego.')
-    if(!confirm('Zapisać rabat '+C.num(discount)+'% dla '+brand+' · '+group+(promo!=null?' oraz promocję '+C.num(promo)+'%':'')+'?'))return
+    if(!await CrmDialog.ask('Zapisać rabat '+C.num(discount)+'% dla '+brand+' · '+group+(promo!=null?' oraz promocję '+C.num(promo)+'%':'')+'?'))return
     return [C.change(db,key,{discount,promo,start:d.start,end:d.end})]
    })
  }
@@ -1367,7 +1367,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
      (result.batch.length?'<button class="cx-main" type="button" data-apply>Potwierdź zmianę cen · '+result.batch.length+'</button>':'')
     const submit=el('[data-apply]')
     if(submit)submit.onclick=async()=>{
-     if(!confirm('Zmienić ceny katalogowe netto dla '+result.batch.length+' produktów? Zapisane wersje ofert zachowają swoje ceny.'))return
+     if(!await CrmDialog.ask('Zmienić ceny katalogowe netto dla '+result.batch.length+' produktów? Zapisane wersje ofert zachowają swoje ceny.'))return
      submit.disabled=file.disabled=true
      try{await C.commit(db,result.batch);switchTo('import');message('Zaktualizowano ceny · '+result.batch.length)}
      catch{message('Brak potwierdzenia importu. Odśwież katalog i sprawdź wersje cen.',true);file.disabled=false}
@@ -1469,10 +1469,13 @@ function caseStore(data,write){
    const saved=await write(table,row,null)
    if((table==='investments'||table==='events'||table==='actions'&&row.kind==='Zadanie')&&saved?.id===row.id)Object.assign(row,saved)
    db[table].unshift(row)
+   if(row.kind==='Zadanie')window.dispatchEvent(new Event('crm-work-changed'))
  }
  db.update=async(table,row,patch)=>{
    const saved=await write(table,row,patch)
+   const task=row.kind==='Zadanie'||patch.kind==='Zadanie'
    Object.assign(row,patch,(table==='investments'||table==='actions')&&saved?.id===row.id?saved:{})
+   if(task)window.dispatchEvent(new Event('crm-work-changed'))
  }
  return db
 }
@@ -1665,7 +1668,7 @@ const JobResult=(()=>{
   const jobName=i=>[db.clients.find(c=>c.id===i.client_id)?.name,i.title,i.address].filter(Boolean).join(' · ')
   const heading='<div class="cx-row"><h2>Wynik inwestycji</h2>'+button('close','Zamknij')+'</div><small>'+esc(jobName(x))+' · prywatne · kwoty netto w zł</small>'
   let data,defaults,editing=null,dirty=false,changed=false,busy=false
-  const close=()=>{if(!busy&&(!(dirty||changed)||confirm('Zamknąć bez zapisywania wprowadzonych zmian?')))dlg.close()}
+  const close=async()=>{if(!busy&&(!(dirty||changed)||await CrmDialog.ask('Zamknąć bez zapisywania wprowadzonych zmian?')))dlg.close()}
   dlg.onclose=()=>dlg.remove()
   dlg.oncancel=e=>{e.preventDefault();close()}
   dlg.innerHTML=heading+'<p>Wczytywanie rozliczenia…</p>'
@@ -1793,7 +1796,7 @@ const JobResult=(()=>{
    else{changed=true;left()}
   }
   dlg.onchange=e=>e.stopPropagation()
-  dlg.onclick=e=>{
+  dlg.onclick=async e=>{
    e.stopPropagation()
    const b=e.target.closest('button[data-fin]')
    if(!b||busy)return
@@ -1804,7 +1807,7 @@ const JobResult=(()=>{
     if(f.gear_plan.value==='')return report('Uzupełnij planowany zakup sprzętu.',true)
     f.gear_actual.value=f.gear_plan.value;dirty=true;balance()
    }
-   if(k==='resetPlan'&&confirm('Wstawić sprzedaż i zakup sprzętu z aktualnego wariantu? Rzeczywiste koszty pozostaną bez zmian.')){
+   if(k==='resetPlan'&&await CrmDialog.ask('Wstawić sprzedaż i zakup sprzętu z aktualnego wariantu? Rzeczywiste koszty pozostaną bez zmian.')){
     const p=defaults.base
     source={offer:p.offer,variant:p.variant}
     f.sale_plan.value=show(p.sale_plan);f.gear_plan.value=show(p.gear_plan);dirty=true;balance()
@@ -1812,12 +1815,12 @@ const JobResult=(()=>{
    if(k==='add')renderInvoice()
    if(k==='edit')renderInvoice(data.bills[i])
    if(k==='pdf'){const {id,revision}=data.bills[i];return send('pdf',{id,revision})}
-   if(k==='cancel'&&(!changed||confirm('Odrzucić zmiany faktury?')))home()
+   if(k==='cancel'&&(!changed||await CrmDialog.ask('Odrzucić zmiany faktury?')))home()
    if(k==='split'){addRow();left();changed=true}
    if(k==='remove'){b.closest('.fin-share').remove();left();changed=true}
-   if(k==='void'&&confirm('Anulować fakturę we wszystkich przypisanych inwestycjach? Dokument pozostanie w historii.'))send('void',{id:editing.id,revision:editing.revision})
+   if(k==='void'&&await CrmDialog.ask('Anulować fakturę we wszystkich przypisanych inwestycjach? Dokument pozostanie w historii.'))send('void',{id:editing.id,revision:editing.revision})
   }
-  dlg.onsubmit=e=>{
+  dlg.onsubmit=async e=>{
    e.preventDefault();e.stopPropagation()
    if(busy)return
    if(e.target===main){
@@ -1829,7 +1832,7 @@ const JobResult=(()=>{
    const rows=all('.fin-share').map(r=>[r.querySelector('select').value,r.querySelector('input').value])
    const shares=allocation(rows,total)
    if(!number||!shares)return report('Sprawdź numer, różne inwestycje, dodatnie części oraz sumę kwot netto.',true)
-   if((rows.length>1||Object.keys(editing.shares||{}).length>1)&&!confirm('Zatwierdzić podział faktury we wszystkich wskazanych inwestycjach?'))return
+   if((rows.length>1||Object.keys(editing.shares||{}).length>1)&&!await CrmDialog.ask('Zatwierdzić podział faktury we wszystkich wskazanych inwestycjach?'))return
    if(fields.due_on.value&&fields.due_on.value<fields.issued.value)return report('Termin płatności nie może poprzedzać wystawienia faktury.',true)
    return send('bill',{due_on:fields.due_on.value||null,id:editing.id,revision:editing.revision,number,contractor:fields.contractor.value,issued:fields.issued.value,paid:fields.paid.checked,total,shares})
   }
@@ -2434,11 +2437,20 @@ function planPage(page,ctx,base){
   const group=state.status||'open'
   const list=pool.filter(t=>group==='open'?!t.a.done:t.status===group)
   if(group==='closed')list.reverse()
+  const focused=state.focus?list.findIndex(t=>t.a.kind==='Zadanie'&&t.a.id===state.focus.task&&
+    (state.focus.source==='project'?t.source==='client':['personal','worker','team'].includes(t.source))):-1
+  state.focus=null
+  if(focused>=0)state.limit=Math.max(state.limit,focused+1)
   const labels={open:'Otwarte',...statuses}
   view.innerHTML='<div class="plan-counts">'+Object.entries(labels).map(([k,label])=>'<button data-plan-group="'+k+'" aria-pressed="'+(k===group)+'">'+label+'<b>'+counts[k]+'</b></button>').join('')+'</div>'+
     '<article class="plan-board"><div class="cx-row"><h2>'+labels[group]+' <em>'+list.length+'</em></h2><small>'+(group==='closed'?'Według terminu, od najnowszych':'Według terminu, od najwcześniejszych')+'</small></div>'+
     (list.slice(0,state.limit).map(line).join('')||'<p class="cx-empty">Brak działań dla wybranych filtrów.</p>')+
     (list.length>state.limit?'<button data-next-plan>Pokaż więcej ('+(list.length-state.limit)+')</button>':'')+'</article>'
+  if(focused>=0){
+   const el=view.querySelectorAll('.plan-row')[focused]
+   el.dataset.taskFocus='';el.tabIndex=-1
+   requestAnimationFrame(()=>{if(el.isConnected){el.focus({preventScroll:true});el.scrollIntoView({block:'center'})}})
+  }
   view.querySelectorAll('[data-plan-group]').forEach(b=>b.onclick=()=>{state.status=b.dataset.planGroup;state.limit=30;draw()})
   const more=view.querySelector('[data-next-plan]')
   if(more)more.onclick=()=>{state.limit+=30;draw()}
@@ -3488,7 +3500,7 @@ function reasonDialog(dlg,x,esc,button){
 }
 async function salesTransition(root,db,x,stage,esc,button){
  const issue=investmentStageIssue(db,x,stage)
- if(issue){alert(issue);return false}
+ if(issue){CrmDialog.notice(issue);return false}
  if(stage===x.stage&&stage!=='Utracona')return false
  const loss=stage==='Utracona'?await reasonDialog(root.querySelector('dialog'),x,esc,button):{loss_reason:null,loss_note:null}
  if(!loss)return false
@@ -3498,7 +3510,7 @@ async function salesTransition(root,db,x,stage,esc,button){
   if(loss.loss_reason)patch.loss_log=[...(x.loss_log||[]),{recorded_at:new Date().toISOString(),reason:loss.loss_reason,note:loss.loss_note}]
  }
  try{await db.update('investments',x,patch);return true}
- catch(e){alert(investmentError(e));return false}
+ catch(e){CrmDialog.notice(investmentError(e));return false}
 }
 function salesLossInfo(x,esc,button){
  const history=x.loss_log||[]
@@ -5691,7 +5703,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  editor.ondrop=e=>e.preventDefault()
  editor.onpaste=e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))}
  editor.onclick=e=>{if(e.target.closest('a'))e.preventDefault()}
- form.querySelector('[data-restore]').onclick=()=>{if(confirm('Przywrócić domyślny wstęp?')){editedIntro=false;update('intro')}}
+ form.querySelector('[data-restore]').onclick=async()=>{if(await CrmDialog.ask('Przywrócić domyślny wstęp?')){editedIntro=false;update('intro')}}
  form.querySelectorAll('[data-format]').forEach(btn=>btn.onmousedown=e=>{
   e.preventDefault()
   const node=window.getSelection()?.anchorNode
@@ -5734,10 +5746,10 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    return '<div class="mail-file"><div style="flex:1;overflow-wrap:anywhere"><b>'+esc(label)+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+assign+
     (doc||offer||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>'
   }).join('')+'<p>Załączniki i zdjęcia w treści · '+(total/1048576).toFixed(2)+' / 15 MB</p>'
-  list.querySelectorAll('[data-primary]').forEach(btn=>btn.onclick=()=>{
+  list.querySelectorAll('[data-primary]').forEach(btn=>btn.onclick=async()=>{
    const selected=files[+btn.dataset.primary],record=records()[+btn.dataset.forOffer]
    if(!record||!missingOffers().includes(record)||selected.offer)return
-   if(!confirm('Użyć „'+selected.file.name+'” jako oferty '+record.title+'? Sprawdź numer, wersję i klienta w podglądzie.'))return
+   if(!await CrmDialog.ask('Użyć „'+selected.file.name+'” jako oferty '+record.title+'? Sprawdź numer, wersję i klienta w podglądzie.'))return
    selected.offer=record;selected.manual=true
    pdfNotes.delete(record)
    error.textContent=''
@@ -5806,12 +5818,12 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
      'Temat: '+subject,'Pliki: '+packet.files.map(f=>f.name).join(', '),
      from.box==='personal'?'Korespondencja będzie prywatna.':'Wiadomość będzie dostępna dla zespołu.',
      'CRM zapisze wysyłkę i zaktualizuje status oferty.'].filter(Boolean).join('\n')
-    if(!confirm(note))return
+    if(!await CrmDialog.ask(note))return
     inFlight=true;error.textContent='Wysyłam ofertę…'
     try{
      const status=await extras.direct(packet,from,mailId)
      if(!form.isConnected)return
-     dlg.close();alert(status);extras.refresh()
+     dlg.close();CrmDialog.notice(status);extras.refresh()
     }catch(e){error.textContent=CrmMailbox.explain(e?.message&&['client','offer','auth','address','rejected','input','file','sent','login'].includes(e.message)?e:Error('uncertain'))}
     finally{inFlight=false}
     return
@@ -6071,7 +6083,7 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  }
  openQuote(root,db,c,x,null,back,esc,seed)
 }
-function openQuote(root,db,c,x,record,back,esc,seed,resume){
+async function openQuote(root,db,c,x,record,back,esc,seed,resume){
 
 
  if(db.catalogStates&&db.catalogDay!==Catalog.date())Catalog.refresh(db)
@@ -6119,7 +6131,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   area.inert=true
   try{
    if(await flush())return true
-   if(!confirm('Nie udało się zapisać szkicu. Opuścić kreator i utracić niezapisane zmiany?'))return false
+   if(!await CrmDialog.ask('Nie udało się zapisać szkicu. Opuścić kreator i utracić niezapisane zmiany?'))return false
    clearTimeout(timer)
    return true
   }finally{area.inert=false}
@@ -6130,7 +6142,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
  const catalogue=db.catalogue||(db.team?[]:Q.sample).map(row=>db.splits?.length&&row[0]==='Split'?['Demo']:row).concat((db.splits||[]).map(p=>['Split',p.marka,Q.productName(p),+p.cena_kat,tariff(p),photoFor(p),p.link,p])).filter(r=>!pumps.length||r[0]!=='Pompa ciepła').concat(pumps.map(p=>['Pompa ciepła',p.marka,Pumps.name(p),+p.cena_kat,6,photoFor(p),p.link,p]))
  const draftKey='4c-quote-'+c.id+'-'+x.id
  if(!record&&db.demo){
-  try{const saved=JSON.parse(localStorage.getItem(draftKey));if(saved&&confirm('Wczytać zapisany szkic tej inwestycji?'))q=withQuoteDescriptions(saved,currentCatalog)}catch{}
+  try{const saved=JSON.parse(localStorage.getItem(draftKey));if(saved&&await CrmDialog.ask('Wczytać zapisany szkic tej inwestycji?'))q=withQuoteDescriptions(saved,currentCatalog)}catch{}
  }
  const selected=()=>q.variants[index]
  const number=()=>record&&locked?record.title:db.drafts?'Szkic · v'+q.version:'WYC-'+q.series.slice(0,8).toUpperCase()+' / v'+q.version
@@ -6263,7 +6275,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   if(!preview){db.showPhotos?.(root);root.querySelector('form').onsubmit=e=>e.preventDefault();recalc()}
  }
  function warn(msg){const p=root.querySelector('[role=alert]');p.textContent=msg;p.scrollIntoView({block:'center'})}
- function valid(){
+ async function valid(){
   for(const [i,v] of q.variants.entries()){
    if(v.systems.some(s=>s.items.some(t=>t.multi)&&(!s.multiWarranty?.trim()||!s.multiService?.trim()))){
     index=i;preview=false;draw()
@@ -6290,7 +6302,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
     const notice=s.type==='Pompa ciepła'&&Pumps.warning(s)
     return notice?v.name+' · system '+(i+1)+' · '+notice:''
    }).filter(Boolean))
-   if(warnings.length&&!confirm(warnings.join('\n')+'\nCzy dodatkowe elementy są celowe?'))return false
+   if(warnings.length&&!await CrmDialog.ask(warnings.join('\n')+'\nCzy dodatkowe elementy są celowe?'))return false
   }
   return !msg
  }
@@ -6324,7 +6336,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    recalc()
   }
  }
- function change(e){
+ async function change(e){
   const el=e.target
   if(el.hasAttribute('data-vat')){q.vat=Number(el.value);return recalc()}
   if(el.hasAttribute('data-details')){q.details=el.checked;schedule();return}
@@ -6339,7 +6351,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   }
   if(el.hasAttribute('data-rate')){
    const oldLimit=Q.rates[s.rate][2]
-   if(oldLimit&&s.length>oldLimit&&!Q.rates[n][2]&&!confirm('Zmiana usunie automatyczną dopłatę za trasę. Dodatkowe prace możesz dodać z cennika. Kontynuować?'))return draw()
+   if(oldLimit&&s.length>oldLimit&&!Q.rates[n][2]&&!await CrmDialog.ask('Zmiana usunie automatyczną dopłatę za trasę. Dodatkowe prace możesz dodać z cennika. Kontynuować?'))return draw()
    if(!oldLimit||s.length<=oldLimit)s.length=Q.rates[n][2]
    s.rate=n
   }
@@ -6433,16 +6445,16 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    apply([choice.dataset.choice])
   }
   get('[data-batch]').onclick=()=>apply([...chosen])
-  function apply(ids){
+  async function apply(ids){
    if(!ids.length)return
    const conflict=ids.map(id=>catalogue[id]?.[7]).find(p=>p?.hp&&p.specs?.typ==='Nie oferować')
-   if(conflict){alert(conflict.specs.opis);return}
+   if(conflict){CrmDialog.notice(conflict.specs.opis);return}
    const base=selected(),pos=base.systems.indexOf(s),template=structuredClone(base)
    const devices=s.items.flatMap((it,k)=>it.device?[k]:[])
    const replace=swap?j:(hp||ids.length>1)&&['Split','Pompa ciepła'].includes(s.type)&&devices.length===1?devices[0]:null
-   if(hp&&s.items.some(t=>t.component)&&!confirm('Wybrane ręcznie komponenty pozostaną w wycenie. Sprawdź ich zgodność z każdym nowym modelem. Kontynuować?'))return
-   if(!swap&&replace!=null&&!confirm('Zastąpić dotychczasowe urządzenie wybranymi modelami? Pierwszy trafi do bieżącego wariantu.'))return
-   if(s.type==='Split'&&s.rate<=2&&s.length>Q.rates[s.rate][2]&&ids.some(id=>catalogue[id][4]===6)&&!confirm('Model wymaga wyceny indywidualnej. Uwzględnij w niej dopłatę za trasę. Kontynuować?'))return
+   if(hp&&s.items.some(t=>t.component)&&!await CrmDialog.ask('Wybrane ręcznie komponenty pozostaną w wycenie. Sprawdź ich zgodność z każdym nowym modelem. Kontynuować?'))return
+   if(!swap&&replace!=null&&!await CrmDialog.ask('Zastąpić dotychczasowe urządzenie wybranymi modelami? Pierwszy trafi do bieżącego wariantu.'))return
+   if(s.type==='Split'&&s.rate<=2&&s.length>Q.rates[s.rate][2]&&ids.some(id=>catalogue[id][4]===6)&&!await CrmDialog.ask('Model wymaga wyceny indywidualnej. Uwzględnij w niej dopłatę za trasę. Kontynuować?'))return
    const names=new Set(q.variants.map(v=>v.name))
    let serial=q.variants.length+1
    ids.forEach((id,k)=>{
@@ -6578,7 +6590,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   }
   if(op==='multi'){
    const s=v.systems[i]
-   if(s.items.some(t=>t.device&&!t.multi)&&!confirm('Zastosowanie zestawu zastąpi ręcznie wpisane urządzenia. Prace dodatkowe pozostaną.'))return
+   if(s.items.some(t=>t.device&&!t.multi)&&!await CrmDialog.ask('Zastosowanie zestawu zastąpi ręcznie wpisane urządzenia. Prace dodatkowe pozostaną.'))return
    return Multi.show(root,db,esc,(first,others)=>applySets(v,i,first,others),s)
   }
   if(op==='services'){
@@ -6600,7 +6612,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
      const idx=+input.dataset.work
      const priceInput=dlg.querySelector('[data-price="'+idx+'"]')
      if(priceInput&&!+priceInput.value){priceInput.required=true;priceInput.reportValidity();priceInput.oninput=()=>priceInput.required=false;return}
-     if(idx<3&&Q.rates[s.rate][2]&&s.length>Q.rates[s.rate][2]){alert('Dodatkowe metry są już uwzględnione w długości trasy.');return}
+     if(idx<3&&Q.rates[s.rate][2]&&s.length>Q.rates[s.rate][2]){CrmDialog.notice('Dodatkowe metry są już uwzględnione w długości trasy.');return}
     }
     for(const input of chosen){
      const [name,base,u]=Q.extras[input.dataset.work]
@@ -6617,7 +6629,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   if(op==='pickDevice')return pickDevice(v.systems[i],j)
   if(op==='back'){
    if(db.drafts&&!locked){if(await flush())back();return}
-   if(!locked&&!confirm('Wrócić do karty bez zapisywania bieżących zmian?'))return
+   if(!locked&&!await CrmDialog.ask('Wrócić do karty bez zapisywania bieżących zmian?'))return
    return back()
   }
   if(op==='print')return window.print()
@@ -6634,7 +6646,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    if(!b.isConnected)return
   }
   if(op==='save'||op==='savePdf'){
-   if(!valid())return
+   if(!await valid())return
    busy=true;b.disabled=true;root.querySelector('.quote').inert=true;root.querySelector('[role=status]').textContent='Zapisywanie…'
    try{
     if(!await flush())throw Error("draft")
@@ -6662,7 +6674,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
       const latest=(await db.drafts.list(x.id)).find(d=>d.series===q.series)
       if(!root.isConnected)return
       if(latest){
-       if(confirm('Masz już szkic tej oferty. Wznowić go i zachować dotychczasowe zmiany?'))openQuote(root,db,c,x,null,back,esc,null,latest)
+       if(await CrmDialog.ask('Masz już szkic tej oferty. Wznowić go i zachować dotychczasowe zmiany?'))openQuote(root,db,c,x,null,back,esc,null,latest)
        return
       }
      }catch{warn('Nie udało się sprawdzić, czy ta oferta ma już szkic. Spróbuj ponownie.');return}
@@ -6672,7 +6684,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
     q.version=1+Math.max(...db.actions.filter(a=>a.quote?.series===q.series).map(a=>a.quote.version))
     delete q.draftToken;baseline="";token=null;q.date=localDay();locked=false;preview=false
   }
-  if(op==='view'){if(!preview&&!valid())return;preview=!preview}
+  if(op==='view'){if(!preview&&!await valid())return;preview=!preview}
   if(op==='jump'||op==='variant')index=i
   if(op==='nextSplit'){
    v.systems.push(Q.system('Split'))
@@ -6687,8 +6699,8 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
    next.caption='';next.name='Wariant '+(q.variants.length+1)
    index=q.variants.push(next)-1
   }
-  if(op==='del'&&confirm('Usunąć ten wariant?')){q.variants.splice(index,1);index=0}
-  if(op==='delSys'&&confirm('Usunąć system z pozycjami?'))v.systems.splice(i,1)
+  if(op==='del'&&await CrmDialog.ask('Usunąć ten wariant?')){q.variants.splice(index,1);index=0}
+  if(op==='delSys'&&await CrmDialog.ask('Usunąć system z pozycjami?'))v.systems.splice(i,1)
   if(op==='delItem')v.systems[i].items.splice(j,1)
   if(op==='manual'||op==='device'){
    const s=v.systems[i]
@@ -6722,7 +6734,7 @@ function openQuote(root,db,c,x,record,back,esc,seed,resume){
   }else v.systems.push(s)
   if(seed.ventProduct){
    if(!seed.ventProduct.device){s.rate=7;s.install=0}
-   CrmVent.add(s,seed.ventProduct)
+   await CrmVent.add(s,seed.ventProduct)
   }
   else if(seed.component){s.rate=7;s.install=0;Parts.add(s,seed)}
   else if(seed.multiSet)applyMulti(s,seed)
@@ -6989,6 +7001,7 @@ function caseWorkspace(root,db){
   let timedAgenda
   if(typeof crmNavigation!=='undefined')crmNavigation.select(page==='Karta'&&selected?'Karta inwestycji':page)
   if(['Lejek sprzedaży','Kalendarz','Zadania','Podwykonawcy','Serwis'].includes(page)){
+   if(page==='Zadania'&&productKey?.task)Object.assign(planner.tasks,planState().tasks,{focus:productKey})
    operationsPage(page,{root,db,esc,button,stages,line,latest,update,render,schedule,pipeline,planner})
    if(page==='Zadania')refreshAgenda(pending([...db.actions,...serviceAgenda(db),...installationAgenda(db),...(db.events||[])]),new Date())
    if(error){const msg=document.createElement('p');msg.setAttribute('role','alert');msg.textContent=error;root.querySelector('.ops-view')?.prepend(msg);error=''}
@@ -7413,8 +7426,8 @@ function caseWorkspace(root,db){
    return
   }
   if(cmd==='reminders'){
-   if(page==='Karta'&&db.share&&!db.manageCrews&&client?.owner_id!==db.calendarOwner)return alert('Przypomnieniami e-mail tego klienta zarządza opiekun lub kierownictwo.')
-   if(typeof ServiceReminders==='undefined')return alert('Odśwież CRM, aby wczytać przypomnienia.')
+   if(page==='Karta'&&db.share&&!db.manageCrews&&client?.owner_id!==db.calendarOwner)return CrmDialog.notice('Przypomnieniami e-mail tego klienta zarządza opiekun lub kierownictwo.')
+   if(typeof ServiceReminders==='undefined')return CrmDialog.notice('Odśwież CRM, aby wczytać przypomnienia.')
    return ServiceReminders.open(root,db,key,page==='Karta'?{id:client.id,jobs:cases().filter(i=>!selected||i.id===selected).map(i=>i.id)}:null)
   }
   let mailRows=db.catalogRows
@@ -7433,13 +7446,13 @@ function caseWorkspace(root,db){
      if(vent.length)mailRows=(db.catalogRows||[]).concat(vent.map(p=>({p,key:'vent|'+p.id})))
     }
    }catch{
-    if(b.isConnected)alert(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
+    if(b.isConnected)CrmDialog.notice(protocol?'Nie udało się pobrać czcionek protokołu. Spróbuj ponownie.':'Nie udało się pobrać zdjęć do wiadomości. Spróbuj ponownie.')
     return
    }finally{b.disabled=false;b.removeAttribute('aria-busy');b.replaceChildren(...nodes)}
    if(!b.isConnected)return
   }
   if(cmd==='protocol'){
-   if(typeof ServiceProtocol==='undefined')return alert('Nie wczytano modułu protokołów. Odśwież CRM.')
+   if(typeof ServiceProtocol==='undefined')return CrmDialog.notice('Nie wczytano modułu protokołów. Odśwież CRM.')
    const scope=page==='Karta'?cases().filter(i=>!selected||i.id===selected).map(i=>i.id):null
    return ServiceProtocol.open(root,db,key,scope)
   }
@@ -7513,11 +7526,11 @@ function caseWorkspace(root,db){
      if(!b.isConnected)return
     }
     const pdf=await automaticOfferPdf(a,esc,Parts.rows(db),()=>b.isConnected,n=>missing=n,undefined,quoteCatalog(db.catalogRows))
-    if(!b.isConnected||missing&&!confirm('Pominięte grafiki · '+missing+'. Pobrać dokument bez tych grafik?'))return
+    if(!b.isConnected||missing&&!await CrmDialog.ask('Pominięte grafiki · '+missing+'. Pobrać dokument bez tych grafik?'))return
     const link=document.createElement('a')
     link.href=URL.createObjectURL(pdf);link.download=pdf.name;link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-   }catch{if(b.isConnected)alert('Nie udało się utworzyć PDF. Otwórz podgląd i wybierz „Drukuj / Zapisz PDF”.')}
+   }catch{if(b.isConnected)CrmDialog.notice('Nie udało się utworzyć PDF. Otwórz podgląd i wybierz „Drukuj / Zapisz PDF”.')}
    finally{b.disabled=false;b.textContent=label}
    return
   }
@@ -7612,7 +7625,7 @@ function caseWorkspace(root,db){
   if(e.target.hasAttribute('data-filter')){selected=e.target.value;render()}
   if(e.target.hasAttribute('data-stage')){
    const x=current(),stage=e.target.value,issue=investmentStageIssue(db,x,stage)
-   if(busy||issue){e.target.value=x.stage;if(issue)alert(issue);return}
+   if(busy||issue){e.target.value=x.stage;if(issue)CrmDialog.notice(issue);return}
    e.target.disabled=true
    switchStage(x,stage)
   }
@@ -7640,6 +7653,11 @@ async function followNotification(row){
    active='Ustawienia';workspace.navigate(active)
    main.querySelector('[data-section=notifications]')?.click()
    result=true;return
+  }
+  if(row.task){
+   await loadTeam(row)
+   if(session&&workspace)result=main.querySelector('[data-task-focus]')?true:'gone'
+   return
   }
   if(row.mail){active='Poczta';workspace.navigate(active,row);result=true;return}
   await loadTeam(row)
@@ -7767,7 +7785,9 @@ async function loadTeam(target=null){
  db.materials=CrmMaterials.connect(request,()=>session?.user?.id===user.id&&workspace===owner)
  workspace=caseWorkspace(main,db)
  const owner=workspace
- if(target){
+ if(target?.task){
+  active='Zadania';workspace.navigate(active,target)
+ }else if(target){
   active='Klienci'
   const job=target.investment&&db.investments.find(x=>x.id===target.investment&&x.client_id===target.client)
   workspace.open(target.client,job?.id||'',target.section)

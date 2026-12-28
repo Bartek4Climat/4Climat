@@ -50,7 +50,7 @@ const CrmVent=(()=>{
   }
   return ''
  }
- function add(s,p){
+ async function add(s,p){
   if(blocked(p)||s.type!=='Rekuperacja')return 'Pozycja niedostępna.'
   if(!p.device&&conflict(p,unit(s)))return compat(p)
   const existing=s.items.find(t=>t.vent?.id===p.id)
@@ -58,7 +58,7 @@ const CrmVent=(()=>{
   if(p.device){
    const bad=s.items.find(t=>t.component&&t.vent&&conflict(t.vent,p))
    if(bad)return 'Najpierw usuń niezgodny osprzęt '+bad.code+'. '+compat(bad.vent)+'.'
-   if(s.items.some(i=>i.device)&&!confirm('Zastąpić centralę? Zgodny osprzęt i prace pozostaną.'))return 'Pozostawiono dotychczasowe urządzenie.'
+   if(s.items.some(i=>i.device)&&!await CrmDialog.ask('Zastąpić centralę? Zgodny osprzęt i prace pozostaną.'))return 'Pozostawiono dotychczasowe urządzenie.'
    s.items=s.items.filter(i=>!i.device)
   }
   const {id,brand,name,code,price,params,desc,fits,compat:target,note,validTo}=p
@@ -191,8 +191,8 @@ const CrmVent=(()=>{
      if(!b.isConnected||chosen!==p||blocked(p))return
      b.disabled=false
     }
-    const err=pick(p)
-    if(typeof err==='string'&&err)alert(err)
+    const err=await pick(p)
+    if(typeof err==='string'&&err)CrmDialog.notice(err)
    }
    if(get('[data-related]'))get('[data-related]').onclick=()=>{
     parts=true;reset();fit.value=p.id;brand.value=p.brand;render()
@@ -251,8 +251,8 @@ const CrmVent=(()=>{
   dlg.querySelector('button').onclick=()=>dlg.close()
   dlg.onclose=()=>dlg.remove()
   document.body.append(dlg);dlg.showModal()
-  panel(dlg.querySelector('section'),db,esc,p=>{
-   const error=add(s,p)
+  panel(dlg.querySelector('section'),db,esc,async p=>{
+   const error=await add(s,p)
    if(error)return error
    dlg.close();changed()
   },s,parts)

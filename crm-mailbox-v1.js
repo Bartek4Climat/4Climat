@@ -275,7 +275,7 @@ const CrmMailbox=(()=>{
    button('new').disabled=!account()||account()?.state!=='ready'||sending
   }
   el.unsaved=()=>sending||creation.open||composer.open&&dirty
-  el.prepareLeave=()=>!sending&&(!el.unsaved()||confirm(creation.open?'Porzucić dane nowego klienta?':'Porzucić niezapisane zmiany w wiadomości?'))
+  el.prepareLeave=async()=>!sending&&(!el.unsaved()||await CrmDialog.ask(creation.open?'Porzucić dane nowego klienta?':'Porzucić niezapisane zmiany w wiadomości?'))
   const card=()=>db.clients.find(c=>c.id===selection?.client&&!c.archived_at&&!c.merged_into)
   const blank=(txt,key='mail')=>`<div class="mb-empty">${icon(key)}<p>${esc(txt)}</p></div>`
   const syncStatus=bad=>{const s=get('.mb-live');s.classList.toggle('bad',!!bad);s.textContent=bad?'Brak synchronizacji':'Aktualizacja · '+stamp(new Date())}
@@ -699,12 +699,16 @@ const CrmMailbox=(()=>{
     else{body.focus();const range=doc.createRange();range.selectNodeContents(body);range.collapse(true);doc.getSelection().removeAllRanges();doc.getSelection().addRange(range)}
    }
    form.onmousedown=e=>{if(e.target.closest('[data-fmt]'))e.preventDefault()}
-   function format(cmd,val=null){
+   async function format(cmd,val=null){
     if(!ready)return
     const doc=frame.contentDocument
     doc.body.focus()
     if(cmd==='createLink'){
-     val=prompt('Wklej adres linku (https://…)')
+     const selection=doc.getSelection(), range=selection.rangeCount?selection.getRangeAt(0).cloneRange():null
+     val=await CrmDialog.link()
+     if(!frame.isConnected||frame.contentDocument!==doc)return
+     doc.body.focus()
+     if(range?.commonAncestorContainer.isConnected){selection.removeAllRanges();selection.addRange(range)}
      if(!val||!/^https?:\/\/\S+$/i.test(val))return
      if(doc.getSelection().isCollapsed){doc.execCommand('insertHTML',false,`<a href="${esc(val)}">${esc(val)}</a>`);changed();return}
     }
@@ -734,7 +738,7 @@ const CrmMailbox=(()=>{
     }catch{err.textContent='Wybierz zdjęcie PNG, JPG, WebP lub GIF do 7 MB.'}
    }
    const close=()=>{composer.close();dirty=false;composer.replaceChildren();if(refreshDue)silentRefresh()}
-   function cancel(){if(el.prepareLeave())close()}
+   async function cancel(){if(await el.prepareLeave())close()}
    composer.oncancel=e=>{e.preventDefault();cancel()}
    async function submit(draft){
     if(!ready||sending)return
@@ -751,8 +755,8 @@ const CrmMailbox=(()=>{
     }
     const crm={targets,offers}
     const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length,matchNote.textContent,offers.length?'Oznacz oferty jako wysłane: '+offers.length:''].filter(Boolean).join('\n')
-    if(!draft&&!confirm('Wysłać wiadomość?\n\n'+summary))return
-    if(draft&&from.box==='shared'&&!confirm('Zapisać w Szkicach konta kontakt@4climat.pl? Treść, załączniki oraz adresaci będą dostępni dla całego zespołu.'))return
+    if(!draft&&!await CrmDialog.ask('Wysłać wiadomość?\n\n'+summary))return
+    if(draft&&from.box==='shared'&&!await CrmDialog.ask('Zapisać w Szkicach konta kontakt@4climat.pl? Treść, załączniki oraz adresaci będą dostępni dla całego zespołu.'))return
     let submitted=false
     sending=true;form.inert=true;err.textContent=draft?'Zapisuję szkic…':'Przygotowuję wiadomość…'
     try{
@@ -827,7 +831,7 @@ const CrmMailbox=(()=>{
     if(!moveTargets().includes(dest))return
     const prompt='Przenieść wiadomość „'+(m.subject||'Bez tematu').slice(0,100)+'” do folderu „'+names[dest]+'”?'+
      (box==='shared'?'\nZmiana będzie widoczna dla całego zespołu.':'')
-    if(!confirm(prompt))return
+    if(!await CrmDialog.ask(prompt))return
    }
    busy(true);tell('')
    try{
@@ -992,7 +996,7 @@ const CrmMailbox=(()=>{
    if(cmd==='bindSave'&&selection){
     const id=get('.mb-binding select').value,c=clients.find(c=>c.id===id)
     if(!c)return tell('Wybierz klienta.',true)
-    if(!confirm('Powiązać wiadomość z kartą „'+c.name+'”?\n'+(box==='personal'?'Wpis widoczny tylko dla Ciebie.':'Temat będzie widoczny dla osób z dostępem do karty.')))return
+    if(!await CrmDialog.ask('Powiązać wiadomość z kartą „'+c.name+'”?\n'+(box==='personal'?'Wpis widoczny tylko dla Ciebie.':'Temat będzie widoczny dla osób z dostępem do karty.')))return
     const n=seq
     busy(true)
     try{

@@ -324,8 +324,8 @@ const ServiceDesk=(()=>{
   const sel=(k,label,list,v,attr='')=>'<label>'+e(label)+'<select name="'+k+'" '+attr+'>'+options(list,v)+'</select></label>'
   const area=(k,label,v,n,attr='')=>'<label>'+e(label)+'<textarea rows="3" name="'+k+'" maxlength="'+n+'" '+attr+'>'+e(v||'')+'</textarea></label>'
   const calendar=(k,label,v,extra='')=>input(k,label,v,0,extra,'date')
-  function cancel(){
-   if(!busy&&(!dirty||confirm('Zamknąć formularz bez zapisania zmian?')))dlg.close()
+  async function cancel(){
+   if(!busy&&(!dirty||await CrmDialog.ask('Zamknąć formularz bez zapisania zmian?')))dlg.close()
   }
   function editor(title,body,save,submit){
    dirty=false
@@ -338,7 +338,7 @@ const ServiceDesk=(()=>{
     ev.preventDefault();ev.stopPropagation()
     if(busy)return
     let write
-    try{write=submit(f,tell)}catch{tell('Sprawdź wprowadzone dane.');return}
+    try{write=await submit(f,tell)}catch{tell('Sprawdź wprowadzone dane.');return}
     if(!write)return
     busy=true;f.inert=true;tell('Zapisywanie…')
     try{
@@ -446,7 +446,7 @@ const ServiceDesk=(()=>{
     (done?area('outcome','Wykonane prace *',v.outcome,3000,'required')+ServiceProtocol.fields(v,s.category)+
     input('amount','Kwota usługi brutto (zł)',v.amount_cents==null?'':(v.amount_cents/100).toFixed(2).replace('.',','),14,'inputmode="decimal" placeholder="Opcjonalnie"')+
     '<div data-next>'+calendar('next_due','Następny przegląd',v.next_due)+'<small data-suggest></small></div>':'<small>Po zapisaniu termin pojawi się w kalendarzu i na liście zadań.</small>')
-   const f=editor(off?'Odwołaj wizytę':mode==='finish'?'Zakończ wizytę':old?'Edytuj wizytę':done?'Wykonana usługa':'Umów wizytę',text,off?'Odwołaj wizytę':done?'Zapisz wykonanie':'Zapisz termin',(f,tell)=>{
+   const f=editor(off?'Odwołaj wizytę':mode==='finish'?'Zakończ wizytę':old?'Edytuj wizytę':done?'Wykonana usługa':'Umów wizytę',text,off?'Odwołaj wizytę':done?'Zapisz wykonanie':'Zapisz termin',async (f,tell)=>{
     const a=f.elements
     if(off)return ['visit',old,{status:'cancelled',outcome:a.reason.value.trim()}]
     const dateTime=fromLocal(a.stamp.value)
@@ -462,7 +462,7 @@ const ServiceDesk=(()=>{
     if(raw&&!/^\d{1,9}(\.\d{1,2})?$/.test(raw))return tell('Wpisz nieujemną kwotę z dokładnością do grosza.',a.amount)
     if(!a.description.value.trim())return tell('Podaj zakres prac lub zgłoszenie.',a.description)
     if(done&&!a.outcome.value.trim())return tell('Opisz wykonane prace.',a.outcome)
-    if(done&&k==='Przegląd'&&cycle.booked&&cycle.booked.id!==v.id&&Date.parse(dateTime)>=Date.parse(cycle.booked.scheduled_at)&&!confirm('Na karcie jest już zaplanowany przegląd. Ten wpis pozostawi go w kalendarzu. Dodać osobną wizytę?'))return
+    if(done&&k==='Przegląd'&&cycle.booked&&cycle.booked.id!==v.id&&Date.parse(dateTime)>=Date.parse(cycle.booked.scheduled_at)&&!await CrmDialog.ask('Na karcie jest już zaplanowany przegląd. Ten wpis pozostawi go w kalendarzu. Dodać osobną wizytę?'))return
     return ['visit',old,{system_id:s.id,kind:k,status:done?'done':'planned',scheduled_at:done&&old?v.scheduled_at:dateTime,completed_at:done?dateTime:null,description:a.description.value.trim(),outcome:done?a.outcome.value.trim():'',amount_cents:raw?Math.round(Number(raw)*100):null,unit_label:a.unit_label.value,contractor_id:a.contractor_id.value||null,technician:a.technician.value.trim(),next_due:next,...(done?{protocol:ServiceProtocol.read(a)}:{})}]
    })
    if(off)return
@@ -488,7 +488,7 @@ const ServiceDesk=(()=>{
    if(key==='drop'){
     if(dlg.querySelectorAll('.sv-unit-row').length<2){dlg.querySelector('[role=alert]').textContent='System musi zawierać co najmniej jedną jednostkę.';return}
     const line=el.closest('.sv-unit-row')
-    if(line.querySelector('[name=model]').value&&!confirm('Usunąć jednostkę z edytowanej listy? Zmiana nastąpi po zapisaniu.'))return
+    if(line.querySelector('[name=model]').value&&!await CrmDialog.ask('Usunąć jednostkę z edytowanej listy? Zmiana nastąpi po zapisaniu.'))return
     line.remove();dirty=true;return
    }
    if(key==='refresh')return refresh()
@@ -504,7 +504,7 @@ const ServiceDesk=(()=>{
    }
    if(key==='archive'){
     if(!current.s.archived&&current.list.some(v=>v.status==='planned'))return draw(fail(Error('service_pending')),true)
-    if(!confirm(current.s.archived?'Przywrócić system do aktywnej bazy?':'Przenieść system do archiwum? Historia wizyt pozostanie dostępna.'))return
+    if(!await CrmDialog.ask(current.s.archived?'Przywrócić system do aktywnej bazy?':'Przenieść system do archiwum? Historia wizyt pozostanie dostępna.'))return
     busy=true;el.disabled=true
     try{
      await db.writeService('system',current.s,{archived:!current.s.archived})
