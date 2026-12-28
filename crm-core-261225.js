@@ -5291,7 +5291,7 @@ function offerMail(a,note,esc,contact={},options={}){
     'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
   const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:0">'+table(
    body+
-   block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card
+   (options.sign?block(options.sign,'padding:0 12px 16px','data-section="signature"'):block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card)
   )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
   return {html,images,sender:signature.name,missing,pending,needs,warnings}
  }
@@ -5514,10 +5514,10 @@ function mailFile(to,subject,content,pdf){
 }
 function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences=[],workEmail='',staffId='',catalogRows=[],mailFormat='desktop',materials=null,extras={}){
  const catalog=quoteCatalog(catalogRows)
- const q=a.quote,person=mailAuthor(q,advisor,workEmail),sender=person.name
+ const q=a.quote,person=extras.person||mailAuthor(q,advisor,workEmail),sender=person.name
  const key='4c.mail.role.v2.'+(person.own&&staffId?staffId:person.email+'.'+sender)
  const photos=new Map(),overrides=new Map()
- if(!q.preferences)try{person.role=localStorage.getItem(key)?.trim()||person.role}catch{}
+ if(!extras.person&&!q.preferences)try{person.role=localStorage.getItem(key)?.trim()||person.role}catch{}
  let second=null,generating=true
  const choices=(extras.offers||[]).filter(o=>o.record.client_id===a.client_id&&o.record.id!==a.id)
  const records=()=>second?[a,second]:[a]
@@ -5581,10 +5581,21 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p data-preview-help></p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć wstęp</button><button type="button" aria-pressed="false" data-phone>Widok telefonu</button></div>
  <div data-mail></div></div></div>
- <div class="mail-bottom"><p>Przejdź do Poczty, aby sprawdzić wiadomość i wybrać nadawcę przed wysyłką. Możesz też pobrać szkic do Outlooka.</p>
- <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button>${extras.openMail?'<button type="submit" class="cx-main" data-incrm>Edytuj i wyślij w CRM</button>':''}</div></div></form>`
+ <div class="mail-bottom">${extras.direct?'<label class="crm-quote-sender">Od <select name="mailboxSender" aria-label="Skrzynka nadawcza"><option value="">Łączenie…</option></select><span>Po wysłaniu CRM zapisze wiadomość w aktywności klienta.</span></label>':'<p>Sprawdź dane odbiorcy i załączniki.</p>'}
+ <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="${extras.direct?'':'cx-main'}" data-desktop>Outlook (.4climat)</button>${extras.openMail?'<button type="submit" data-incrm>Edytuj w Poczcie</button>':''}${extras.direct?'<button type="submit" class="cx-main" data-direct>Wyślij z CRM</button>':''}</div></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
- if(mailFormat==='eml'){form.querySelector('[data-eml]').classList.add('cx-main');form.querySelector('[data-desktop]').classList.remove('cx-main')}
+ let senders=[],mailId=crypto.randomUUID(),inFlight=false
+ if(extras.direct){
+  const senderField=fields.namedItem('mailboxSender')
+  form.addEventListener('input',()=>{if(!inFlight)mailId=crypto.randomUUID()})
+  dlg.oncancel=e=>{if(inFlight)e.preventDefault()}
+  extras.accounts().then(r=>{
+   if(!form.isConnected)return
+   senders=r.accounts.filter(a=>a.state==='ready')
+   senderField.innerHTML=senders.map(a=>'<option value="'+esc(a.box)+'">'+esc(a.user)+'</option>').join('')||'<option value="">Brak aktywnej skrzynki</option>'
+  }).catch(()=>{senderField.innerHTML='<option value="">Sprawdź połączenie z pocztą</option>'})
+ }
+ if(!extras.direct&&mailFormat==='eml'){form.querySelector('[data-eml]').classList.add('cx-main');form.querySelector('[data-desktop]').classList.remove('cx-main')}
  const job=fields.namedItem('job')
  const picks=new Set(),segments=new Map()
  let content
@@ -5603,7 +5614,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  if(warnings.length)form.querySelector('.mail-grid').insertAdjacentHTML('beforebegin','<div class="of-warning">'+esc(warnings.join(' '))+'</div>')
  const editor=form.querySelector('[data-mail]'),full=form.querySelector('[data-full-mail]')
- const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,catalog,picks,segments,second,full:full.checked})
+ const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,catalog,picks,segments,second,full:full.checked,sign:extras.sign?.(job.value.trim())})
  const chooser=form.querySelector('[data-second]'),variants=form.querySelector('[data-variants]')
  const firstSubject=fields.subject.value,info=form.querySelector('[data-pair-info]'),singleHint=info.textContent
  const subjectText=()=>second?(mailComparison(records()).title+' · 4Climat · '+a.title+' / '+second.title).slice(0,399):firstSubject
@@ -5751,8 +5762,10 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    const snapshot=files.slice(),attachments=[]
    const size=snapshot.reduce((n,x)=>n+x.file.size,0)+inlineBytes(content.images)
    if(size>limit){error.textContent='Załączniki i zdjęcia przekraczają łącznie 15 MB. Usuń dodatkowe pliki lub zmniejsz załączony PDF.';return}
+   const direct=extras.direct&&e.submitter?.hasAttribute('data-direct'),incrm=extras.openMail&&e.submitter?.hasAttribute('data-incrm')
    for(const {file} of snapshot){
     if(/\.pdf$/i.test(file.name)&&await file.slice(0,5).text()!=='%PDF-'){error.textContent='Nieprawidłowy PDF · '+file.name;return}
+    if(direct||incrm)continue
     const data=await new Promise((resolve,reject)=>{
      const reader=new FileReader()
      reader.onload=()=>resolve(reader.result.split(',')[1])
@@ -5763,11 +5776,27 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    }
    if(!dlg.open||!form.isConnected)return
    if(files.length!==snapshot.length||files.some((x,i)=>x!==snapshot[i])){error.textContent='Lista plików zmieniła się. Pobierz szkic ponownie.';return}
-   if(!q.preferences)try{localStorage.setItem(key,job.value.trim())}catch{}
+   if(!extras.person&&!q.preferences)try{localStorage.setItem(key,job.value.trim())}catch{}
    const anchor=document.createElement('a')
-   if(extras.openMail&&e.submitter?.hasAttribute('data-incrm')){
-    const packet={to,subject,html:content.html,files:snapshot.map(x=>({name:x.file.name,file:x.file}))}
-    dlg.close();extras.openMail(packet);return
+   if(incrm||direct){
+    const from=senders.find(t=>t.box===fields.namedItem('mailboxSender')?.value)
+    const packet={to,subject,clientId:a.client_id,html:content.html,text:editor.innerText,files:snapshot.map(x=>({name:x.file.name,file:x.file,offer:x.offer?.id}))}
+    if(incrm){dlg.close();extras.openMail(packet,from?.box);return}
+    if(!from){error.textContent='Wybierz aktywną skrzynkę nadawczą.';return}
+    const note=['Wysłać ofertę?', 'Od: '+from.user,'Do: '+to,'Klient: '+extras.clientName,
+     to.toLowerCase()!==extras.clientEmail?.trim().toLowerCase()?'Uwaga! Adres jest inny niż w karcie klienta.':'',
+     'Temat: '+subject,'Pliki: '+packet.files.map(f=>f.name).join(', '),
+     from.box==='personal'?'Korespondencja będzie prywatna.':'Wiadomość będzie dostępna dla zespołu.',
+     'CRM zapisze wysyłkę i zaktualizuje status oferty.'].filter(Boolean).join('\n')
+    if(!confirm(note))return
+    inFlight=true;error.textContent='Wysyłam ofertę…'
+    try{
+     const status=await extras.direct(packet,from,mailId)
+     if(!form.isConnected)return
+     dlg.close();alert(status);extras.refresh()
+    }catch(e){error.textContent=CrmMailbox.explain(e?.message&&['client','offer','auth','address','rejected','input','file','sent','login'].includes(e.message)?e:Error('uncertain'))}
+    finally{inFlight=false}
+    return
    }
    const name=records().map(r=>r.title.replace(/[^a-z0-9]/gi,'-')).join('_')
    if(desktop){
@@ -6757,7 +6786,7 @@ function caseWorkspace(root,db){
  const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
  const stages=['Zapytanie','Kontakt','Wycena','Oferta wysłana','Negocjacje','Zaakceptowana','Montaż','Zrealizowana','Utracona']
  const types=['Oferta','Kontakt','Zadanie','Wizja','Montaż','Dokument','Urządzenie','Serwis','Płatność','Notatka']
- const tabs={'Przegląd':[],Inwestycje:[],Oferty:['Oferta'],'Aktywność':types.concat('Etap'),Kontakty:['Kontakt'],Notatki:['Notatka'],Dokumenty:['Dokument'],'Urządzenia':['Urządzenie'],Serwis:['Serwis'],Rozliczenia:['Płatność'],'Do przypisania':[]}
+ const tabs={'Przegląd':[],Inwestycje:[],Oferty:['Oferta'],'Aktywność':types.concat('Etap'),...(db.mailTrail?{Korespondencja:[]}:{}),Kontakty:['Kontakt'],Notatki:['Notatka'],Dokumenty:['Dokument'],'Urządzenia':['Urządzenie'],Serwis:['Serwis'],Rozliczenia:['Płatność'],'Do przypisania':[]}
  const scopes=['Split','Multisplit','Klimatyzacja kanałowa','Pompa ciepła','Rekuperacja','Inne']
  const money=n=>(n/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'})
  const date=t=>new Date(t).toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})
@@ -6840,6 +6869,38 @@ function caseWorkspace(root,db){
   }
   return navigate('Serwis')
  }
+ let visibleMail=[]
+ const mailSlot=(html='')=>db.mailTrail?'<div data-mail-trail>'+html+'<small role="status">Wczytuję korespondencję…</small></div>':html
+ function mailLine(m,index){
+  const sender=m.box==='personal'?'Imienna · tylko Ty':'Zespołowa'
+  const offers=(m.offer_ids||[]).map(id=>db.actions.find(a=>a.id===id)?.title).filter(Boolean)
+  const kind=offers.length?'Oferta wysłana':m.direction==='sent'?'E-mail wysłany':'E-mail odebrany'
+  return '<div class="cx-line crm-mail-event"><div><small>'+esc(kind+' · '+sender)+'</small><b>'+esc(m.subject||'(bez tematu)')+'</b>'+
+   (offers.length?'<small>'+esc(offers.join(' · '))+'</small>':'')+'<span>'+esc(date(m.occurred_at))+' · '+(m.automatic?'Nadawca · ':'Powiązanie · ')+esc(m.actor_name)+'</span></div>'+button('Otwórz e-mail','mailEvent',String(index))+'</div>'
+ }
+ async function populateMail(slot,other){
+  const x=current(),view=tab
+  visibleMail=[]
+  try{
+   const records=await db.mailTrail(client.id,x?.id,view==='Przegląd')
+   if(!slot.isConnected)return
+   visibleMail=records
+   const rows=records.map((m,i)=>({created_at:m.occurred_at,mailIndex:i}))
+   const list=view==='Korespondencja'?rows:[...other,...rows].sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))
+   const count=root.querySelector('[data-trail-count]')
+   if(count)count.textContent=list.length
+   let limit=view==='Przegląd'?4:60
+   function paint(){
+    slot.innerHTML=list.slice(0,limit).map(a=>a.mailIndex==null?line(a):mailLine(records[a.mailIndex],a.mailIndex)).join('')||
+     empty(view==='Korespondencja'?'Brak powiązanych wiadomości. W Poczcie możesz przypisać wcześniejsze e-maile do tej karty.':'Brak wcześniejszych wpisów.')
+    if(view!=='Przegląd'&&list.length>limit){
+     const more=document.createElement('button');more.type='button';more.textContent='Pokaż starsze wpisy'
+     more.onclick=()=>{limit+=60;paint()};slot.append(more)
+    }
+   }
+   paint()
+  }catch{if(slot.isConnected)slot.querySelector('[role=status]')?.replaceChildren('Nie udało się odczytać historii poczty. Otwórz ponownie zakładkę.')}
+ }
  function line(a){
    if(typeof a.brief==='function')return a.brief()
    if(!a.investment_id&&db.events?.includes(a))return '<div class="cx-line"><div><small>'+esc(a.kind)+(a.assignee_id?' · '+esc(taskAssignment(db,a)):a.is_personal?' · Tylko dla mnie':'')+'</small><b>'+esc(a.title)+'</b><span>'+date(a.due_at)+(a.ends_at?' – '+date(a.ends_at):'')+'</span><small>'+esc(a.location)+'</small></div><div class="cx-buttons">'+button('Edytuj','editEvent',a.id)+button(a.done?'Przywróć':'Wykonano','doneEvent',a.id)+'</div></div>'
@@ -6887,7 +6948,7 @@ function caseWorkspace(root,db){
   if(page==='Katalog produktów'&&db.splits)return splitCatalogue(root,db,esc,p=>chooseProject(db.investments,p,true),productKey)
   const x=current(),items=actions().sort((a,b)=>b.created_at.localeCompare(a.created_at)),todo=pending([...items,...serviceAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id)),...installationAgenda(db).filter(t=>t.client_id===client?.id&&(!x||x.id===t.investment_id))])
   const list=db.investments
-  let content=''
+  let content='',otherEntries=[]
   if(page==='Oferty')return offerDirectory(root,db,esc,button,quoteActions,offerState,(x,r)=>startQuote(x,null,null,r))
   else if(page==='Klienci')content=customerList(esc,button,directory)
   else if(page==='Inwestycje')content=investmentDirectory(stages,scopes,esc,button,investmentState)
@@ -6906,7 +6967,12 @@ function caseWorkspace(root,db){
     const owner=clientOwner(client,db)
     const contact=clientPhone(client,esc),mail=clientEmail(client,esc)
     let details=''
-    if(!hasCases&&client.archived_at){
+    if(tab==='Korespondencja'&&db.mailTrail){
+      details='<div class="cx-row client-section"><h2>Korespondencja <em data-trail-count>…</em></h2><div class="cx-buttons">'+
+       (mail?button('Szukaj w poczcie','clientMail'):'')+(!client.archived_at?button('Napisz','mailNew','','cx-main'):'')+'</div></div>'+mailSlot()
+    }else if(!hasCases&&tab==='Aktywność'&&db.mailTrail){
+      details='<h2>Aktywność <em data-trail-count>…</em></h2>'+mailSlot()
+    }else if(!hasCases&&client.archived_at){
       details=empty('Brak inwestycji na tej karcie.')
     }else if(!hasCases&&tab!=='Do przypisania'){
       details='<div class="first-case"><h2>Dodaj pierwszą inwestycję</h2><p>Wpisz miejsce montażu i zakres prac. Do inwestycji przypiszesz ofertę, rozmowy i terminy.</p>'+button('+ Dodaj inwestycję','newCase','','cx-main')+'</div>'
@@ -6924,7 +6990,8 @@ function caseWorkspace(root,db){
       if(x)details+=offerPanel(items)+installationPanel(db,x,esc,date,button)
       if(overview){
        const history=timeline.filter(a=>(a.done||!a.due_at&&!a.brief)&&(!x||!a.quote)).slice(0,4)
-       details+='<div class="cx-row client-section"><h2>Ostatnie wpisy</h2>'+button('Cała aktywność','tab','Aktywność')+'</div>'+(history.map(line).join('')||empty('Brak wcześniejszych wpisów.'))
+       otherEntries=history
+       details+='<div class="cx-row client-section"><h2>Ostatnie wpisy</h2>'+button('Cała aktywność','tab','Aktywność')+'</div>'+mailSlot(history.map(line).join('')||empty('Brak wcześniejszych wpisów.'))
       }
     }else if(tab==='Do przypisania'){
       details=unlinked.map(a=>`<div class="cx-line"><div><small>${esc(a.kind)}</small><b>${esc(a.title)}</b></div>${button('Przypisz','link',a.source_key)}</div>`).join('')||empty('Wszystkie wpisy przypisane.')
@@ -6934,6 +7001,7 @@ function caseWorkspace(root,db){
       if(old.length)details+='<h2>Wcześniejsze wpisy bez przypisania do systemu</h2>'+old.map(line).join('')
     }else{
       const data=(tab==='Aktywność'?timeline:items).filter(a=>tabs[tab].includes(a.kind))
+      if(tab==='Aktywność')otherEntries=data
       const shortcut={Notatki:'Notatka',Dokumenty:'Dokument',Rozliczenia:'Płatność'}
       const add=shortcut[tab]
       const title=tab==='Rozliczenia'?'Ręcznie zarejestrowane wpłaty':tab==='Dokumenty'?'Zarejestrowane dokumenty':tab
@@ -6941,8 +7009,8 @@ function caseWorkspace(root,db){
        (linked.payments?'<h2>Zaliczki z realizacji</h2>'+linked.payments+'<p>Wpłaty wpisane ręcznie i zaliczki z realizacji są pokazane osobno. Mogą dotyczyć tej samej płatności.</p>':'')+(linked.service?.charges()||''):
        tab==='Dokumenty'?(linked.service?.documents?.()||'')+(linked.documents?'<h2>Umowy i OWS z realizacji</h2>'+linked.documents:''):''
       details=(['Aktywność','Rozliczenia','Dokumenty'].includes(tab)?linked.warning:'')+extra+
-       '<div class="cx-row client-section"><h2>'+title+' <em>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+
-       (data.map(line).join('')||empty(tab==='Rozliczenia'?'Brak ręcznie zarejestrowanych wpłat.':tab==='Dokumenty'?'Brak dodatkowych dokumentów.':'Brak wpisów w tym zakresie.'))
+       '<div class="cx-row client-section"><h2>'+title+' <em data-trail-count>'+data.length+'</em></h2>'+(add?button('+ Dodaj wpis','activity',add):tab==='Aktywność'?button('+ Działanie','entry','Kontakt'):'')+'</div>'+
+       (tab==='Aktywność'?mailSlot(data.map(line).join('')||empty('Brak wpisów w tym zakresie.')):data.map(line).join('')||empty(tab==='Rozliczenia'?'Brak ręcznie zarejestrowanych wpłat.':tab==='Dokumenty'?'Brak dodatkowych dokumentów.':'Brak wpisów w tym zakresie.'))
     }
     if(hasCases&&overview){
      if(linked.warning)details=linked.warning+details
@@ -6951,7 +7019,7 @@ function caseWorkspace(root,db){
     if(db.settle&&x&&['Przegląd','Inwestycje','Rozliczenia'].includes(tab)){
      details='<div class="fin-action">'+button('Wynik inwestycji','jobResult',x.id)+'<small>Koszty i faktury podwykonawców · prywatne</small></div>'+details
     }else if(db.settle&&!x&&tab==='Rozliczenia'&&hasCases)details='<p>Wybierz inwestycję w polu „Zakres”, aby otworzyć jej prywatne koszty.</p>'+details
-    const nav=Object.keys(tabs).filter(t=>t==='Do przypisania'?unlinked.length:hasCases||t==='Przegląd')
+    const nav=Object.keys(tabs).filter(t=>t==='Do przypisania'?unlinked.length:hasCases||t==='Przegląd'||db.mailTrail&&['Aktywność','Korespondencja'].includes(t))
     const tools=lifeTools(db,client,button)
     const quick=hasCases?button('Zaplanuj kontakt','activity','Kontakt')+button('+ Notatka','activity','Notatka')+button('+ Nowa oferta','quote','','cx-main'):''
     const scope=hasCases?'<div class="inv-context"><label class="cx-filter">Zakres <select data-filter><option value="">Wszystkie inwestycje ('+allCases.length+')</option>'+allCases.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.title)+(i.address&&!i.title.includes(i.address)?' · '+esc(i.address):'')+'</option>').join('')+'</select></label>'+(x&&!client.archived_at?button('+ Inwestycja','newCase'):'')+'</div>':''
@@ -6960,7 +7028,7 @@ function caseWorkspace(root,db){
       (client.contact_person?'<small>Osoba kontaktowa</small>'+esc(client.contact_person):'')+
       '<small>Telefon</small>'+(contact||'—')+'<small>E-mail</small>'+(mail||'—')+
       '<small>'+(client.client_type==='company'?'Adres siedziby':'Adres klienta')+'</small>'+(esc(client.address)||'—')+
-      (db.mailbox&&mail?button('Pokaż korespondencję','clientMail'):'')+
+      (db.mailbox?'<div class="cx-buttons crm-client-mail">'+(!client.archived_at?button('Napisz e-mail','mailNew','','cx-main'):'')+(db.mailTrail?button('Korespondencja','tab','Korespondencja'):mail?button('Pokaż korespondencję','clientMail'):'')+'</div>':'')+
       (client.notes?'<h2>Informacje o kliencie</h2><div class="client-notes">'+esc(client.notes)+'</div>':'')+
       (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia','tab',t==='Serwis'?'Serwis':'Urządzenia'):t==='Montaż'&&x&&installationData(db,x)?button(t,'installation',x.id):button(t,'activity',t)).join('')+'</div>':'')+
       (db.old?button('Poprzednia karta','old'):'')+'</aside>'
@@ -6976,6 +7044,8 @@ function caseWorkspace(root,db){
   }
   root.innerHTML=`<div class="cx">${error?'<p role="alert">'+esc(error)+'</p>':''}${content}<dialog></dialog></div>`
   if(page==='Karta'&&db.share&&client)CrmCollaboration.credits(root,db,client)
+  const slot=root.querySelector('[data-mail-trail]')
+  if(page==='Karta'&&slot&&db.mailTrail)populateMail(slot,otherEntries)
   if(timedAgenda){
    if(desk)CrmDashboard.mount({root,db,esc,stages,state:desk,...timedAgenda})
    refreshAgenda(timedAgenda.all,timedAgenda.now)
@@ -6987,7 +7057,7 @@ function caseWorkspace(root,db){
  function quoteActions(a){
   const accepted=db.actions.some(b=>b.investment_id===a.investment_id&&b.accepted_variant!=null)
   const contact=followFor(a),chosen=a.quote.variants[a.accepted_variant]
-  return '<strong>'+Quote.price(a)+'</strong><div class="cx-buttons">'+button('Podgląd i wersje','openQuote',a.id)+button('Pobierz PDF','offerPdf',a.id)+button('Przygotuj e-mail','compose',a.id)+
+  return '<strong>'+Quote.price(a)+'</strong><div class="cx-buttons">'+button('Podgląd i wersje','openQuote',a.id)+button('Pobierz PDF','offerPdf',a.id)+button(db.mailbox?'Wyślij ofertę':'Przygotuj e-mail','compose',a.id,db.mailbox?'cx-main':'')+
    (a.sent_at?'<em>Wysłana · '+date(a.sent_at)+'</em>':'')+
    (chosen?'<em>Zaakceptowano · '+esc(chosen.name)+'</em>':accepted?'':(a.sent_at?button(contact?'Zmień termin kontaktu':'Zaplanuj kontakt','follow',a.id):button('Oznacz jako wysłaną','sent',a.id,'cx-main'))+button('Akceptuj wariant','accept',a.id))+'</div>'
  }
@@ -7384,7 +7454,14 @@ function caseWorkspace(root,db){
     ])
     return (db.catalogRows||[]).concat(vent.map(p=>({p,key:'vent|'+p.id})))
    }
-   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,mailRows,db.settings?.integrations.format,db.materials,{offers,loadOther,openMail:db.mailbox?packet=>{active='Poczta';navigate('Poczta',{packet})}:null})
+   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,mailRows,db.settings?.integrations.format,db.materials,{offers,loadOther,...(db.mailbox?{
+     person:{...CrmSettings.contact(db),name:db.advisor,own:true},
+     sign:job=>CrmMailbox.sign(db,esc,true,job),
+     clientName:c.name,clientEmail:c.email,refresh:()=>render(),
+     accounts:()=>db.mailbox({op:'accounts'}),
+     direct:(packet,from,id)=>CrmMailbox.sendOffer(db,packet,from,id),
+     openMail:(packet,box)=>{active='Poczta';navigate('Poczta',{packet,box})}
+    }:{})})
   }
   if(cmd==='openQuote'){
    const a=db.actions.find(a=>a.id===key)
@@ -7395,7 +7472,15 @@ function caseWorkspace(root,db){
   if(cmd==='page')return navigate(key)
   if(cmd==='old')return db.old(client.id)
   if(cmd==='collaboration'&&db.share&&client)return CrmCollaboration.open(root.querySelector('dialog'),db,client,esc,button,render)
-  if(cmd==='clientMail'&&client?.email&&db.mailbox)return navigate('Poczta',client.email.trim())
+  if(cmd==='mailEvent'&&page==='Karta'){
+   const trail=visibleMail[Number(key)]
+   if(trail&&trail.client_id===client?.id){active='Poczta';return navigate('Poczta',{box:trail.box,trail})}
+   return
+  }
+  if(cmd==='mailNew'&&client&&db.mailbox&&!client.archived_at){
+   active='Poczta';return navigate('Poczta',{packet:{clientId:client.id,investment:current()?.id,to:client.email?.trim()||''}})
+  }
+  if(cmd==='clientMail'&&client?.email&&db.mailbox){active='Poczta';return navigate('Poczta',client.email.trim())}
   if(cmd==='cardHistory'&&db.history)return cardHistory(root.querySelector('dialog'),db,client,esc,button)
   if(['archive','restore','mergeCards'].includes(cmd)&&db.manageCard)return cardOperation(root.querySelector('dialog'),db,client,cmd,esc,button,open)
   if(cmd==='editClient'||cmd==='assignClient')return clientEditor(root,db,client,cmd==='assignClient',esc,button,render)
@@ -7553,7 +7638,21 @@ async function loadTeam(target=null){
  }
  db.team=true
  db.calendarOwner=user.id
- db.mailbox=data=>request('/functions/v1/crm-mailbox','POST',data)
+ if(typeof CrmMailbox!=='undefined'){
+  CrmMailbox.connect(db,data=>{
+   if(session?.user?.id!==user.id||workspace!==owner)throw Error('auth')
+   return request('/functions/v1/crm-mailbox','POST',data)
+  })
+  db.mailLinks=(box,folder,ref,mid)=>{
+   const key=mid?'id:'+mid:'uid:'+JSON.stringify([folder,ref.validity,ref.uid])
+   return request('/rest/v1/crm_mail_activity?select=client_id&box=eq.'+encodeURIComponent(box)+'&message_key=eq.'+encodeURIComponent(key))
+  }
+  db.mailTrail=(id,investment,short)=>{
+   const path='crm_mail_activity?select=id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,actor_name,offer_ids,occurred_at,automatic&client_id=eq.'+encodeURIComponent(id)+
+    (investment?'&investment_ids=cs.'+encodeURIComponent('{'+investment+'}'):'')+'&order=occurred_at.desc,id'
+   return short?request('/rest/v1/'+path+'&limit=4'):pages(path)
+  }
+ }
  db.taskPeople=client=>request('/rest/v1/rpc/crm_task_people','POST',{p_client:client})
  db.readTasks=()=>Promise.all(['team_events','investment_actions'].map(table=>pages(table+'?kind=eq.Zadanie&select=*&order=id')))
  db.staffEmail=user.email

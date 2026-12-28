@@ -187,3 +187,63 @@
  .mbx .mb-compose .mb-fields label{gap:3px}
  .mbx .mb-fields label span{width:37px}
 }
+
+/* Korespondencja, konta i edytor */
+.mbx .mb-items .mb-line{position:relative;padding:14px 14px 13px 58px;min-height:74px;background:#fcfdff}
+.mbx .mb-items .mb-line.mb-new{background:#fff}
+.mbx .mb-items .mb-line:hover{background:#f0f7fb}
+.mbx .mb-items .mb-line[aria-pressed=true]{background:#e5f6f2}
+.mbx .mb-line>span:first-child{gap:6px;align-items:center}
+.mbx .mb-line>span:first-child b{flex:1}
+.mbx .mb-line .mb-monogram{position:absolute;left:13px;top:15px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e1edf4;color:#275675;font-size:12px;font-weight:650}
+.mbx .mb-new .mb-monogram,.mbx .mb-line[aria-pressed=true] .mb-monogram{background:#c9eee7;color:#006359}
+.mbx .mb-crm-tag{color:#006e65;background:#def6ef;letter-spacing:.03em;font-size:10px;font-weight:700;padding:2px 5px;border-radius:5px}
+.mbx .mb-association,.mbx .mb-binding,.cx .mail-dialog .crm-quote-sender{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap;font-size:12px;color:#35546a}
+.mbx .mb-association{flex:1 1 310px;padding:5px 0}
+.mbx .mb-association>span{font-weight:600}
+.mbx .mb-association input[type=search],.mbx .mb-association select{font-size:12px;min-width:100px;max-width:100%;margin:0;height:32px;min-height:32px;padding:4px 8px;flex:1 1 105px;background-color:#f6fafc;border:1px solid #d5e2e8;text-overflow:ellipsis}
+.mbx .mb-association select{padding-right:25px;flex:2 1 174px}
+.mbx .mb-binding{padding:7px 10px;background:#f2f8fa;margin-top:8px;border-radius:9px}
+.mbx .mb-link-note{color:#007165;font-size:12px;line-height:1.35;padding:0 0 6px}
+.mbx .mb-link-note.warn{color:#8e4a0a}
+.mbx .mb-format{background:#f5f8fb;border-top:1px solid #e1eaef}
+.mbx .mb-format button{background:none;border-radius:6px;letter-spacing:0;padding:4px 7px}
+.mbx .mb-format button:hover,.mbx .mb-format button[aria-expanded=true]{background:#dceeea;color:#006359}
+.mbx .mb-format button[data-fmt=signature],.mbx .mb-format button.mb-styles-toggle{font-size:12px;color:#244a63}
+.mbx .mb-format.mb-more select{font-size:12px;min-height:30px;padding:3px 22px 3px 7px;width:auto;max-width:134px}
+.mbx .mb-format.mb-more label{display:flex;gap:4px;align-items:center;margin:0 4px;font-size:12px}
+.mbx .mb-format.mb-more input[type=color]{height:26px;min-height:26px;width:28px;padding:1px;cursor:pointer}
+.cx.mbx dialog.mb-compose.mb-max{width:96vw;height:95dvh}
+.mbx .mb-max .mb-compose-form{height:100%}
+.mbx .mb-compose-form{min-height:610px}
+.mbx .mb-compose .mb-fields,.mbx .mb-format,.mbx .mb-compose-foot{flex-shrink:0}
+.mbx .mb-compose .mb-preview-head{background:#103450;color:white;padding:9px 16px}
+.mbx .mb-compose .mb-preview-head .mb-icon{color:white;background:transparent;border-color:transparent}
+.mbx .mb-compose .mb-preview-head .mb-icon:hover{background:#ffffff24}
+.mbx .mb-compose .mb-preview-head b{font-size:15px;color:inherit}
+.cx .crm-mail-event{border-left:3px solid #009b98;padding-left:13px;margin:6px 0;background:#f6fbfb;border-radius:5px;overflow-wrap:anywhere}
+.cx .crm-mail-event>div{flex:1;min-width:0}
+.cx .crm-mail-event button{font-size:12px}
+.cx .crm-mail-event small{color:#096d65}
+.cx .crm-client-mail{gap:5px;margin:10px 0}
+.cx .crm-client-mail button{flex:1 1 100%;min-height:33px;font-size:12px}
+.cx .mail-dialog .crm-quote-sender{margin:0 0 7px}
+.cx .mail-dialog .crm-quote-sender select{width:auto;max-width:100%;min-height:33px;font-size:13px;font-weight:600}
+.cx .mail-dialog .crm-quote-sender span{font-size:12px;font-weight:400}
+@media(max-width:640px){
+ .cx.mbx dialog.mb-compose[open]{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;box-sizing:border-box;border-radius:0}
+ .mbx .mb-compose-form{min-height:740px;height:100%}
+ .mbx .mb-fields .mb-association{gap:4px}
+ .mbx .mb-fields .mb-association>span{width:100%}
+ .mbx .mb-compose .mb-preview-head{padding:5px 10px}
+ .mbx .mb-format button{padding:3px 5px;min-height:28px;min-width:25px}
+ .mbx .mb-compose-foot .mb-actions{gap:4px}
+ .mbx .mb-compose-foot .mb-actions button{flex:1;white-space:nowrap}
+ .mbx .mb-compose-foot .mb-actions button svg{display:none}
+ .mbx .mb-link-note{font-size:11px}
+ .mbx .mb-compose .mb-format.mb-more{max-height:110px;overflow:auto}
+}
+
+.mbx .mb-bound{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#527182;margin-top:8px}
+.mbx .mb-bound button{font-size:12px;min-height:26px;padding:3px 7px;background:#e6f4f1;color:#07695e;border:0}
+.mbx .mb-bound svg{width:14px;height:14px}
