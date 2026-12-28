@@ -351,7 +351,9 @@ const CrmMailbox=(()=>{
   const filters=()=>({q,page,unread,starred,full,withFolders:true})
   async function load(refresh=false){
    const n=++seq
-   context?.close();clearReader();busy(true);tell('');listing=null;trailPaint()
+   context?.close();clearReader();busy(true);tell('');listing=null
+   if(first?.restore&&first.uid)pendingRef={uid:first.uid,validity:first.validity}
+   trailPaint()
    items.innerHTML=blank('Pobieram wiadomości…');pages.innerHTML='';get('.mb-count span').textContent=''
    try{
     const early=!accounts.length&&!first?.packet&&!first?.trail&&!first?.mail?
@@ -361,7 +363,7 @@ const CrmMailbox=(()=>{
      const result=await call('accounts')
      if(!live(n))return
      accounts=result.accounts
-     if(!account()){box='shared';q='';folder='inbox';page=0;unread=false;starred=false;first=null}
+     if(!account()){box='shared';q='';folder='inbox';page=0;unread=false;starred=false;first=null;pendingRef=null;listOffset=0;trailPaint()}
     }
     drawAccounts()
     if(account()?.state!=='ready'){
@@ -385,7 +387,7 @@ const CrmMailbox=(()=>{
     if(fastRead){
      const result=await fastRead
      if(!live(n))return
-     if(result.error){tell(explain(result.error),true);return}
+     if(result.error){pendingRef=null;trailPaint();tell(explain(result.error),true);return}
      const msg=result.value
      if(trail&&msg.actualFolder&&Object.hasOwn(names,msg.actualFolder)&&msg.actualFolder!==folder){
       folder=msg.actualFolder;page=0

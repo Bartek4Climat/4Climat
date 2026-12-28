@@ -2464,7 +2464,8 @@ function planPage(page,ctx,base){
   if(focused>=0){
    const el=view.querySelectorAll('.plan-row')[focused]
    el.dataset.taskFocus='';el.tabIndex=-1
-   requestAnimationFrame(()=>{if(el.isConnected){el.focus({preventScroll:true});el.scrollIntoView({block:'center'})}})
+   el.taskRef={task:list[focused].a.id,source:list[focused].source==='client'?'project':'event'}
+   if(!root.crmTrail?.restoring)requestAnimationFrame(()=>{if(el.isConnected){el.focus({preventScroll:true});el.scrollIntoView({block:'center'})}})
   }
   view.querySelectorAll('[data-plan-group]').forEach(b=>b.onclick=()=>{state.status=b.dataset.planGroup;state.limit=30;draw()})
   const more=view.querySelector('[data-next-plan]')
@@ -6090,6 +6091,11 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  try{
   const rows=await db.drafts.list(x.id)
   if(!root.isConnected)return
+  if(root.savedView?.series&&!rows.some(d=>d.series===root.savedView.series)){
+   root.innerHTML='<div class="cx"><article><h2>Szkic nie jest już dostępny</h2><p>Sprawdź zapisane wersje oferty.</p><button type="button">Wróć do ofert</button></article></div>'
+   root.querySelector('button').onclick=back
+   return
+  }
   if(rows.length){
    if(rows.some(r=>CrmVent.has(r.payload)))await db.ventPhotos?.(rows.flatMap(r=>CrmVent.photos(r.payload)))
    if(!root.isConnected)return
@@ -6868,7 +6874,7 @@ function caseWorkspace(root,db){
  // Tylko bieżący widok przechowuje funkcje. W historii pozostają identyfikatory i stan filtrów.
  const screens={'Klienci':directory,'Inwestycje':investmentState,'Oferty':offerState,'Lejek sprzedaży':pipeline,
   'Kalendarz':planner.calendar,'Zadania':planner.tasks,'Pulpit':desk}
- const trail=typeof CrmTrail!=='undefined'?CrmTrail.attach(root,{path:routePath,open:restoreView,busy:()=>busy}):null
+ const trail=typeof CrmTrail!=='undefined'?CrmTrail.attach(root,{scope:db.viewScope,path:routePath,open:restoreView,busy:()=>busy}):null
  root.crmTrail=trail
  function routePath(route,sub){
   const home={label:'Pulpit',to:{page:'Pulpit'}},name=route.page
@@ -6903,6 +6909,7 @@ function caseWorkspace(root,db){
   const p=page,route=p==='Karta'?{page:p,id:client?.id,job:selected||'',tab}:{page:p}
   trail.enter(route,()=>({
    filters:screens[p]||null,day:p==='Kalendarz'?db.calendarDay:null,
+   focus:p==='Zadania'?root.querySelector('[data-task-focus]')?.taskRef:null,
    fromInvestments:p==='Karta'&&fromInvestments,returnId:p==='Karta'?desk?.returnId:null
   }),!!target)
  }
@@ -6915,15 +6922,17 @@ function caseWorkspace(root,db){
    if(r.page==='Klienci')delete target.owner
    const weights=pipeline.weights
    Object.assign(target,structuredClone(s.filters))
-   if(r.page==='Lejek sprzedaży')pipeline.weights=weights
+   if(r.page==='Lejek sprzedaży'&&!item.reloaded)pipeline.weights=weights
   }
   if(s.day)db.calendarDay=s.day
+  if(r.page==='Zadania'&&s.focus)planner.tasks.focus=s.focus
   error='';catalogSeed=null
   if(desk)desk.returnId=s.returnId||null
   fromInvestments=!!s.fromInvestments
   if(r.page==='Karta'||r.page==='Oferta'){
-   if(!c||r.job&&!x){
-    navigate('Klienci')
+   if(!c||r.job&&!x||r.page==='Oferta'&&!x){
+    if(c)open(c.id)
+    else navigate('Klienci')
     if(typeof notice!=='undefined')notice.textContent='Ta karta nie jest już dostępna.'
     return
    }
@@ -6934,6 +6943,7 @@ function caseWorkspace(root,db){
      page=r.directory?'Oferty':'Karta'
      return startQuote(x,a||null)
     }
+    if(typeof notice!=='undefined')notice.textContent='Ta wersja oferty nie jest już dostępna.'
    }
    return open(c.id,x?.id||'',r.tab||'Oferty')
   }
@@ -7271,7 +7281,7 @@ function caseWorkspace(root,db){
   const editor=root.firstChild
   editor.savedView=trail?.saved
   editor.trailTitle=()=>{if(editor.isConnected)trail?.paint()}
-  trail?.part(()=>editor.quotePosition?.()||{record:record?.id||'',title:record?.title||'Nowa oferta'})
+  trail?.part(()=>editor.quotePosition?.()||editor.savedView||{record:record?.id||'',title:record?.title||'Nowa oferta'})
   quoteEditor(root.firstChild,db,c,x,record,()=>{
    if(directory){render();window.scrollTo(0,0);return}
    page='Karta';tab='Oferty';render();window.scrollTo(0,0)
@@ -7760,7 +7770,7 @@ function caseWorkspace(root,db){
   if(page!=='Karta'||document.hidden||busy||workspace!==instance||document.querySelector('dialog[open]'))return
   root.querySelector('[data-mail-trail]')?.updateMessages?.()
  }
- const instance={open,navigate,openHit,checkShares:db.checkShares,refreshTasks,refreshMail}
+ const instance={open,navigate,openHit,checkShares:db.checkShares,refreshTasks,refreshMail,resume:()=>trail?.resume()}
  return instance
 }
 
@@ -7860,6 +7870,7 @@ async function loadTeam(target=null){
  }
  db.team=true
  db.calendarOwner=user.id
+ db.viewScope=JSON.stringify([user.id,role,user.app_metadata.crm_epoch||''])
  if(typeof CrmMailbox!=='undefined'){
   CrmMailbox.connect(db,data=>{
    if(session?.user?.id!==user.id||workspace!==owner)throw Error('auth')
@@ -7904,19 +7915,20 @@ async function loadTeam(target=null){
  db.materials=CrmMaterials.connect(request,()=>session?.user?.id===user.id&&workspace===owner)
  workspace=caseWorkspace(main,db)
  const owner=workspace
+ notice.textContent=''
  if(target?.task){
   active='Zadania';workspace.navigate(active,target)
  }else if(target){
   active='Klienci'
   const job=target.investment&&db.investments.find(x=>x.id===target.investment&&x.client_id===target.client)
   workspace.open(target.client,job?.id||'',target.section)
- }else workspace.navigate(active)
+ }else if(!workspace.resume())workspace.navigate(active)
  if(typeof ClimatUI!=='undefined'){
   ClimatUI.bind(db,hit=>leaveEditor(()=>{
    if(!session||!workspace)return
    active=hit.product?'Katalog produktów':'Klienci';workspace.openHit(hit)
   }))
-  notice.textContent=[db.staffUnavailable?'Nie pobrano listy opiekunów. Odśwież dane.':'',db.shareOffline?'Sprawdź dostęp w panelu współpracy.':'',db.settings?.offline?'Błąd ustawień. Odśwież dane.':''].filter(Boolean).join(' · ')
+  notice.textContent=[notice.textContent,db.staffUnavailable?'Nie pobrano listy opiekunów. Odśwież dane.':'',db.shareOffline?'Sprawdź dostęp w panelu współpracy.':'',db.settings?.offline?'Błąd ustawień. Odśwież dane.':''].filter(Boolean).join(' · ')
  }else notice.textContent=db.advisor+' · CRM'+(db.staffUnavailable?' · Nie pobrano listy opiekunów. Odśwież dane.':'')+(db.shareOffline?' · Sprawdź dostęp w panelu współpracy.':'')+(db.settings?.offline?' · Błąd ustawień. Odśwież dane.':'')
  document.body.classList.add('online')
 }

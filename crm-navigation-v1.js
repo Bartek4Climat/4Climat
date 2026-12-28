@@ -1,17 +1,90 @@
 // Historia jest lokalna dla bieżącej sesji. Do historii przeglądarki trafiają wyłącznie numer i losowy identyfikator.
 const CrmTrail=(()=>{
  'use strict'
+ // Stan na czas przeładowania. Zapisujemy tylko pola nawigacji, nigdy dane
+ // logowania, zawartość formularzy, treść korespondencji ani dokumenty.
+ const storageKey='4climat.view.v1.'+location.pathname
+ function forget(){try{sessionStorage.removeItem(storageKey)}catch{}}
+ const fields=(obj,keys)=>Object.fromEntries(keys.split(' ').flatMap(k=>{
+  const v=obj?.[k]
+  return typeof v==='string'||typeof v==='boolean'||Number.isFinite(v)||v===null?[[k,v]]:[]
+ }))
+ const modules=new Set(['Pulpit','Klienci','Karta','Inwestycje','Oferty','Oferta','Lejek sprzedaży','Zadania','Kalendarz','Poczta','Ustawienia','Serwis','Podwykonawcy','Katalog produktów'])
+ function portable(item){
+  if(!modules.has(item?.route?.page))return null
+  const route=fields(item.route,'page id job tab directory record')
+  const s=item.screen,part=item.sub
+  const screen=fields(s,'day fromInvestments returnId')
+  if(route.page==='Zadania'&&s?.focus?.task)screen.focus=fields(s.focus,'task source')
+  if(s?.filters){
+   const f=s.filters
+   screen.filters=fields(f,'scope filter picked limit scroll returnId top query q type sort group owner page stage contact mode closed direction listTop kind firm status week')
+   if(route.page==='Lejek sprzedaży'){
+    screen.filters.offsets=Array.from(f.offsets||[]).filter(pair=>Array.isArray(pair)&&typeof pair[0]==='string'&&Number.isFinite(pair[1]))
+    if(Array.isArray(f.weights)&&f.weights.length===5&&f.weights.every(n=>Number.isFinite(n)&&n>=0&&n<=100))screen.filters.weights=f.weights
+   }
+  }
+  let sub=null
+  if(part)switch(route.page){
+   case 'Poczta':
+    sub=fields(part,'box folder q input listOffset page unread starred full uid validity wide plain')
+    if(!['personal','shared'].includes(sub.box))sub=null
+    else if(!sub.validity)delete sub.uid
+    break
+   case 'Oferta': sub=fields(part,'record series index preview');break
+   case 'Ustawienia': sub=fields(part,'k mode');break
+   case 'Serwis': sub=fields(part,'job group query filter limit system');break
+   case 'Podwykonawcy': sub=fields(part,'query active');break
+   case 'Lejek sprzedaży':
+    sub={filters:!!part.filters,expanded:(part.expanded||[]).filter(id=>typeof id==='string')}
+    break
+   case 'Katalog produktów':
+    if(!['hp','list'].includes(part.segment)||!['hp','list','vent','library','work','rules','compare','quality','import'].includes(part.tab))break
+    sub=fields(part,'shown selected tab segment workFilter')
+    sub.f=fields(part.f,'t q brand series power color group tank phase ports issue status sort')
+    sub.compare=(part.compare||[]).filter(k=>typeof k==='string')
+    if(part.extra){
+     sub.extra=fields(part.extra,'query group parts more chosen')
+     if(Array.isArray(part.extra.values))sub.extra.values=part.extra.values.map(v=>typeof v==='string'?v:'')
+    }
+    break
+  }
+  const scroll=(item.scroll||[]).filter(row=>Array.isArray(row)&&row.length===3&&row.every(Number.isFinite))
+  const expanded=(item.expanded||[]).filter(Number.isInteger)
+  return {route,screen,sub,scroll,expanded,x:Number(item.x)||0,y:Number(item.y)||0}
+ }
+ function take(scope){
+  try{
+   const raw=sessionStorage.getItem(storageKey)
+   forget()
+   if(!raw||!scope||performance.getEntriesByType('navigation')[0]?.type!=='reload')return null
+   const data=JSON.parse(raw),entry=history.state
+   if(!entry||data.scope!==scope||data.token!==entry.crmTrail||data.pos!==entry.pos||
+      !Number.isSafeInteger(data.pos)||data.pos<0||data.pos>100000||!Number.isSafeInteger(data.start)||data.start<0||
+      !Array.isArray(data.views)||data.views.length>51||!data.views[data.pos-data.start])return null
+   const views=data.views.map(item=>{
+    const clean=portable(item)
+    if(!clean)throw Error('view')
+    if(clean.screen.filters?.offsets)clean.screen.filters.offsets=new Map(clean.screen.filters.offsets)
+    return clean
+   })
+   return {...data,views}
+  }catch{return null}
+ }
  let instance
  function reset(){
+  forget()
   instance?.destroy()
   instance=null
  }
  function attach(root,adapter){
   const search=document.querySelector('body>header #ui-global')
   if(!search)return null
-  if(instance&&instance.root===root){instance.bind(adapter);return instance}
-  reset()
-  const token=crypto.randomUUID(),events=new AbortController()
+  const scope=adapter.scope
+  if(instance&&instance.root===root&&scope===instance.scope){instance.bind(adapter);return instance}
+  if(instance)reset()
+  const saved=take(scope)
+  const token=saved?.token||crypto.randomUUID(),events=new AbortController()
   const on=(el,name,fn,opts={})=>el.addEventListener(name,fn,{...opts,signal:events.signal})
   const group=document.createElement('div')
   group.className='tr-actions'
@@ -33,7 +106,8 @@ const CrmTrail=(()=>{
   }
   const back=arrow('Wstecz',-1),next=arrow('Dalej',1)
   const snapshots=[]
-  let index=-1,view=null,restoring=null,locked=false,returning=false,dead=false
+  if(saved)saved.views.forEach((v,i)=>{snapshots[saved.start+i]=v})
+  let index=saved?.pos??-1,view=null,restoring=null,locked=false,returning=false,dead=false
   let scrollStop=()=>{},timer,waiting=false
   const prevMode=history.scrollRestoration
   history.scrollRestoration='manual'
@@ -41,7 +115,7 @@ const CrmTrail=(()=>{
   const valid=s=>s?.crmTrail===token&&Number.isInteger(s.pos)&&!!snapshots[s.pos]
   const current=()=>snapshots[index]
   function controls(){
-   back.disabled=locked||waiting||index<=0
+   back.disabled=locked||waiting||!snapshots[index-1]
    next.disabled=locked||waiting||index+1>=snapshots.length
   }
   function paint(){
@@ -67,21 +141,33 @@ const CrmTrail=(()=>{
    crumbs.replaceChildren(fragment)
   }
   const scrollers='.pipe,.sf-stack,.sf-scroll,.sc-list,.sc-card,.vn-list,.vn-card,.mat-items,.mb-reader,.ops-view,.plan-board,.dash-list,.client-grid>article,.of-list,.sv-page,.cb-scroll,.d2-list,.quote,.q-pages,.st-layout>article'
+  const detailPanels='.q-layout details,.of-history,.sales-loss details'
   function snapshot(){
    if(!view)return null
    const scroll=[]
    root.querySelectorAll(scrollers).forEach((el,i)=>{
     if(el.scrollLeft||el.scrollTop)scroll.push([i,el.scrollLeft,el.scrollTop])
    })
-   return structuredClone({route:view.route,screen:view.read(),sub:view.sub?.()||null,scroll,x:window.scrollX,y:window.scrollY})
+   const expanded=Array.from(root.querySelectorAll(detailPanels)).flatMap((d,i)=>d.open?[i]:[])
+   return structuredClone({route:view.route,screen:view.read(),sub:view.sub?.()||null,scroll,expanded,x:window.scrollX,y:window.scrollY})
   }
+  function saveForReload(){
+   if(dead||!scope||!view||index<0)return
+   try{
+    const start=Math.max(saved?.start||0,index-25)
+    const views=snapshots.slice(start,index+26)
+    views[index-start]=snapshot()
+    sessionStorage.setItem(storageKey,JSON.stringify({scope,token,pos:index,start,views:views.map(portable)}))
+   }catch{forget()}
+  }
+  on(window,'pagehide',saveForReload)
   function stash(){
    if(view&&index>=0)snapshots[index]=snapshot()
    scrollStop()
   }
   function position(item){
    scrollStop()
-   if(!item||(!item.x&&!item.y&&!item.scroll?.length))return
+   if(!item||(!item.x&&!item.y&&!item.scroll?.length&&!item.expanded?.length))return
    const controller=new AbortController(),signal=controller.signal
    let frame,observer,timeout
    const stop=scrollStop=()=>{
@@ -90,9 +176,14 @@ const CrmTrail=(()=>{
    for(const name of ['wheel','touchstart','pointerdown','keydown'])window.addEventListener(name,stop,{capture:true,passive:true,signal})
    const apply=()=>{
     if(signal.aborted||dead)return
+    let done=true
+    if(item.expanded?.length){
+     const panels=root.querySelectorAll(detailPanels)
+     for(const i of item.expanded)if(panels[i])panels[i].open=true;else done=false
+    }
     window.scrollTo({left:item.x,top:item.y,behavior:'instant'})
     const nodes=root.querySelectorAll(scrollers)
-    let done=Math.abs(window.scrollY-item.y)<2
+    if(Math.abs(window.scrollY-item.y)>=2)done=false
     for(const [i,x,y] of item.scroll||[]){
      const node=nodes[i]
      if(!node){done=false;continue}
@@ -135,8 +226,21 @@ const CrmTrail=(()=>{
    try{
     adapter.open(item)
     window.scrollTo({top:0,left:0,behavior:'instant'})
-    position(item)
+    if(view.route.page===item.route.page)position(item)
    }finally{restoring=null}
+  }
+  // Identyczna ścieżka po F5 i po ponownym pobraniu danych zespołu.
+  function resume(){
+   if(dead||index<0)return false
+   try{
+    if(view)stash()
+    if(!current())return false
+    show({...current(),reloaded:true})
+    return true
+   }catch{
+    scrollStop();snapshots.length=0;index=-1;view=null
+    return false
+   }
   }
   async function allowed(action){
    if(dead||adapter.busy()||document.querySelector('.crm-prompt[open]'))return false
@@ -231,10 +335,14 @@ const CrmTrail=(()=>{
   }
   on(document,'input',changed,{capture:true});on(document,'change',changed,{capture:true})
   on(document,'close',e=>{if(e.target instanceof HTMLDialogElement)delete e.target.dataset.trDirty},{capture:true})
-  instance={root,enter,step,part,paint,bindKeys,bind(next){adapter=next},get saved(){return restoring?.sub},destroy(){
-   dead=true;scrollStop();clearTimeout(timer);events.abort();group.remove();crumbs.replaceChildren()
-   view=null;snapshots.length=0;root.crmTrail=null;history.scrollRestoration=prevMode
-  }}
+  instance={root,scope,resume,enter,step,part,paint,bindKeys,bind(next){adapter=next},
+   get restoring(){return !!restoring},
+   get saved(){return restoring?.sub},
+   destroy(){
+    dead=true;scrollStop();clearTimeout(timer);events.abort();group.remove();crumbs.replaceChildren()
+    view=null;snapshots.length=0;root.crmTrail=null;history.scrollRestoration=prevMode
+   }
+  }
   return instance
  }
  return {attach,reset}
