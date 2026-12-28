@@ -4933,6 +4933,7 @@ function mailDesktop(content,attachments){
  return {html,files:attachments.concat(images.map(({id,src})=>({cid:id+'@4climat.pl',name:id+'.'+src.split(';')[0].split('/')[1],data:src.split(',')[1]})))}
 }
 // Układ tabelaryczny i obrazy CID dla klasycznego Outlooka. Te same style w podglądzie i obu formatach szkicu.
+const offerMailWidth=720
 const offerMailStyles='<style type="text/css">'+
  '.mc-letter img{-ms-interpolation-mode:bicubic}.mc-letter td{overflow-wrap:anywhere;word-break:normal}'+
  '@media only screen and (max-width:560px){.mc-letter .mc-unit,.mc-letter .mc-info,.mc-letter .mc-sig{display:block!important;width:100%!important;box-sizing:border-box!important}'+
@@ -4991,7 +4992,7 @@ function offerMail(a,note,esc,contact={},options={}){
    cell('<b>'+esc(signature.name)+(signature.name==='4Climat'?'':' · '+esc(profile?.name||'4Climat'))+'</b><br>'+esc(signature.role)+'<br>'+
     link('tel:'+phone,signature.phone)+' &nbsp;·&nbsp; '+link('mailto:'+signature.email,signature.email),
     'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
-  const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="640" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:640px;margin:0;text-align:left;background-color:#fff;border:1px solid #d8e6e5">'+table(
+  const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:1px solid #d8e6e5">'+table(
    body+
    block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card
   )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
@@ -5086,8 +5087,8 @@ function offerMail(a,note,esc,contact={},options={}){
   }
   const links=[href&&link(href,/\.pdf(?:$|[?#])/i.test(href)?pdfLabel(href):'Szczegóły produktu'),
    doc&&doc!==href&&link(doc,/\.pdf(?:$|[?#])/i.test(doc)?pdfLabel(doc):'Dokumentacja producenta')].filter(Boolean)
-  const graphic=img?cell((href?'<a href="'+esc(href)+'">'+img+'</a>':img)+(p.specs?.foto_przyblizone?'<span style="font-size:11px">Zdjęcie poglądowe</span>':''),'','width="30%" class="mc-unit"','center'):''
-  return block(table(row(graphic,cell(table(details+(links.length?block(links.join(' &nbsp;·&nbsp; ')):'')),img?'padding-left:4px':'','class="mc-info" width="'+(img?'70':'100')+'%"'))),'padding:5px 12px 20px')
+  const graphic=img?cell((href?'<a href="'+esc(href)+'">'+img+'</a>':img)+(p.specs?.foto_przyblizone?'<span style="font-size:11px">Zdjęcie poglądowe</span>':''),'','width="26%" class="mc-unit"','center'):''
+  return block(table(row(graphic,cell(table(details+(links.length?block(links.join(' &nbsp;·&nbsp; ')):'')),img?'padding-left:4px':'','class="mc-info" width="'+(img?'74':'100')+'%"'))),'padding:5px 12px 20px')
  }
  function system(s){
   const rows=Quote.rows(s)

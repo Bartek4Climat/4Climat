@@ -1302,11 +1302,11 @@ nav{overflow-y:auto}
  .cx .of-start button:focus-visible,.cx .inv-picker button:focus-visible{outline:2px solid #007770;outline-offset:-3px}
 }
 @media screen{
- .cx dialog.mail-dialog{width:min(1150px,96vw);max-width:96vw;padding:0;max-height:94dvh;border-radius:17px}
+ .cx dialog.mail-dialog{width:min(1280px,96vw);max-width:96vw;padding:0;max-height:94dvh;border-radius:17px}
  .cx .mail-dialog form{padding:18px 22px 0}
  .cx .mail-dialog h2,.cx .mail-dialog h3{margin:0}
  .cx .mail-dialog h2{font-size:21px}
- .cx .mail-dialog .mail-grid{display:grid;grid-template-columns:minmax(305px,0.64fr) minmax(0,1fr);gap:22px;margin-top:12px}
+ .cx .mail-dialog .mail-grid{display:grid;grid-template-columns:minmax(305px,0.52fr) minmax(0,1fr);gap:22px;margin-top:12px}
  .cx .mail-dialog .mail-settings,.cx .mail-dialog .mail-preview,.cx .mail-dialog fieldset{min-width:0}
  .cx .mail-dialog .mail-settings>label:first-child{margin-top:0}
  .cx .mail-dialog label[hidden]{display:none}
