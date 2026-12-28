@@ -507,7 +507,46 @@ const AirMail=(()=>{
   }
   return res.concat([...indoor.values()])
  }
- function render(items,s,{esc,table,block,row,cell,media,picture,terms}){
+ // Dane z oferty mają pierwszeństwo. Tylko rozpoznane warunki katalogowe
+ // skracamy do lat i liczby przeglądów. Własne zapisy pozostają dosłowne.
+ function supportInfo(t,values,warn){
+  const p=t.card||t.multi,brand=p.marka
+  const [period,visits]=values.map(v=>String(v??'').trim())
+  const years={'12 miesięcy':'1 rok','24 miesiące':'2 lata','36 miesięcy':'3 lata','48 miesięcy':'4 lata','60 miesięcy':'5 lat','84 miesiące':'7 lat'}
+  const services={
+   'Jeden płatny przegląd rocznie':'1 płatny przegląd rocznie',
+   'Dwa płatne przeglądy rocznie':'2 płatne przeglądy rocznie',
+   'Minimum 2 płatne przeglądy rocznie przez APS Haier':'Min. 2 płatne przeglądy rocznie w autoryzowanym serwisie Haier'
+  }
+  let warranty=Object.hasOwn(years,period)?years[period]:period
+  let service=Object.hasOwn(services,visits)?services[visits]:visits
+  let note='',href='',manufacturer=false
+  const extension=period==='36 miesięcy, bezpłatne przedłużenie do 60 miesięcy'
+  if(brand==='Daikin'&&extension){
+   href='https://www.daikin.pl/pl_pl/klienci/services/warranty.html'
+   warranty='3 lata lub 5 lat po przedłużeniu'
+   note='Przedłużenie do 5 lat wymaga uruchomienia przez Salon Partnerski Daikin i rejestracji w Stand By Me.'
+  }else if(brand==='Gree'&&period==='84 miesiące'){
+   href='https://gree.pl/gwarancja-i-serwis/'
+   warranty='5 lat lub 7 lat po przedłużeniu'
+   note='Aby przedłużyć ochronę, autoryzowany instalator rejestruje e-gwarancję w ciągu 14 dni od uruchomienia.'
+  }else if(brand==='Samsung'&&period==='60 miesięcy'){
+   warranty='Do 5 lat z rozszerzeniem'
+   warn('Samsung – w ofercie wpisano 5 lat. Przed wysyłką potwierdź rozszerzenie gwarancji na całe urządzenie.')
+  }else if(brand==='Viessmann'&&extension&&visits==='Jeden płatny przegląd rocznie'&&
+    (/^Vitoclima (?:230|300)-S\b/i.test(p.seria||'')||/^O(?:2F3050|4F3080|4F3100|5F3120)M3$/.test(p.kod))){
+   // Starszy wpis katalogowy odbiega od opublikowanych warunków Vitoclima.
+   manufacturer=true
+   href='https://www.viessmann.pl/pl/uslugi/warunki-gwarancji.html'
+   warranty='5 lat od uruchomienia'
+   service='Min. 2 płatne przeglądy rocznie, co 6 miesięcy'
+   note='Ochrona trwa maksymalnie 63 miesiące od zakupu. Uruchomienie i przeglądy przez serwis z uprawnieniami Viessmann.'
+   warn('Vitoclima – wiadomość podaje warunki producenta. W ofercie widnieje 1 przegląd rocznie i inny okres gwarancji. Przed wysyłką uzgodnij warunki w PDF z wiadomością.')
+  }
+  if(!warranty||!service)warn('Brak pełnych warunków gwarancji i serwisu dla '+(p.kod||brand||'klimatyzatora')+'. Sprawdź ofertę przed wysyłką.')
+  return {warranty:warranty||'Według karty gwarancyjnej',service:service||'Według karty gwarancyjnej',href,note,manufacturer}
+ }
+ function render(items,s,{esc,table,block,row,cell,media,picture,terms,warn=()=>{}}){
   const fine='font-size:12px;line-height:17px;color:#496477;',bold='font-size:16px;line-height:22px;color:#103450;'
   const html=(x)=>esc(String(x??''))
   const unit=(v,u)=>v?html(String(v).replace(/(dB(\(A\))?|kW|mm)$/i,'').trim().replace(/(\d)\.(\d)/g,'$1,$2'))+'&nbsp;'+u:''
@@ -540,6 +579,18 @@ const AirMail=(()=>{
     hasModel?cell(head?'Model':html(model),fine+'padding:2px 4px;overflow-wrap:anywhere;word-break:break-word','width="34%"'):'',
     hasDim?cell(head?'Wymiary (szer. × wys. × gł.)':dims(dim),fine+'padding:2px 0','width="37%"','right'):'')
    return block(table(line([],true)+rows.map(r=>line(r,false)).join('')),'padding:8px 12px 4px')
+  }
+  function support(t){
+   const values=terms(t)
+   if(!values)return ''
+   const {warranty,service,href,note,manufacturer}=supportInfo(t,values,warn)
+   const label=manufacturer?'Gwarancja producenta':t.multi?'Gwarancja na system':'Gwarancja na urządzenie'
+   const title=href?'<a style="color:#006e69;text-decoration:underline" href="'+html(href)+'">'+label+'</a>':label
+   const field=(name,value)=>cell('<span style="font-size:12px;line-height:16px;color:#006e69">'+name+'</span><br><b>'+html(value)+'</b>',
+    'padding:8px 10px 8px 12px;font-size:13px;line-height:18px;color:#103450;overflow-wrap:anywhere;word-break:normal','width="50%"','left','top')
+   const extra=note?block(html(note),fine+'padding:0 12px 8px','colspan="2"'):''
+   return block(table(row(field(title,warranty),field('Wymagany serwis',service))+extra),
+    'background-color:#f1f6fa','bgcolor="#f1f6fa" class="mc-support"')
   }
   function card({t,rooms,qty}){
    const p=t.card||t.multi,a=p.specs||{},split=!!t.card,out=!split&&p.out,inside=!split&&!out
@@ -583,10 +634,11 @@ const AirMail=(()=>{
     if(p.marka==='Viessmann'&&a.catalog_number&&a.catalog_number!==code)rows[0][1]=a.catalog_number
     rows.unshift(['Kod zestawu',code,''])
    }
-   return intro+strip(p,split?'split':out?'out':'in')+equipment(rows)
+   return intro+strip(p,split?'split':out?'out':'in')+equipment(rows)+(split?support(t):'')
   }
-  const cards=groups(items),notes=[...new Set(cards.filter(({t})=>t.card||t.multi.out).map(({t})=>terms(t)).filter(Boolean))]
-  return cards.map(card).join('')+block(notes.join('<br>'),fine+'padding:3px 12px 12px')
+  const cards=groups(items)
+  const multi=items.find(t=>t.multi?.out)||items.find(t=>t.multi)
+  return cards.map(card).join('')+(multi?support(multi):'')
  }
  // Zmieniamy wyłącznie kopię zdjęcia osadzaną w tej wiadomości.
  async function thumbnail(src){

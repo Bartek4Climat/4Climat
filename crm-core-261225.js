@@ -5089,6 +5089,7 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
  const product={...old,mailText:fresh.mailText||'',link:fresh.link||old.link,doc:fresh.doc||old.doc,specs:{...old.specs}}
   if(t.card||t.multi){
    Object.assign(product.specs,fresh.specs)
+   if(t.card)for(const k of ['warranty','service'])if(!String(old[k]??'').trim()&&fresh[k])product[k]=fresh[k]
    for(const k of ['moc_kw','heat','dim','noise','soundPower','ports','typ'])if(fresh[k]!=null&&fresh[k]!=='')product[k]=fresh[k]
   }
  if(t.pump){
@@ -5382,7 +5383,7 @@ function offerMail(a,note,esc,contact={},options={}){
    if(v.systems.length&&v.systems.every(s=>acRows(s).length&&Quote.rows(s).every(t=>!t.device||AirMail.eligible(s,t)))){
     const info=installation(v)
     return airBand(v,index,tag,segment)+v.systems.map(s=>
-     (s.type==='Multisplit'&&s.label?block('<b>'+esc(s.label)+'</b>','padding:8px 12px 0;color:#006e69'):'')+airCards(s,acRows(s),true)).join('')+
+     (s.type==='Multisplit'&&s.label?block('<b>'+esc(s.label)+'</b>','padding:8px 12px 0;color:#006e69'):'')+airCards(s,acRows(s))).join('')+
      (info?block(esc(info),'padding:0 12px 12px;font-size:13px;color:#496477'):'')
    }
    const info=[mailModel(v,true),installation(v)].filter(Boolean).join(' · ')
@@ -5410,7 +5411,7 @@ function offerMail(a,note,esc,contact={},options={}){
  const systems=selection.flatMap(({v,record,part})=>v.systems.map(s=>({s,part,v,record,scope:mailScope(s,record.quote)})))
  const fitted=systems.filter(x=>x.scope.length)
  const install=!!fitted.length,allInstall=fitted.length===systems.length
- const terms=systems.flatMap(({s})=>s.items.filter(t=>t.device&&(!t.multi||t.multi.out)).map(t=>mailTerms(t,s)||[]))
+ const terms=systems.flatMap(({s})=>s.items.filter(t=>t.device&&!AirMail.eligible(s,t)&&(!t.multi||t.multi.out)).map(t=>mailTerms(t,s)||[]))
  const shared=terms.length>1&&terms[0][1]&&terms.every(pair=>pair[1]===terms[0][1])?terms[0][1]:''
  const qty=t=>+t.qty===1&&['szt.','kpl.'].includes(t.unit)?'':esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+' × '
  function media(t,s,p,code,title,width=155){
@@ -5452,9 +5453,9 @@ function offerMail(a,note,esc,contact={},options={}){
    right?cell('<b>'+esc(right)+'</b>','color:#e1eff5;font-size:13px;line-height:17px','width="35%"','right'):'')),
    'padding:9px 12px;background-color:'+bg,'bgcolor="'+bg+'"')
  }
- function airCards(s,items,brief=false){
+ function airCards(s,items){
   return AirMail.render(items.map(t=>mailCatalogItem(t,options.catalog,warnings)),s,{esc,table,row,cell,block,picture,media,
-   terms:t=>brief?'':mailGuarantee(t,s,shared,link,esc)})
+   terms:t=>mailTerms(t,s),warn:message=>warnings.add(message)})
  }
  function product(t,s,shown){
   const p=t.pump||t.card||t.multi||t.vent||t.part||{}
