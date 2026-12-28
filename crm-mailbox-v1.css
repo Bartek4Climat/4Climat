@@ -15,7 +15,7 @@
 .mbx .mb-accounts button[aria-pressed=true] svg{color:#91e7d8}
 .mbx .mb-feedback:not(:empty),.mbx .mb-info{border-radius:11px;background:#dff5ee;color:#165e55;padding:13px 15px;line-height:1.5;margin:0 0 15px;overflow-wrap:anywhere}
 .mbx .mb-feedback.bad,.mbx .mb-info{color:#784d09;background:#fff2d6}
-.mbx .mb-main{display:grid;grid-template-columns:clamp(315px,33%,435px) minmax(0,1fr);height:clamp(505px,calc(100dvh - 254px),1100px);background:white;border:1px solid var(--mb-line);border-radius:15px;overflow:hidden;box-shadow:0 4px 18px #20496208}
+.mbx .mb-main{display:grid;grid-template-columns:clamp(340px,33%,435px) minmax(0,1fr);height:clamp(505px,calc(100dvh - 236px),1100px);background:white;border:1px solid var(--mb-line);border-radius:15px;overflow:hidden;box-shadow:0 4px 18px #20496208}
 .mbx .mb-list{display:flex;flex-direction:column;border-right:1px solid var(--mb-line);min-height:0;min-width:0}
 .mbx .mb-folders,.mbx .mb-search,.mbx .mb-count,.mbx .mb-pages,.mbx .mb-read-top{display:flex;gap:8px;align-items:center;justify-content:space-between}
 .mbx .mb-folders{margin:14px 14px 0;padding:4px;gap:3px;border-radius:10px;background:#eff4f7}
@@ -28,7 +28,7 @@
 .mbx .mb-count button,.mbx .mb-pages button,.mbx .mb-read-top button{min-height:30px;font-size:12px;padding:5px 8px}
 .mbx .mb-count button[aria-pressed=true]{color:#056859;background:#dbf6ed;border-color:#66b7a4}
 .mbx .mb-items{overflow:auto;min-height:0;flex:1;overscroll-behavior:contain}
-.mbx .mb-line{display:block;width:100%;text-align:left;padding:14px 16px;border:0;border-top:1px solid #e6eef2;border-radius:0;font-size:13px;font-weight:450}
+.mbx .mb-line{display:block;width:100%;text-align:left;padding:12px 16px;border:0;border-top:1px solid #e6eef2;border-radius:0;font-size:13px;font-weight:450}
 .mbx .mb-line>span:first-child{display:flex;gap:9px;justify-content:space-between;align-items:baseline}
 .mbx .mb-line b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:550}
 .mbx .mb-line time{flex:none;font-weight:450;font-size:12px;color:var(--mb-muted)}
@@ -37,7 +37,7 @@
 .mbx .mb-new i{display:inline-block;width:7px;height:7px;padding:0;border-radius:50%;background:#008378;margin-right:6px;vertical-align:1px}
 .mbx .mb-line[aria-pressed=true]{background:#e5f6f2;color:#07584f;box-shadow:inset 4px 0 #008274}
 .mbx .mb-pages:not(:empty){border-top:1px solid var(--mb-line);padding:10px 14px}
-.mbx .mb-reader{min-width:0;min-height:0;overflow:auto;padding:clamp(16px,2.1vw,30px);overscroll-behavior:contain;overflow-wrap:anywhere}
+.mbx .mb-reader{min-width:0;min-height:0;overflow:auto;padding:15px 20px;overscroll-behavior:contain;overflow-wrap:anywhere}
 .mbx .mb-reader h2{margin:15px 0 12px;font-size:20px;line-height:1.36}
 .mbx .mb-empty{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;color:var(--mb-muted);height:100%;font-size:14px;line-height:1.55}
 .mbx .mb-empty svg{width:37px;height:37px;color:#43867f;stroke-width:1.25}
@@ -54,12 +54,6 @@
 .mbx .mb-files summary{font-size:13px;cursor:pointer;margin:8px 0}
 .mbx .mb-files details button{margin:0 6px 6px 0}
 .mbx .mb-text{font-size:15px;line-height:1.62;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid var(--mb-line);padding:18px 0;margin-top:18px;color:#182f42}
-.mbx .mb-reply{background:#f4faf9;border:1px solid #b1dbd0;border-radius:12px;padding:16px;margin-top:14px;font-size:13px}
-.mbx .mb-reply small{margin:3px 0 8px;color:var(--mb-muted)}
-.mbx .mb-reply textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:140px;font:inherit;font-size:15px;line-height:1.5;background:#fff;border:1px solid #bbd5d9;color:#122f47;border-radius:9px;padding:12px;margin:12px 0}
-.mbx .mb-reply input{font-size:12px}
-.mbx .mb-reply .mb-actions{justify-content:flex-end}
-.mbx .mb-reply [role=alert]:not(:empty){color:#9e2626;font-weight:600}
 @media(max-width:1030px){
  .mbx .mb-main{grid-template-columns:1fr;height:clamp(465px,calc(100dvh - 255px),900px)}
  .mbx .mb-list{border-right:none}
@@ -75,3 +69,118 @@
  .mbx .mb-read-top time{order:3;flex:1 0 100%}
 }
 @media print{.mbx{display:none!important}}
+.mbx .mb-head,.mbx .mb-title,.mbx .mb-preview-head,.mbx .mb-from,.mbx .mb-format,.mbx .mb-added{display:flex;align-items:center;gap:10px}
+.mbx .mb-head{justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.mbx .mb-title h1{margin:0}
+.mbx .mb-title{gap:16px}
+.mbx .mb-live{font-size:12px;color:#4e6d7f;display:flex;align-items:center;gap:7px}
+.mbx .mb-live:before{content:"";width:7px;height:7px;background:#07997e;box-shadow:0 0 0 3px #def3eb;border-radius:20px}
+.mbx .mb-live.bad:before{background:#c78621;box-shadow:0 0 0 3px #fff3df}
+.mbx .mb-accounts button{position:relative;font-size:13px;border-radius:12px;padding:8px 14px}
+.mbx .mb-accounts small{display:block;font-size:11.5px}
+.mbx .mb-accounts i{background:#e4f2f2;color:#006e69;font-style:normal;font-weight:650;font-size:11px;padding:3px 7px;border-radius:20px;margin-left:auto}
+.mbx .mb-accounts button[aria-pressed=true] i{background:#176071;color:white}
+.mbx .mb-main{box-shadow:0 6px 22px #143d5710}
+.mbx .mb-list{background:#fbfdff}
+.mbx .mb-line{background:transparent}
+.mbx .mb-line.mb-new{background:white}
+.mbx .mb-line[aria-pressed=true]{background:#e6f5f2}
+.mbx .mb-line em{font-size:15px;color:#af720f;margin-left:auto;font-style:normal}
+.mbx .mb-icon{min-width:36px;padding:7px}
+.mbx .mb-folders{margin:12px 10px 0}
+.mbx .mb-folders button,.mbx .mb-other summary{font-size:12px;min-height:34px;padding:5px 7px;gap:5px;line-height:1.35}
+.mbx .mb-count{padding:7px 12px;gap:6px;flex-wrap:wrap}
+.mbx .mb-count>span{margin-right:auto}
+.mbx .mb-count button{font-size:11px}
+.mbx .mb-count .mb-icon{min-width:30px;padding:5px}
+.mbx .mb-menu{position:relative;flex:none}
+.mbx .mb-menu summary{display:flex;align-items:center;justify-content:center;cursor:pointer;list-style:none;border-radius:8px;font-weight:600;color:#496379}
+.mbx .mb-menu summary::-webkit-details-marker{display:none}
+.mbx .mb-menu.chosen summary,.mbx .mb-menu summary:hover,.mbx .mb-menu[open] summary{color:#006e65;background:#fff;box-shadow:0 0 0 1px #cfdfdf}
+.mbx .mb-menu>div{position:absolute;right:0;top:calc(100% + 6px);width:218px;background:#fff;box-shadow:0 10px 36px #0e2b4526;border:1px solid #d6e2eb;border-radius:12px;padding:5px;z-index:5}
+.mbx .mb-menu>div button{font-size:13px;border:0;justify-content:flex-start;width:100%;text-align:left;min-height:34px;font-weight:550}
+.mbx .mb-menu [data-dest=trash]{color:#a5363a}
+.mbx .mb-reader{background:white}
+.mbx .mb-reader .mb-actions{gap:6px}
+.mbx .mb-reader .mb-actions button{font-size:12px;padding:6px 10px;min-height:33px}
+.mbx .mb-reader h2{margin:10px 0;font-size:19px}
+.mbx .mb-addresses{margin:0 0 12px}
+.mbx .mb-read-top{gap:5px;justify-content:flex-end}
+.mbx .mb-read-top time{margin-right:auto}
+.mbx .mb-read-top .mb-icon,.mbx .mb-read-top summary{width:32px;min-width:32px;height:32px;background:#f3f7fa;border:0;color:#3e6074}
+.mbx [data-mb=star][aria-pressed=true] svg,.mbx [data-mb=starred][aria-pressed=true] svg{fill:#ffc857;color:#ac7206}
+.mbx .mb-files{gap:7px;margin:12px 0}
+.mbx .mb-chip{display:inline-flex;align-items:stretch;max-width:100%;background:#f8fafc;border:1px solid #d7e3eb;border-radius:9px;overflow:hidden}
+.mbx .mb-chip button{background:transparent;border:0;border-radius:0;font-size:12px;min-width:0;padding:6px 9px;min-height:33px}
+.mbx .mb-chip button:first-child{max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbx .mb-chip button span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mbx .mb-chip button small{color:#607689;font-size:11px}
+.mbx .mb-chip .mb-icon{border-left:1px solid #dae5eb;min-width:34px;justify-content:center}
+.mbx .mb-is-pdf svg{color:#ba4747}
+.mbx .mb-files details{margin-top:0;font-size:12px}
+.mbx .mb-files summary{font-size:12px}
+.mbx .mb-letter{width:100%;display:block;border:0;border-top:1px solid #e1eaef;margin-top:12px;padding-top:12px;height:clamp(350px,calc(100dvh - 465px),900px);background:white}
+.mbx .mb-reader:has(.mb-letter){display:flex;flex-direction:column;gap:0;overflow-y:auto}
+.mbx .mb-reader:has(.mb-letter)>*{flex:none}
+.mbx .mb-reader:has(.mb-letter)>.mb-letter{flex:1 0 250px;min-height:250px;height:auto}
+.mbx .mb-main.wide{grid-template-columns:1fr}
+.mbx .mb-main.wide .mb-list{display:none}
+.mbx .mb-main.wide .mb-reader{display:flex;flex-direction:column}
+.mbx .mb-remote,.mbx .mb-warn{font-size:12px;background:#fffaec;color:#815415;border-radius:8px;margin-top:9px;padding:7px 10px}
+.mbx .mb-remote button{font-size:12px;min-height:26px;padding:4px 7px;margin-left:4px}
+.cx.mbx dialog.mb-preview,.cx.mbx dialog.mb-compose{padding:0;max-width:96vw;max-height:95dvh;color:#102f47}
+.cx.mbx dialog.mb-preview[open]{width:min(1360px,96vw);height:94dvh;display:flex;flex-direction:column;background:#edf3f7}
+.mbx .mb-preview-head{padding:13px 18px;background:#fff;border-bottom:1px solid #dbe5ed;flex-wrap:wrap;flex-shrink:0}
+.mbx .mb-preview-head b{min-width:100px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px}
+.mbx .mb-preview-head a{color:#006e69;display:inline-flex;align-items:center;gap:5px;font-weight:650;text-decoration:none;font-size:13px;padding:6px}
+.mbx .mb-preview iframe{flex:1;border:0;width:100%;min-height:0}
+.mbx .mb-preview img{object-fit:contain;max-height:calc(100% - 78px);max-width:100%;margin:auto}
+.cx.mbx dialog.mb-compose{width:min(930px,95vw);background:white;overflow:auto}
+.mbx .mb-compose-form{display:flex;flex-direction:column;height:min(865px,91dvh);min-height:540px}
+.mbx .mb-compose .mb-preview-head{padding:10px 18px;background:#f3f8fa}
+.mbx .mb-compose .mb-preview-head b{font-size:17px}
+.mbx .mb-fields{padding:0 18px}
+.mbx .mb-compose .mb-fields label{display:flex;gap:10px;align-items:center;border-bottom:1px solid #e2ebf0;margin:0;color:#4d6576}
+.mbx .mb-fields label span{width:52px;flex:none}
+.mbx .mb-from label{flex:1;min-width:0}
+.mbx .mb-from button{min-height:29px;font-size:12px;padding:4px 9px;color:#34546a}
+.mbx dialog.mb-compose .mb-fields label input,.mbx dialog.mb-compose .mb-fields label select{border:0;background-color:transparent;box-shadow:none;padding:6px 3px;min-height:33px;width:auto;flex:1;min-width:0;font-weight:450;margin:3px 0;font-size:14px}
+.mbx dialog.mb-compose .mb-fields label input[name=subject]{font-size:16px;font-weight:640}
+.mbx dialog.mb-compose .mb-fields label select{padding-right:34px;font-weight:600}
+.mbx .mb-format{padding:7px 16px;flex-wrap:wrap;gap:4px;border-bottom:1px solid #e2ebf0}
+.mbx .mb-format button{min-height:30px;padding:4px 9px;font-size:13px;border-color:transparent;font-weight:500;min-width:29px}
+.mbx .mb-format button[data-mb=addFile]{margin-left:auto;background:#edf7f6;color:#006e69;font-weight:650}
+.mbx .mb-compose iframe{border:0;flex:1 0 155px;min-height:155px;width:100%}
+.mbx .mb-added{overflow:auto;max-height:128px;flex-wrap:wrap;padding:6px 16px;gap:6px}
+.mbx .mb-added:empty{display:none}
+.mbx .mb-compose-foot{padding:11px 16px;border-top:1px solid #d6e4ec;background:#fff;position:sticky;bottom:0}
+.mbx .mb-compose-foot small{margin-right:auto;color:#536e84;font-size:12px}
+.mbx .mb-compose-foot .mb-actions{justify-content:flex-end}
+.mbx .mb-alert:not(:empty){font-size:13px;color:#98451d;padding:4px 0 10px}
+.mbx .mb-compose button[data-mb=send]{min-width:110px}
+@media(max-width:1030px){
+ .mbx .mb-reader:has(.mb-letter){padding:12px}
+ .mbx .mb-main:not(.reading) .mb-reader{display:none!important}
+ .mbx .mb-main.reading .mb-list{display:none!important}
+ .mbx .mb-read-top [data-mb=expand]{display:none}
+}
+@media(max-width:640px){
+ .mbx .mb-head{gap:10px}
+ .mbx .mb-head .mb-actions{width:100%}
+ .mbx .mb-head [data-mb=new]{margin-left:auto}
+ .mbx .mb-folders button svg,.mbx .mb-other svg{display:none}
+ .mbx .mb-folders button,.mbx .mb-other summary{font-size:11.5px;padding:5px}
+ .mbx .mb-read-top time{width:100%}
+ .mbx .mb-accounts button{padding:6px 10px}
+ .mbx .mb-accounts small{display:inline;margin-left:6px}
+ .mbx .mb-preview-head{gap:5px;padding:8px 10px}
+ .mbx .mb-preview-head small{display:none}
+ .mbx .mb-preview-head a{font-size:12px}
+ .mbx .mb-compose-foot .mb-actions button{font-size:12px;padding:5px 7px;min-width:0}
+ .mbx .mb-compose-foot,.mbx .mb-format,.mbx .mb-fields{padding-inline:9px}
+ .mbx .mb-compose-foot small{width:100%}
+ .mbx .mb-format{gap:2px}
+ .mbx .mb-format button{padding:4px 6px;min-width:26px}
+ .mbx .mb-compose .mb-fields label{gap:3px}
+ .mbx .mb-fields label span{width:37px}
+}

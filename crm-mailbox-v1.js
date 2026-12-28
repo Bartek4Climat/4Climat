@@ -19,7 +19,7 @@ const CrmMailbox=(()=>{
   password:'Skrzynka czeka na podłączenie. Brakuje hasła w ustawieniach serwera.',
   imap:'Nie udało się połączyć z serwerem poczty przychodzącej.',login:'Serwer pocztowy odrzucił logowanie. Sprawdź ustawienia skrzynki.',
   sent:'Nie znaleziono jednoznacznego folderu Wysłane. Administrator może wskazać go w ustawieniach serwera.',
-  file:'Sprawdź pliki. Możesz dołączyć do 5 plików PDF, JPG lub PNG o łącznym rozmiarze do 6 MB.',
+  file:'Sprawdź pliki. Limit to 15 MB łącznie. Sprawdź format i rozmiar pliku.',
   search:'Nie udało się pobrać wyników. Spróbuj ponownie.',stale:'Wiadomość zmieniła się lub została przeniesiona. Odśwież listę.',
   flag:'Nie udało się zmienić stanu wiadomości.',duplicate:'Ta odpowiedź jest już w trakcie wysyłania. Sprawdź Wysłane.',
   rejected:'Serwer odrzucił wiadomość. Sprawdź konto i odbiorcę.',input:'Sprawdź treść odpowiedzi i dane wiadomości.',
@@ -37,223 +37,525 @@ const CrmMailbox=(()=>{
   return full?day+' · '+time:same?time:day
  }
  const addresses=rows=>(rows||[]).map(r=>r.name&&r.address?r.name+' <'+r.address+'>':r.address||r.name).join(', ')
- function pack(files){
-  if(files.length>5||files.reduce((sum,f)=>sum+f.size,0)>6291456||files.some(f=>!f.size||!/\.(jpe?g|png|pdf)$/i.test(f.name)))throw Error('file')
-  return Promise.all(files.map(f=>new Promise((resolve,reject)=>{
-   const reader=new FileReader()
-   reader.onload=()=>resolve({name:f.name,data:String(reader.result).split(',')[1]})
-   reader.onerror=()=>reject(Error('file'))
-   reader.readAsDataURL(f)
-  })))
+
+ Object.assign(paths,{
+  pen:'M4 20l5-1 12-12-4-4L5 15zM14 6l4 4',close:'M5 5l14 14M19 5L5 19',
+  star:'m12 3 2.8 5.9 6.7.9-4.8 4.7 1.1 6.5-5.8-3.1L6.2 21l1.1-6.5-4.8-4.7 6.7-.9z',
+  down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',next:'m14 5 7 7-7 7v-4c-6 0-9 2-11 5 0-8 4-11 11-11z',
+  expand:'M9 3H3v6M15 3h6v6M3 15v6h6M21 15v6h-6',more:'M4 12h1m6.5 0h1m6.5 0h1',
+  bin:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
+  pdf:'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h5',folder:'M3 6h7l2 2h9v12H3z'
+ })
+ Object.assign(explanations,{address:'Sprawdź adresy w polach Do, DW i UDW. Rozdziel je przecinkiem lub średnikiem.',
+  draft:'Nie potwierdzono zapisu. Sprawdź folder Szkice.',folder:'Ten folder lub operacja są niedostępne na serwerze.',
+  move:'Nie udało się przenieść wiadomości. Odśwież listę.',input:'Sprawdź temat, treść i odbiorców.',
+  preview:'Nie udało się wyświetlić pliku. Możesz go pobrać.',large:'Wiadomość jest za duża do edycji w CRM.'})
+ const names={inbox:'Odebrane',sent:'Wysłane',drafts:'Szkice',archive:'Archiwum',junk:'Spam',trash:'Kosz'}
+ const rawBytes=data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+ const dataOf=f=>new Promise((resolve,reject)=>{
+  const r=new FileReader()
+  r.onload=()=>resolve(String(r.result).split(',')[1])
+  r.onerror=()=>reject(Error('file'));r.readAsDataURL(f)
+ })
+ const typeOf=f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf'?'pdf':/\.(jpe?g|png|gif|webp)$/i.test(f.name)||/^image\/(jpeg|png|gif|webp)$/.test(f.type||'')?'image':''
+ function saveAs(blob,name){
+  const a=document.createElement('a'),url=URL.createObjectURL(blob)
+  a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),120000)
+ }
+ // Only sanitized email markup is ever placed inside the isolated message frame.
+ function safeBody(html,files=[],remote=false,edit=false){
+  if(!window.DOMPurify?.isSupported)return null
+  const allowed='div span p hr br a img section article header footer main center table caption colgroup col thead tbody tfoot tr th td address pre code h1 h2 h3 h4 h5 h6 ul ol li dl dt dd blockquote strong b em i u ins strike s del sup sub small big font mark abbr'.split(' ')
+  if(!edit)allowed.push('style')
+  const frag=DOMPurify.sanitize('<div></div>'+html,{RETURN_DOM_FRAGMENT:true,ALLOWED_TAGS:allowed,
+   ALLOWED_ATTR:'style class href title alt src width height role align valign border bgcolor cellpadding cellspacing rowspan colspan dir lang color face size start'.split(' '),
+   ALLOW_DATA_ATTR:false,ALLOW_ARIA_ATTR:false,ALLOW_UNKNOWN_PROTOCOLS:false})
+  const container=document.createElement('template')
+  container.content.append(frag)
+  let blocked=0
+  for(const a of container.content.querySelectorAll('a')){
+   const url=a.getAttribute('href')||''
+   if(!/^(https?:\/\/|mailto:|tel:)/i.test(url))a.removeAttribute('href')
+   a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer'
+  }
+  for(const img of container.content.querySelectorAll('img')){
+   const src=img.getAttribute('src')||''
+   img.removeAttribute('src');img.referrerPolicy='no-referrer'
+   if(/^cid:/i.test(src)){
+    const cid=src.slice(4).replace(/^<|>$/g,'').toLowerCase()
+    const f=files.find(t=>t.cid?.toLowerCase()===cid&&t.data)
+    if(f&&/^image\/(png|jpeg|gif|webp)$/i.test(f.type))img.setAttribute('src','data:'+f.type+';base64,'+f.data)
+   }else if(/^data:image\/(jpeg|png|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(src))img.setAttribute('src',src)
+   else if(/^https:\/\//i.test(src)){
+    if(remote&&!edit)img.setAttribute('src',src)
+    else blocked++
+   }
+  }
+  return {html:container.innerHTML,blocked}
+ }
+ function frameCode(html,remote=false,edit=false){
+  return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data: ${remote?'https:':''}; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <style>html{background:white;color:#16354c}body{margin:0;padding:${edit?'16px':'4px'};font:15px/1.55 Arial,sans-serif;overflow-wrap:anywhere;box-sizing:border-box;min-height:98vh;outline:none}
+  img{max-width:100%;height:auto}table{max-width:100%}blockquote{margin:12px 0;padding-left:14px;border-left:3px solid #b1ced5;color:#456074}
+  a{color:#00786f}pre{white-space:pre-wrap}p:first-child{margin-top:0}td{word-break:normal}li{margin:3px 0}
+  @media(max-width:560px){.mc-unit,.mc-info,.mc-sig{display:block!important;width:100%!important;box-sizing:border-box!important}}
+  </style></head><body>${html}</body></html>`
+ }
+ const previewTypes=async blob=>{
+  const head=new Uint8Array(await blob.slice(0,12).arrayBuffer())
+  const str=String.fromCharCode(...head)
+  return str.startsWith('%PDF-')?'application/pdf':str.startsWith('\x89PNG\r\n\x1a\n')?'image/png':
+   str.startsWith('\xff\xd8\xff')?'image/jpeg':str.startsWith('GIF8')?'image/gif':
+   str.startsWith('RIFF')&&str.slice(8)==='WEBP'?'image/webp':''
  }
  function show(root,db,esc,openClient,initial=''){
-  root.innerHTML='<div class="cx mbx"><div class="cx-row mb-heading"><h1>Poczta</h1><div class="mb-actions">'+
-   '<button type="button" data-mb="check">'+icon('check')+'Sprawdź połączenie</button><button type="button" data-mb="refresh">'+icon('refresh')+'Odśwież</button></div></div>'+
-   '<div class="mb-accounts" role="group" aria-label="Wybór skrzynki"></div><div class="mb-feedback" aria-live="polite"></div>'+
-   '<div class="mb-main" hidden><div class="mb-list"><div class="mb-folders" role="group" aria-label="Folder">'+
-   '<button type="button" data-mb="inbox">'+icon('inbox')+'Odebrane</button><button type="button" data-mb="sent">'+icon('sent')+'Wysłane</button></div>'+
-   '<form class="mb-search" role="search"><input type="search" name="query" aria-label="Szukaj w folderze" placeholder="Temat, nazwisko lub adres…" autocomplete="off" maxlength="150">'+
-   '<button type="submit" aria-label="Szukaj" title="Szukaj">'+icon('search')+'</button></form>'+
-   '<div class="mb-count"><span role="status"></span><button type="button" data-mb="unread">Nieprzeczytane</button></div>'+
-   '<div class="mb-items"></div><div class="mb-pages"></div></div><div class="mb-reader"></div></div></div>'
+  const filter=typeof initial==='string'?initial:''
+  const btn=(cmd,label,key='',cls='',attrs='')=>`<button type="button" class="${cls}" data-mb="${cmd}" ${attrs}>${key?icon(key):''}${label}</button>`
+  const tool=(cmd,title,key,attrs='')=>btn(cmd,'',key,'mb-icon',`aria-label="${title}" title="${title}" ${attrs}`)
+  root.innerHTML=`<div class="cx mbx">
+   <div class="mb-head"><div class="mb-title"><h1>Poczta</h1><span class="mb-live" role="status">Łączenie…</span></div>
+    <div class="mb-actions">${tool('check','Sprawdź połączenie','check')}${tool('refresh','Odśwież','refresh')}${btn('new','Nowa wiadomość','pen','cx-main','disabled')}</div></div>
+   <div class="mb-accounts" role="group" aria-label="Wybór skrzynki"></div>
+   <div class="mb-feedback" aria-live="polite"></div>
+   <div class="mb-main" hidden><div class="mb-list">
+    <div class="mb-folders">${btn('inbox','Odebrane','inbox')}${btn('sent','Wysłane','sent')}<details class="mb-menu mb-other"><summary title="Pozostałe foldery">${icon('folder')}<span>Więcej</span> ▾</summary><div></div></details></div>
+    <form class="mb-search" role="search"><input type="search" name="query" aria-label="Szukaj w folderze" placeholder="Temat, nazwisko lub adres…" autocomplete="off" maxlength="150" value="${esc(filter)}"><button type="submit" title="Szukaj" aria-label="Szukaj">${icon('search')}</button></form>
+    <div class="mb-count"><span role="status"></span>${btn('unread','Nieprzeczytane')}${tool('starred','Tylko oznaczone gwiazdką','star')}</div>
+    <div class="mb-items"></div><div class="mb-pages"></div></div>
+    <div class="mb-reader"></div></div>
+   <dialog class="mb-compose" aria-label="Edycja wiadomości"></dialog>
+   <dialog class="mb-preview" aria-label="Podgląd załącznika"></dialog></div>`
   const el=root.querySelector('.mbx'),get=s=>el.querySelector(s),all=s=>el.querySelectorAll(s)
   const board=get('.mb-main'),reader=get('.mb-reader'),items=get('.mb-items'),pages=get('.mb-pages')
   const search=get('.mb-search'),query=search.elements.query,feedback=get('.mb-feedback')
-  let accounts=[],box='shared',folder='inbox',q=initial,unread=false,page=0,listing=null,mail=null,selection=null
-  let seq=0,working=false,replyId='',draftKey='',sending=false
+  const composer=get('.mb-compose'),preview=get('.mb-preview'),button=k=>get('[data-mb='+k+']')
+  let accounts=[],box=initial?.box==='personal'?'personal':'shared',folder='inbox',q=filter,unread=false,starred=false,page=0
+  let listing=null,mail=null,selection=null,seq=0,working=false,sending=false,dirty=false,remote=false,plain=false
+  let folders=['inbox','sent'],activeUrl='',polling=false,first=initial,lastPulse={},refreshDue=false,folderSerial=0
+  const live=n=>n===seq&&el.isConnected
   const account=()=>accounts.find(x=>x.box===box)
   const call=(op,params={})=>db.mailbox({op,box,folder,...params})
-  const live=n=>n===seq&&el.isConnected
   const tell=(text,bad=false)=>{feedback.textContent=text;feedback.classList.toggle('bad',bad)}
-  const busy=(value)=>{working=value;el.setAttribute('aria-busy',String(value));get('[data-mb=check]').disabled=value||!account();get('[data-mb=refresh]').disabled=value}
-  const editor=()=>reader.querySelector('.mb-reply')
-  const changed=()=>!!editor()&&!!(editor().elements.body.value.trim()||editor().elements.files.files.length)
-  el.unsaved=()=>sending||changed()
-  el.prepareLeave=()=>!sending&&(!changed()||confirm('Porzucić niewysłaną odpowiedź?'))
+  const busy=value=>{
+   working=value;el.setAttribute('aria-busy',String(value))
+   for(const k of ['check','refresh'])button(k).disabled=value||k==='check'&&!account()
+   button('new').disabled=!account()||account()?.state!=='ready'||sending
+  }
+  el.unsaved=()=>sending||composer.open&&dirty
+  el.prepareLeave=()=>!sending&&(!el.unsaved()||confirm('Porzucić niezapisane zmiany w wiadomości?'))
   const card=()=>db.clients.find(c=>c.id===selection?.client&&!c.archived_at&&!c.merged_into)
-  function placeholder(text,kind='mail'){
-   return '<div class="mb-empty">'+icon(kind)+'<p>'+esc(text)+'</p></div>'
+  const blank=(txt,key='mail')=>`<div class="mb-empty">${icon(key)}<p>${esc(txt)}</p></div>`
+  const syncStatus=bad=>{const s=get('.mb-live');s.classList.toggle('bad',!!bad);s.textContent=bad?'Brak synchronizacji':'Aktualizacja · '+stamp(new Date())}
+  const menus=()=>{for(const menu of all('details.mb-menu'))menu.open=false}
+  function drawFolders(){
+   for(const k of ['inbox','sent'])button(k).setAttribute('aria-pressed',String(folder===k))
+   const more=get('.mb-other'),extra=folders.filter(k=>!['inbox','sent'].includes(k))
+   more.hidden=!extra.length
+   more.classList.toggle('chosen',extra.includes(folder))
+   more.querySelector('span').textContent=extra.includes(folder)?names[folder]:'Więcej'
+   more.querySelector('div').innerHTML=extra.map(k=>btn('folder',names[k],k==='drafts'?'pen':k==='trash'?'bin':'folder','',`data-folder="${k}"`)).join('')
+   for(const k of ['unread','starred'])button(k).setAttribute('aria-pressed',String(k==='starred'?starred:unread))
+   button('unread').hidden=folder==='sent'||folder==='drafts'
   }
   function drawAccounts(){
-   get('.mb-accounts').innerHTML=accounts.map(a=>'<button type="button" data-mb="account" data-box="'+esc(a.box)+'" aria-pressed="'+(a.box===box)+'">'+
-    icon(a.box==='personal'?'person':'team')+'<span><b>'+esc(a.user)+'</b><small>'+(a.box==='personal'?'Tylko dla Ciebie':'Cały zespół')+'</small></span></button>').join('')
-   for(const k of ['inbox','sent'])get('[data-mb='+k+']').setAttribute('aria-pressed',String(folder===k))
-   get('[data-mb=unread]').setAttribute('aria-pressed',String(unread))
-   get('[data-mb=unread]').hidden=folder==='sent'
-   query.value=q
+   get('.mb-accounts').innerHTML=accounts.map(a=>`<button type="button" data-mb="account" data-box="${esc(a.box)}" aria-pressed="${a.box===box}">
+    ${icon(a.box==='personal'?'person':'team')}<span><b>${esc(a.user)}</b><small>${a.box==='personal'?'Tylko dla Ciebie':'Cały zespół'}</small></span><i hidden></i></button>`).join('')
+   drawFolders();query.value=q
+   for(const a of accounts)unseen(a.box,lastPulse[a.box])
+  }
+  function unseen(key,pulse){
+   const b=get('[data-box="'+key+'"] i')
+   if(b){b.hidden=!pulse?.unseen;b.textContent=pulse?.unseen||'';b.title='Nieprzeczytane w skrzynce odbiorczej'}
+  }
+  async function getFolders(){
+   const id=++folderSerial
+   folders=['inbox','sent'];drawFolders()
+   try{
+    const r=await call('folders')
+    if(id!==folderSerial||!el.isConnected)return
+    folders=Object.keys(names).filter(k=>r.available.includes(k));drawFolders()
+   }catch{}
   }
   function clearReader(){
-   mail=null;selection=null;replyId='';draftKey=''
-   board.classList.remove('reading')
-   reader.innerHTML=placeholder('Wybierz wiadomość, aby przeczytać jej treść.')
-  }
-  function config(state){
-   board.hidden=true
-   tell(explanations[state]||explanations.unavailable,true)
-   if(db.manageCrews&&state==='password'){
-    const name=box==='personal'?'CRM_MAIL_PERSONAL_PASSWORD':'CRM_MAIL_SHARED_PASSWORD'
-    feedback.insertAdjacentHTML('beforeend',' <span>W Supabase zapisz hasło wybranej skrzynki jako <b>'+name+'</b>. Następnie kliknij „Odśwież”.</span>')
-   }
+   mail=null;selection=null;remote=false;plain=false
+   board.classList.remove('reading','wide')
+   reader.innerHTML=blank('Wybierz wiadomość, aby przeczytać jej treść.')
   }
   function drawList(){
-   get('.mb-count span').textContent='Wiadomości · '+listing.total
+   const y=items.scrollTop
+   get('.mb-count span').textContent=names[folder]+' · '+listing.total
    items.innerHTML=listing.rows.map(m=>{
-    const author=(folder==='sent'?m.to:m.from)?.[0]
-    return '<button type="button" class="mb-line'+(!m.read?' mb-new':'')+'" data-mb="read" data-id="'+m.uid+'" aria-pressed="'+(m.uid===mail?.uid)+'">'+
-     '<span><b>'+esc(author?.name||author?.address||'Nieznany adres')+'</b><time>'+esc(stamp(m.date))+'</time></span>'+
-     '<span class="mb-subject">'+(!m.read?'<i aria-label="Nieprzeczytana"></i>':'')+esc(m.subject||'(bez tematu)')+'</span></button>'
-   }).join('')||placeholder(q||unread?'Brak wiadomości spełniających te warunki.':'Folder jest pusty.','inbox')
-   pages.innerHTML=listing.pages>1?'<button type="button" data-mb="prev" '+(!page?'disabled':'')+'>‹ Nowsze</button><small>'+(page+1)+' / '+listing.pages+'</small>'+
-    '<button type="button" data-mb="next" '+(page+1>=listing.pages?'disabled':'')+'>Starsze ›</button>':''
+    const author=(folder==='sent'||folder==='drafts'?m.to:m.from)?.[0]
+    const authorText=author?.name||author?.address||'(bez adresata)'
+    const active=m.uid===mail?.uid&&selection?.ref.validity===listing.validity
+    return `<button type="button" class="mb-line${m.read?'':' mb-new'}" data-mb="read" data-id="${m.uid}" aria-pressed="${active}">
+     <span><b>${esc(authorText)}</b>${m.starred?'<em title="Oznaczona">★</em>':''}<time>${esc(stamp(m.date))}</time></span>
+     <span class="mb-subject">${!m.read?'<i aria-label="Nieprzeczytana"></i>':''}${m.answered?'↩ ':''}${esc(m.subject||'(bez tematu)')}</span></button>`
+   }).join('')||blank(q||unread||starred?'Brak wiadomości spełniających te warunki.':'Folder jest pusty.','inbox')
+   pages.innerHTML=listing.pages>1?btn('prev','‹ Nowsze','','',!page?'disabled':'')+`<small>${page+1} / ${listing.pages}</small>`+btn('next','Starsze ›','','',page+1>=listing.pages?'disabled':''):''
+   items.scrollTop=y
   }
+  const filters=()=>({q,page,unread,starred})
   async function load(refresh=false){
    const n=++seq
    clearReader();busy(true);tell('');listing=null
-   items.innerHTML=placeholder('Pobieram wiadomości…');pages.innerHTML='';get('.mb-count span').textContent=''
+   items.innerHTML=blank('Pobieram wiadomości…');pages.innerHTML='';get('.mb-count span').textContent=''
    try{
     if(refresh||!accounts.length){
      const result=await call('accounts')
      if(!live(n))return
      accounts=result.accounts
-     if(!account()){box='shared';q='';folder='inbox';page=0;unread=false}
+     if(!account()){box='shared';q='';folder='inbox';page=0;unread=false;starred=false;first=null}
     }
     drawAccounts()
-    if(account().state!=='ready')return config(account().state)
+    if(account()?.state!=='ready'){
+     board.hidden=true;syncStatus(true);tell(explanations[account()?.state]||explanations.unavailable,true);return
+    }
+    if(refresh||folders.length===2)getFolders()
     board.hidden=false
-    const result=await call('list',{q,page,unread})
+    const result=await call('list',filters())
     if(!live(n))return
-    listing=result;page=listing.page;drawList();items.scrollTop=0
-   }catch(e){if(live(n)){tell(explain(e),true);items.innerHTML=placeholder('Użyj przycisku „Odśwież”, aby spróbować ponownie.')}}
+    listing=result;page=listing.page;drawList();items.scrollTop=0;syncStatus(false)
+    const start=first;first=null
+    if(start?.mail&&start.uid)return read(start.uid,start.validity)
+    if(start?.packet)return compose('new',start.packet)
+   }catch(e){if(live(n)){syncStatus(true);tell(explain(e),true);items.innerHTML=blank('Użyj przycisku „Odśwież”, aby spróbować ponownie.')}}
    finally{if(live(n))busy(false)}
   }
+  async function silentRefresh(){
+   if(polling||working||sending||composer.open||preview.open||!listing||document.hidden){refreshDue=true;return}
+   refreshDue=false
+   polling=true;const n=seq
+   try{
+    const result=await call('list',filters())
+    if(!live(n)||working||composer.open||preview.open)return
+    listing=result;page=result.page;drawList();syncStatus(false)
+   }catch{if(live(n))syncStatus(true)}
+   finally{polling=false}
+  }
+  el.pulse=(key,pulse)=>{
+   const prev=lastPulse[key];lastPulse[key]=pulse;unseen(key,pulse)
+   if(key!==box)return
+   if(!pulse){syncStatus(true);return}
+   if(refreshDue||folder!=='inbox'||!prev||prev.next!==pulse.next||prev.total!==pulse.total||prev.unseen!==pulse.unseen||prev.validity!==pulse.validity)silentRefresh()
+   else syncStatus(false)
+  }
+
+
   function drawReader(){
    const m=mail
-   const other=(folder==='sent'?m.to:m.from)?.[0]?.address?.toLowerCase()
+   const other=(['sent','drafts'].includes(folder)?m.to:m.from)?.[0]?.address?.toLowerCase()
    const matches=other?db.clients.filter(c=>!c.archived_at&&!c.merged_into&&c.email?.trim().toLowerCase()===other):[]
    selection.client=matches.length===1?matches[0].id:null
-   const field=(k,v)=>v?'<div><span>'+k+'</span><b>'+esc(v)+'</b></div>':''
-   const file=f=>'<button type="button" data-mb="file" data-file="'+f.file+'">'+icon('file')+'<span>'+esc(f.name)+'</span><small>'+bytes(f.bytes)+'</small></button>'
+   const field=(k,v)=>v?`<div><span>${k}</span><b>${esc(v)}</b></div>`:''
+   const file=f=>{
+    const kind=typeOf(f),desc=esc(f.name)+' · '+bytes(f.bytes)
+    return `<div class="mb-chip">${btn(kind?'view':'file','<span>'+esc(f.name)+'</span><small>'+bytes(f.bytes)+'</small>',kind==='pdf'?'pdf':'file',kind==='pdf'?'mb-is-pdf':'',`data-file="${f.file}" title="${kind?'Otwórz':'Pobierz'} ${desc}"`)}
+    ${kind?tool('file','Pobierz '+esc(f.name),'down',`data-file="${f.file}"`):''}</div>`
+   }
    const files=m.attachments||[],inline=files.filter(f=>f.inline)
-   const target=m.reply&&folder==='inbox'&&m.reply.toLowerCase()!==other
-   reader.innerHTML='<div class="mb-read-top"><button type="button" class="mb-back" data-mb="back">‹ Lista</button><time>'+esc(stamp(m.date,true))+'</time>'+
-    '<button type="button" data-mb="flag">'+(m.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną')+'</button></div>'+
-    '<h2>'+esc(m.subject||'(bez tematu)')+'</h2><div class="mb-addresses">'+field('Od',addresses(m.from))+field('Do',addresses(m.to))+field('DW',addresses(m.cc))+
-    (target?field('Odpowiedź do',m.reply):'')+'</div><div class="mb-actions">'+
-    (m.reply?'<button class="cx-main" type="button" data-mb="reply">'+icon('reply')+'Odpowiedz</button>':'<small>Brak jednoznacznego adresu do odpowiedzi.</small>')+
-    (card()?'<button type="button" data-mb="client">'+icon('person')+'Karta klienta</button>':'')+'</div><div class="mb-compose"></div>'+
-    (m.oversized?'<p class="mb-info">Wiadomość przekracza 16 MB. Pełną treść i pliki otwórz w Outlooku.</p>':'')+
-    (files.length?'<div class="mb-files">'+files.filter(f=>!f.inline).map(file).join('')+(inline.length?'<details><summary>Pliki osadzone w treści ('+inline.length+')</summary>'+inline.map(file).join('')+'</details>':'')+'</div>':'')+
-    '<div class="mb-text">'+esc(m.text||(!m.oversized?'Wiadomość nie zawiera tekstu.':''))+'</div>'+(m.truncated?'<small>Wyświetlono skróconą treść. Całość znajdziesz w Outlooku.</small>':'')
+   const draft=folder==='drafts',mayReply=!draft&&m.reply&&!m.oversized
+   const move=folders.filter(k=>k!==folder&&['inbox','trash','archive','junk'].includes(k))
+   const safe=!plain&&m.html&&safeBody(m.html,files,remote)
+   reader.innerHTML=`<div class="mb-read-top">${btn('back','‹ Lista','','mb-back')}
+     <time>${esc(stamp(m.date,true))}</time>
+     ${tool('star',m.starred?'Usuń gwiazdkę':'Dodaj gwiazdkę','star','aria-pressed="'+m.starred+'"')}
+     ${tool('flag',m.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną',m.read?'mail':'check')}
+     ${tool('expand',board.classList.contains('wide')?'Przywróć listę':'Poszerz podgląd','expand')}
+     <details class="mb-menu"><summary title="Więcej działań" aria-label="Więcej działań">${icon('more')}</summary><div>
+      ${m.oversized?'':btn('copy','Edytuj jako nową','pen')+btn('eml','Pobierz .eml','down')}
+      ${m.html?btn('plain',plain?'Pokaż oryginalny układ':'Pokaż sam tekst'):''}
+      ${move.map(k=>btn('move',({trash:'Przenieś do kosza',inbox:'Przenieś do odebranych',archive:'Archiwizuj',junk:'Przenieś do spamu'})[k],k==='trash'?'bin':'folder','',`data-dest="${k}"`)).join('')}
+     </div></details></div>
+    <h2>${esc(m.subject||'(bez tematu)')}</h2><div class="mb-addresses">
+    ${field('Od',addresses(m.from))+field('Do',addresses(m.to))+field('DW',addresses(m.cc))+field('UDW',addresses(m.bcc))}
+    ${mayReply&&folder!=='sent'&&m.reply.toLowerCase()!==other?field('Odpowiedz do',m.reply):''}</div>
+    <div class="mb-actions">
+    ${draft&&!m.oversized?btn('resume','Edytuj szkic','pen','cx-main'):mayReply?btn('reply','Odpowiedz','reply','cx-main'):''}
+    ${mayReply&&(m.to.length+m.cc.length>1)?btn('all','Odpowiedz wszystkim'):''}
+    ${!m.oversized&&!draft?btn('forward','Przekaż','next'):''}${card()?btn('client','Karta klienta','person'):''}</div>
+    ${m.oversized?'<p class="mb-info">Wiadomość przekracza 24 MB. Otwórz ją w poczcie internetowej.</p>':''}
+    ${files.length?'<div class="mb-files">'+files.filter(f=>!f.inline).map(file).join('')+(inline.length?'<details><summary>Obrazy w treści ('+inline.length+')</summary>'+inline.map(file).join('')+'</details>':'')+'</div>':''}
+    ${safe?.blocked&&!remote?'<div class="mb-remote">Obrazy z internetu są zablokowane. '+btn('remote','Pokaż obrazy')+'</div>':''}
+    ${safe?'<iframe title="Treść wiadomości" class="mb-letter" referrerpolicy="no-referrer" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>':
+     '<div class="mb-text">'+esc(m.text||(!m.oversized?'Wiadomość nie zawiera tekstu.':''))+'</div>'}
+    ${m.truncated?'<small>Treść skrócona. Pełną wiadomość możesz pobrać w formacie .eml.</small>':''}`
+   if(safe)get('.mb-letter').srcdoc=frameCode(safe.html,remote)
   }
-  async function read(uid){
+  async function read(uid,validity=listing.validity){
    const n=++seq
    clearReader();busy(true);tell('')
-   const ref={uid,validity:listing.validity}
-   reader.innerHTML=placeholder('Otwieram wiadomość…')
-   board.classList.add('reading')
+   const ref={uid,validity}
+   reader.innerHTML=blank('Otwieram wiadomość…');board.classList.add('reading')
    try{
     const msg=await call('read',ref)
     if(!live(n))return
-    mail=msg;selection={ref};drawReader()
-    for(const b of all('[data-mb=read]'))b.setAttribute('aria-pressed',String(Number(b.dataset.id)===uid))
-    reader.scrollTop=0
+    mail=msg;selection={ref};drawReader();drawList();reader.scrollTop=0
    }catch(e){if(live(n)){clearReader();tell(explain(e),true)}}
    finally{if(live(n))busy(false)}
   }
-  function compose(){
-   if(!mail?.reply)return
-   if(editor()){editor().elements.body.focus();return}
-   const different=folder==='inbox'&&mail.reply.toLowerCase()!==mail.from?.[0]?.address?.toLowerCase()
-   get('.mb-compose').innerHTML='<form class="mb-reply" autocomplete="off"><small>Wysyłasz z konta <b>'+esc(account().user)+'</b></small>'+
-    '<div>Odbiorca <strong>'+esc(mail.reply)+'</strong></div>'+
-    (different?'<p class="mb-info">Adres odpowiedzi jest inny niż adres nadawcy. Sprawdź, do kogo wysyłasz.</p>':'')+
-    '<textarea name="body" aria-label="Treść odpowiedzi" maxlength="40000" rows="7" placeholder="Napisz odpowiedź…" required></textarea>'+
-    '<label>Załączniki <small>Do 5 plików PDF, JPG lub PNG, łącznie 6 MB</small><input type="file" name="files" multiple accept=".pdf,.jpg,.jpeg,.png"></label>'+
-    '<p role="alert"></p><div class="mb-actions"><button type="button" data-mb="cancel">Anuluj</button>'+
-    '<button type="submit" class="cx-main">'+icon('sent')+'Wyślij odpowiedź</button></div></form>'
-   const form=editor()
-   form.onsubmit=e=>{e.preventDefault();send(form)}
-   form.elements.body.focus()
+  function closePreview(){
+   preview.close();preview.replaceChildren()
+   if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=''}
+   if(refreshDue&&!composer.open)silentRefresh()
   }
-  async function send(form){
-   if(sending||working||!mail?.reply||!selection)return
-   const text=form.elements.body.value.trim(),files=Array.from(form.elements.files.files)
-   const err=form.querySelector('[role=alert]')
-   if(!text){err.textContent='Wpisz treść odpowiedzi.';return}
-   if(!confirm('Wysłać odpowiedź z '+account().user+' do '+mail.reply+'?'+(files.length?'\nLiczba załączników · '+files.length:'')))return
+  preview.oncancel=e=>{e.preventDefault();closePreview()}
+  async function openFile(f,blob){
    const n=seq
-   sending=true;busy(true);form.inert=true;err.textContent=''
-   let submitted=false
+   preview.innerHTML=`<div class="mb-preview-head"><b>${esc(f.name)}</b>${tool('endView','Zamknij podgląd','close')}</div>${blank('Wczytuję podgląd…','file')}`
+   preview.showModal()
    try{
-    const data=await pack(files)
-    if(!live(n))return
-    const key=JSON.stringify([text,files.map(f=>[f.name,f.lastModified,f.size])])
-    if(!replyId||draftKey!==key){replyId=crypto.randomUUID();draftKey=key}
-    submitted=true
-    const r=await call('reply',{...selection.ref,recipient:mail.reply,subject:mail.subject,messageId:mail.messageId||'',text,files:data,id:replyId})
-    if(!live(n))return
-    if(!r.sent)throw Error('uncertain')
-    get('.mb-compose').replaceChildren();replyId='';draftKey=''
-    tell(r.existing?'Odpowiedź jest już w Wysłanych. Nie wysłano jej ponownie.':r.copy?'Odpowiedź wysłana. Kopia jest w Wysłanych.':'Odpowiedź została wysłana. Nie udało się potwierdzić zapisu kopii w Wysłanych. Nie wysyłaj ponownie.',!r.copy)
-   }catch(e){
-    if(live(n))err.textContent=submitted&&(!Object.hasOwn(explanations,e.message)||e.message==='unavailable')?explanations.uncertain:explain(e)
-   }finally{sending=false;form.inert=false;if(live(n))busy(false)}
+    const raw=await blob
+    const type=await previewTypes(raw)
+    if(!live(n)||!preview.open)return
+    if(!type)throw Error('preview')
+    const data=new Blob([raw],{type})
+    activeUrl=URL.createObjectURL(data)
+    preview.innerHTML=`<div class="mb-preview-head"><b>${esc(f.name)}</b><small>${bytes(data.size)}</small>
+     <a target="_blank" rel="noopener noreferrer" href="${activeUrl}">Nowa karta</a>
+     <a href="${activeUrl}" download="${esc(f.name)}">${icon('down')} Pobierz</a>${tool('endView','Zamknij podgląd','close')}</div>
+     ${type==='application/pdf'?'<iframe title="Podgląd PDF" src="'+activeUrl+'#view=FitH"></iframe>':'<img alt="Podgląd załącznika" src="'+activeUrl+'">'}`
+   }catch(e){if(live(n)&&preview.open)preview.querySelector('p').textContent=explain(e)}
+  }
+  const split=v=>v.split(/[;,\s]+/).map(x=>x.trim()).filter(Boolean)
+  const addrList=rows=>(rows||[]).map(t=>t.address).filter(Boolean)
+  const distinct=a=>[...new Set(a.map(t=>t.toLowerCase()))]
+  function compose(mode,packet=null){
+   if(composer.open||sending||!account()||account().state!=='ready')return
+   const m=mode==='new'?null:mail,src=selection?.ref,baseBox=box,baseFolder=folder
+   if(m?.oversized||m?.truncated&&['resume','copy','forward'].includes(mode))return tell(explanations.large,true)
+   const resume=mode==='resume',copy=mode==='copy',forward=mode==='forward',respond=['reply','all'].includes(mode)
+   const original=resume||copy||forward
+   const title=({new:'Nowa wiadomość',resume:'Edytuj szkic',copy:'Edytuj jako nową',forward:'Przekaż wiadomość',reply:'Odpowiedz',all:'Odpowiedz wszystkim'})[mode]
+   const subject=packet?.subject||(respond?(/^re\s*:/i.test(m.subject)?'':'Re: '):forward?'FW: ':'')+(m?.subject||'')
+   const to=packet?.to?[packet.to]:resume||copy&&folder==='sent'?addrList(m.to):respond?[m.reply]:[]
+   const cc=resume||copy&&folder==='sent'?addrList(m.cc):mode==='all'?distinct([...addrList(m.to),...addrList(m.cc)]).filter(a=>!to.map(x=>x.toLowerCase()).includes(a)&&a!==account().user):[]
+   const bcc=resume?addrList(m.bcc):[]
+   const addressField=(k,key,values)=>`<label><span>${k}</span><input name="${key}" type="text" list="mb-people" autocomplete="off" placeholder="Adres e-mail" value="${esc(values.join('; '))}"></label>`
+   const fmt=(cmd,desc,html)=>`<button type="button" data-fmt="${cmd}" title="${desc}" aria-label="${desc}">${html}</button>`
+   const signature=[db.advisor,db.staffEmail].filter(Boolean).map(esc).join('<br>')
+   const incoming=packet?.html||m?.html
+   const sanitized=incoming?safeBody(incoming,m?.attachments||[],false,true):null
+   const text=esc(m?.text||'').replaceAll('\n','<br>')
+   const quoted=respond||forward?`<div><br></div><div><br></div><blockquote><b>${esc(stamp(m.date,true))} · ${esc(addresses(m.from))}</b><br>${esc(m.subject)}<br><br>${sanitized?.html||text}</blockquote>`:sanitized?.html||text||'<div><br></div>'
+   const files=packet?.files?.map(x=>({name:x.name,size:x.file.size,blob:x.file}))||
+    (original?m.attachments.filter(f=>!f.inline).map(f=>({...f,size:f.bytes})):[])
+   composer.innerHTML=`<form class="mb-compose-form" autocomplete="off">
+    <div class="mb-preview-head"><b>${title}</b>${tool('cancel','Zamknij edytor','close')}</div>
+    <div class="mb-fields"><div class="mb-from"><label><span>Od</span><select name="sender" ${m?'disabled':''}>${accounts.filter(a=>a.state==='ready').map(a=>`<option value="${a.box}" ${a.box===box?'selected':''}>${esc(a.user)}</option>`).join('')}</select></label>
+    ${btn('cc','DW / UDW')}</div>
+    ${addressField('Do','to',to)}<div class="mb-cc" ${cc.length||bcc.length?'':'hidden'}>${addressField('DW','cc',cc)+addressField('UDW','bcc',bcc)}</div>
+    <datalist id="mb-people">${db.clients.filter(c=>c.email&&!c.archived_at&&!c.merged_into).map(c=>`<option value="${esc(c.email)}">${esc(c.name||'')}</option>`).join('')}</datalist>
+    <label><span>Temat</span><input type="text" name="subject" maxlength="600" placeholder="Temat wiadomości" value="${esc(subject)}"></label></div>
+    ${respond&&folder!=='sent'&&m.reply.toLowerCase()!==m.from[0]?.address?.toLowerCase()?'<div class="mb-warn">Adres odpowiedzi różni się od nadawcy. Sprawdź odbiorcę.</div>':''}
+    <div class="mb-format">${fmt('bold','Pogrubienie','<b>B</b>')+fmt('italic','Kursywa','<i>I</i>')+fmt('underline','Podkreślenie','<u>U</u>')+fmt('insertUnorderedList','Lista punktowana','• ≡')+fmt('insertOrderedList','Lista numerowana','1. ≡')+fmt('createLink','Dodaj link','Link')+fmt('removeFormat','Wyczyść formatowanie','T×')+fmt('undo','Cofnij','↶')+fmt('redo','Ponów','↷')+fmt('signature','Wstaw podpis pracownika','Podpis')}
+    ${btn('addFile','Załącz','file')}<input type="file" name="attachments" hidden multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.docx,.xlsx,.pptx,.odt,.ods,.zip,.txt,.csv,.ics"></div>
+    <iframe title="Edytor wiadomości" sandbox="allow-same-origin" referrerpolicy="no-referrer"></iframe>
+    <div class="mb-added"></div>
+    <div class="mb-compose-foot"><div class="mb-alert" role="alert"></div><div class="mb-actions">
+     <small></small>${btn('cancel','Anuluj')}${btn('draft','Zapisz szkic','pen')}${btn('send','Wyślij','sent','cx-main')}</div></div></form>`
+   const form=composer.querySelector('form'),fields=form.elements,frame=form.querySelector('iframe')
+   const err=form.querySelector('[role=alert]'),note=form.querySelector('.mb-actions small')
+   const sender=()=>accounts.find(a=>a.box===fields.sender.value)
+   let ready=false,id=crypto.randomUUID(),draftId=crypto.randomUUID(),revision=0
+   const changed=()=>{dirty=true;revision++;id=crypto.randomUUID();draftId=crypto.randomUUID()}
+   const renderFiles=()=>{
+    form.querySelector('.mb-added').innerHTML=files.map((f,i)=>`<div class="mb-chip">${btn('attached',esc(f.name),typeOf(f)==='pdf'?'pdf':'file','','data-i="'+i+'"')}${tool('remove','Usuń załącznik','close','data-i="'+i+'"')}</div>`).join('')
+    note.textContent=(sender()?.box==='shared'?'Szkic widoczny dla zespołu':'Szkic prywatny')+' · '+bytes(files.reduce((n,f)=>n+f.size,0))+' / 15 MB'
+   }
+   const sourceFile=async f=>f.blob||db.mailbox({op:'attachment',box:baseBox,folder:baseFolder,...src,file:f.file})
+   const addFiles=list=>{
+    const added=Array.from(list).map(f=>({name:f.name,size:f.size,blob:f}))
+    if(added.some(f=>!f.size||!/\.(pdf|jpg|jpeg|png|gif|webp|docx|xlsx|pptx|odt|ods|zip|txt|csv|ics)$/i.test(f.name))||
+     [...files,...added].reduce((n,f)=>n+f.size,0)>15728640){err.textContent=explanations.file;return}
+    files.push(...added);changed();renderFiles();err.textContent=''
+   }
+   fields.attachments.onchange=()=>{addFiles(fields.attachments.files);fields.attachments.value=''}
+   fields.sender.onchange=()=>{changed();renderFiles()}
+   form.oninput=changed
+   form.onsubmit=e=>e.preventDefault()
+   frame.onload=()=>{
+    if(!composer.open||!frame.isConnected)return
+    const doc=frame.contentDocument,body=doc.body
+    if(!body)return
+    body.contentEditable='true';body.spellcheck=true
+    body.setAttribute('role','textbox');body.setAttribute('aria-label','Treść wiadomości')
+    body.oninput=changed
+    body.onclick=e=>{if(e.target.closest('a'))e.preventDefault()}
+    body.onpaste=e=>{
+     e.preventDefault()
+     if(e.clipboardData.files.length)addFiles(e.clipboardData.files)
+     else doc.execCommand('insertText',false,e.clipboardData.getData('text/plain'))
+    }
+    body.ondragover=e=>e.preventDefault()
+    body.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)}
+    ready=true
+    if(!to.length)fields.to.focus()
+    else{body.focus();const range=doc.createRange();range.selectNodeContents(body);range.collapse(true);doc.getSelection().removeAllRanges();doc.getSelection().addRange(range)}
+   }
+   form.onmousedown=e=>{if(e.target.closest('[data-fmt]'))e.preventDefault()}
+   function format(cmd){
+    if(!ready)return
+    const doc=frame.contentDocument
+    doc.body.focus()
+    let val=null
+    if(cmd==='createLink'){
+     val=prompt('Wklej adres linku (https://…)')
+     if(!val||!/^https?:\/\/\S+$/i.test(val))return
+     if(doc.getSelection().isCollapsed){doc.execCommand('insertHTML',false,`<a href="${esc(val)}">${esc(val)}</a>`);changed();return}
+    }
+    if(cmd==='signature'){cmd='insertHTML';val='<br>Pozdrawiam,<br><strong>'+signature+'</strong><br>4Climat<br>'}
+    doc.execCommand(cmd,false,val);changed()
+   }
+
+
+   const close=()=>{composer.close();dirty=false;composer.replaceChildren();if(refreshDue)silentRefresh()}
+   function cancel(){if(el.prepareLeave())close()}
+   composer.oncancel=e=>{e.preventDefault();cancel()}
+   async function submit(draft){
+    if(!ready||sending)return
+    const from=sender(),to=split(fields.to.value),cc=split(fields.cc.value),bcc=split(fields.bcc.value)
+    const subject=fields.subject.value.trim(),body=frame.contentDocument.body
+    const text=body.innerText.trim()
+    if((!draft&&!to.length)||[...to,...cc,...bcc].some(v=>!/^[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+$/.test(v))){err.textContent=explanations.address;return}
+    if(!draft&&(!subject||(!text&&!files.length))){err.textContent='Wpisz temat i treść wiadomości.';return}
+    const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length].filter(Boolean).join('\n')
+    if(!draft&&!confirm('Wysłać wiadomość?\n\n'+summary))return
+    if(draft&&from.box==='shared'&&!confirm('Zapisać w Szkicach konta kontakt@4climat.pl? Treść, załączniki oraz adresaci będą dostępni dla całego zespołu.'))return
+    let submitted=false
+    sending=true;form.inert=true;err.textContent=draft?'Zapisuję szkic…':'Przygotowuję wiadomość…'
+    try{
+     const result=safeBody(body.innerHTML,[],false,true)
+     if(!result)throw Error('input')
+     const template=document.createElement('template');template.innerHTML=result.html
+     const outgoing=[],seen=new Map()
+     for(const img of template.content.querySelectorAll('img')){
+      const data=img.getAttribute('src')||'',parts=data.match(/^data:image\/(jpeg|gif|png|webp);base64,(.+)$/i)
+      if(!parts){img.remove();continue}
+      if(!seen.has(data)){
+       const cid='image'+seen.size+'@4climat.pl'
+       seen.set(data,cid);outgoing.push({name:'image'+seen.size+'.'+parts[1],data:parts[2],cid})
+      }
+      img.setAttribute('src','cid:'+seen.get(data))
+     }
+     if(files.reduce((sum,f)=>sum+f.size,0)+outgoing.reduce((sum,f)=>sum+Math.floor(f.data.length*.75),0)>15728640)throw Error('file')
+     for(const f of files)outgoing.push({name:f.name,data:await dataOf(await sourceFile(f))})
+     if(!el.isConnected||!composer.open)return
+     if(!draft)err.textContent='Wysyłam…'
+     const payload={op:draft?'draft':'deliver',box:from.box,folder:m?baseFolder:'inbox',mode,subject,text,to,cc,bcc,
+      html:template.innerHTML,files:outgoing,id:draft?draftId:id,...(m?{...src,messageId:m.messageId||'',thread:m.thread||''}:{})}
+     submitted=true
+     const r=await db.mailbox(payload)
+     if(!el.isConnected)return
+     if(draft?!r.saved:!r.sent)throw Error(draft?'draft':'uncertain')
+     close()
+     let status=draft?'Zapisano w Szkicach · '+from.user:r.existing?'Wiadomość jest już w Wysłanych. Nie wysłano ponownie.':
+      r.copy?'Wysłano z '+from.user+'. Kopia jest w Wysłanych.':'Wysłano, ale nie potwierdzono zapisu kopii. Nie wysyłaj ponownie.'
+     if(r.rejected?.length)status+=' Serwer odrzucił adresy: '+r.rejected.join(', ')
+     if(r.retired===false)status+=' Poprzedni szkic pozostał w folderze.'
+     if(folder==='drafts'||folder==='sent'||resume){await load()}
+     tell(status,!!r.rejected?.length||r.retired===false||!draft&&!r.copy)
+    }catch(e){
+     err.textContent=submitted&&(!Object.hasOwn(explanations,e.message)||e.message==='unavailable')?(draft?explanations.draft:explanations.uncertain):explain(e)
+    }finally{sending=false;form.inert=false;if(el.isConnected)busy(false)}
+   }
+   form.onclick=async e=>{
+    e.stopPropagation()
+    const b=e.target.closest('button')
+    if(!b||sending)return
+    const {mb,fmt,i}=b.dataset
+    if(fmt)return format(fmt)
+    if(mb==='cancel')return cancel()
+    if(mb==='cc'){const node=get('.mb-cc');node.hidden=!node.hidden;return}
+    if(mb==='addFile')return fields.attachments.click()
+    if(mb==='remove'){files.splice(Number(i),1);changed();renderFiles();return}
+    if(mb==='attached'){
+     const f=files[+i]
+     if(typeOf(f))return openFile(f,sourceFile(f))
+     try{saveAs(await sourceFile(f),f.name)}catch(e){err.textContent=explain(e)}
+     return
+    }
+    if(mb==='send'||mb==='draft')await submit(mb==='draft')
+   }
+   dirty=!!packet||original&&!resume;renderFiles()
+   composer.showModal()
+   frame.srcdoc=frameCode(quoted,false,true)
   }
   async function action(b){
    const cmd=b.dataset.mb
-   if(sending)return
-   if(cmd==='cancel'){if(el.prepareLeave())get('.mb-compose').replaceChildren();return}
-   if(cmd==='reply')return compose()
-   if(['read','back','prev','next','inbox','sent','account','refresh','unread','client'].includes(cmd)&&!el.prepareLeave())return
-   if(cmd==='back'){clearReader();return}
-   if(cmd==='client'&&card())return openClient(card().id)
-   if(cmd==='account'){box=b.dataset.box;folder='inbox';page=0;unread=false;return load()}
+   if(cmd==='endView')return closePreview()
+   if(sending||composer.open||preview.open)return
+   if(cmd==='new')return compose('new')
+   if(cmd==='account'){
+    box=b.dataset.box;folder='inbox';page=0;unread=starred=false;folders=['inbox','sent']
+    return load(true)
+   }
    if(cmd==='refresh')return load(true)
-   if(cmd==='inbox'||cmd==='sent'){folder=cmd;page=0;unread=false;return load()}
+   if(['inbox','sent','folder'].includes(cmd)){folder=b.dataset.folder||cmd;page=0;unread=starred=false;return load()}
    if(cmd==='prev'||cmd==='next'){page=Math.max(0,page+(cmd==='prev'?-1:1));return load()}
-   if(cmd==='unread'){unread=!unread;page=0;return load()}
+   if(cmd==='unread'||cmd==='starred'){
+    if(cmd==='unread')unread=!unread;else starred=!starred
+    page=0;return load()
+   }
    if(cmd==='read'&&listing)return read(Number(b.dataset.id))
+   if(cmd==='back'){clearReader();drawList();return}
    if(working)return
+   if(cmd==='client'&&card())return openClient(card().id)
+   if(['reply','all','copy','resume','forward'].includes(cmd)&&mail)return compose(cmd)
+   if(cmd==='expand'){board.classList.toggle('wide');drawReader();return}
+   if(cmd==='remote'||cmd==='plain'){
+    if(cmd==='remote')remote=true;else plain=!plain
+    drawReader();return
+   }
    const n=seq
    busy(true);tell('')
    try{
     if(cmd==='check'){
      const r=await call('check')
-     if(live(n))tell('Odbiór działa · '+(r.sent?'folder Wysłane dostępny':'folder Wysłane niedostępny')+' · '+(r.smtp?'logowanie do wysyłki działa':'błąd logowania do wysyłki')+'. Test nie wysyła wiadomości.'+(board.hidden?' Kliknij „Odśwież”, aby pobrać wiadomości.':''),!r.sent||!r.smtp)
-    }else if(cmd==='flag'&&selection){
-     const result=await call('flag',{...selection.ref,read:!mail.read})
+     if(live(n))tell('Odbiór działa · '+(r.sent?'folder Wysłane dostępny':'folder Wysłane niedostępny')+' · '+(r.smtp?'logowanie do wysyłki działa':'błąd logowania do wysyłki')+'. Test nie wysyła wiadomości.',!r.sent||!r.smtp)
+    }else if(['flag','star'].includes(cmd)&&selection){
+     const key=cmd==='flag'?'read':'starred'
+     const result=await call('flag',{...selection.ref,[key]:!mail[key]})
      if(!live(n))return
-     mail.read=result.read
-     b.textContent=mail.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną'
+     mail[key]=result[key]
+     b.setAttribute('aria-pressed',String(result[key]))
+     const title=cmd==='flag'?(mail.read?'Oznacz jako nieprzeczytaną':'Oznacz jako przeczytaną'):(mail.starred?'Usuń gwiazdkę':'Dodaj gwiazdkę')
+     b.title=title;b.setAttribute('aria-label',title)
+     if(cmd==='flag')b.innerHTML=icon(mail.read?'mail':'check')
      const row=listing.rows.find(r=>r.uid===mail.uid)
-     if(row)row.read=mail.read
-     const scroll=items.scrollTop
-     drawList();items.scrollTop=scroll
-     tell(box==='shared'?'Zmieniono stan wiadomości dla całego zespołu.':'Zmieniono stan wiadomości.')
-    }else if(cmd==='file'&&selection){
-     const file=Number(b.dataset.file)
-     const blob=await call('attachment',{...selection.ref,file})
-     if(!live(n))return
-     const link=document.createElement('a'),url=URL.createObjectURL(blob)
-     link.download=mail.attachments[file].name;link.href=url;link.click()
-     setTimeout(()=>URL.revokeObjectURL(url),60000)
+     if(row)row[key]=mail[key]
+     drawList()
+     if(unread||starred)refreshDue=true
+     if(box==='shared')tell('Zmieniono oznaczenie dla całego zespołu.')
+    }else if(cmd==='move'&&selection){
+     const dest=b.dataset.dest
+     if(!confirm('Przenieść wiadomość do folderu „'+names[dest]+'”?'+(box==='shared'?'\nZmiana będzie widoczna dla całego zespołu.':'')))return
+     await call('move',{...selection.ref,dest})
+     if(live(n)){await load();tell('Przeniesiono do folderu „'+names[dest]+'”.')}
+    }else if(cmd==='eml'&&selection){
+     const raw=await call('eml',selection.ref)
+     if(live(n))saveAs(raw,'Wiadomosc-'+mail.uid+'.eml')
+    }else if(['file','view'].includes(cmd)&&selection){
+     const file=Number(b.dataset.file),att=mail.attachments[file]
+     const raw=call('attachment',{...selection.ref,file})
+     if(cmd==='view')await openFile(att,raw)
+     else{const blob=await raw;if(live(n))saveAs(blob,att.name)}
     }
    }catch(e){if(live(n))tell(explain(e),true)}
-   finally{if(live(n))busy(false)}
+   finally{if(live(n)){busy(false);if(refreshDue&&!preview.open)silentRefresh()}}
   }
   el.onclick=e=>{
    const b=e.target.closest('button[data-mb]')
+   if(!e.target.closest('summary'))menus()
    if(!b)return
-   e.stopPropagation()
-   action(b).catch(()=>tell(explanations.unavailable,true))
+   e.stopPropagation();action(b).catch(()=>{busy(false);tell(explanations.unavailable,true)})
   }
-  search.onsubmit=e=>{
-   e.preventDefault()
-   if(!el.prepareLeave())return
-   page=0;q=query.value.trim();load()
-  }
-  query.onsearch=()=>{if(!query.value&&q&&el.prepareLeave()){q='';page=0;load()}}
+  el.onkeydown=e=>{if(e.key==='Escape')menus()}
+  search.onsubmit=e=>{e.preventDefault();if(!sending&&!composer.open){page=0;q=query.value.trim();load()}}
+  query.onsearch=()=>{if(!query.value&&q&&!composer.open){q='';page=0;load()}}
   load(true)
  }
  return {show}
 })()
+

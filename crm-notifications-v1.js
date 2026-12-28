@@ -1,6 +1,7 @@
 const CrmNotifications=(()=>{
  'use strict'
  const paths={
+  alertMail:'M3 5h18v14H3z M3 6l9 7 9-7',
   bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',
   alertAccess:'M3 20v-1a6 6 0 0 1 12 0v1M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 8v6m-3-3h6',
   alertClient:'M5 4h14v16H5zM8 9h8m-8 4h8m-8 4h4',
@@ -48,6 +49,70 @@ const CrmNotifications=(()=>{
   document.body.append(dlg)
   const q=s=>dlg.querySelector(s),key=k=>q('[data-nt="'+k+'"]'),area=q('.nt-items'),status=q('.nt-status'),scroll=q('.nt-scroll')
   let rows=[],only=false,watermark=null,unread=0,dead=false,busy=false,polling=false,generation=0,opening=false
+  const mailItems=new Map(),mailStates=new Map()
+  let mailBusy=false,mailAccounts=[],mailTime=0,mailDirty=false
+  const mailKey=box=>'4climat.inbox.2.'+userId+'.'+box
+  function mailState(box){
+   try{return JSON.parse(localStorage.getItem(mailKey(box)))||mailStates.get(box)||{}}catch{return mailStates.get(box)||{}}
+  }
+  function storeMail(box,state){
+   mailStates.set(box,state)
+   try{localStorage.setItem(mailKey(box),JSON.stringify(state))}catch{}
+  }
+  function syncMailRow(account,state){
+   const box=account.box
+   if(!state.latest||!Number.isFinite(state.time)){mailItems.delete(box);return}
+   mailItems.set(box,{mail:true,box,uid:state.latest,validity:state.validity,category:'alertMail',
+    actor:box==='personal'?'Poczta imienna':'Poczta zespołu',customer:account.user,
+    message:state.amount>1?'Nowe wiadomości · '+state.amount:'Nowa wiadomość',
+    stamp:new Date(state.time).toISOString(),unread:!state.read})
+  }
+  function markMail(row,read){
+   const state=mailState(row.box)
+   if(state.latest!==row.uid||state.validity!==row.validity)return
+   storeMail(row.box,{...state,read})
+   row.unread=!read
+   if(mailItems.get(row.box)?.uid===row.uid)mailItems.get(row.box).unread=!read
+   count(unread)
+  }
+  async function checkMail(force=false){
+   if(dead||mailBusy||document.hidden||!force&&Date.now()-mailTime<25000)return
+   mailBusy=true;mailTime=Date.now()
+   const api=data=>request('/functions/v1/crm-mailbox','POST',data)
+   try{
+    if(!mailAccounts.length)mailAccounts=(await api({op:'accounts'})).accounts.filter(a=>a.state==='ready')
+    if(dead)return
+    const arrivals=[]
+    await Promise.allSettled(mailAccounts.map(async account=>{
+     const box=account.box,before=mailState(box)
+     try{
+      const pulse=await api({op:'pulse',box,folder:'inbox',next:before.next,validity:before.validity})
+      if(dead||!pulse.next)return
+      const last=mailState(box)
+      if(last.validity===pulse.validity&&last.next>pulse.next)return
+      const same=last.validity===pulse.validity&&last.next<=pulse.next
+      const state={...(same?last:{}),next:pulse.next,validity:pulse.validity,unseen:pulse.unseen,total:pulse.total}
+      const fresh=same&&pulse.amount>0&&pulse.latest>=last.next
+      if(fresh)Object.assign(state,{latest:pulse.latest,amount:pulse.amount+(last.read?0:last.amount||0),time:Date.now(),read:false})
+      const previous=mailItems.get(box)
+      storeMail(box,state);syncMailRow(account,state)
+      const row=mailItems.get(box)
+      if(fresh&&row)arrivals.push(row)
+      if(row?.uid!==previous?.uid||row?.unread!==previous?.unread)mailDirty=true
+      document.querySelector('main .mbx')?.pulse?.(box,pulse)
+     }catch(e){
+      if(dead)return
+      if(e.message==='auth'||e.message==='access'){mailAccounts=[];mailItems.delete(box);mailDirty=true}
+      document.querySelector('main .mbx')?.pulse?.(box,null)
+     }
+    }))
+    if(dead)return
+    count(unread)
+    if(mailDirty&&dlg.open&&!busy&&!polling){mailDirty=false;await execute('refresh')}
+    if(arrivals.length&&!document.querySelector('dialog[open]'))showPop(arrivals,false)
+   }catch{}finally{mailBusy=false}
+  }
+  const onMailFocus=()=>checkMail()
   let stepsOnly=false,workVersion='',rerun=false,seen=0n
   const workKey='4climat.step-popup.'+userId
   function seenThrough(){
@@ -114,12 +179,13 @@ const CrmNotifications=(()=>{
   }
   function count(n){
    unread=n
+   n+=[...mailItems.values()].filter(r=>r.unread).length
    badge.hidden=n===0;badge.textContent=n>99?'99+':String(n)
    bell.setAttribute('aria-label','Powiadomienia · nieprzeczytane '+n)
    bell.title=n?'Nieprzeczytane powiadomienia · '+n:'Powiadomienia'
    delete bell.dataset.offline
    q('.nt-filters b').textContent=String(n)
-   key('all').disabled=!n||!watermark
+   key('all').disabled=!n||!watermark&&![...mailItems.values()].some(r=>r.unread)
   }
   function offline(){
    bell.dataset.offline='1';badge.hidden=false;badge.textContent='!'
@@ -143,7 +209,7 @@ const CrmNotifications=(()=>{
    scroll.scrollTop=offset
   }
   async function list(append=false,note='',offset=0){
-   const before=append?rows.at(-1)?.id:null
+   const before=append?rows.filter(r=>!r.mail).at(-1)?.id:null
    const response=await rpc(stepsOnly?'steps':'list',null,before)
    if(dead||!dlg.open)return
    if(!Array.isArray(response.items))throw Error('list')
@@ -151,7 +217,8 @@ const CrmNotifications=(()=>{
     watermark=response.top;remember(response.top);workVersion=response.workVersion||''
     rememberWork(response.items.find(r=>r.step)?.id)
    }
-   rows=append?rows.concat(response.items):response.items
+   const messages=stepsOnly?[]:[...mailItems.values()].filter(r=>!only||r.unread).sort((a,b)=>Date.parse(b.stamp)-Date.parse(a.stamp))
+   rows=append?rows.concat(response.items):messages.concat(response.items)
    count(response.count)
    draw(response.more,offset)
    status.textContent=note
@@ -168,12 +235,12 @@ const CrmNotifications=(()=>{
     const newer=BigInt(data.top||0)>last
     const dirty=workVersion!==(data.workVersion||'')
     if(dlg.open){
-     if(data.count!==unread||newer||dirty)await execute('refresh')
+     if(data.count!==unread||newer||dirty||mailDirty){mailDirty=false;await execute('refresh')}
      return
     }
     workVersion=data.workVersion||''
     count(data.count)
-    if(!data.count||dirty&&shown?.step)hidePop(true)
+    if(!data.count&&!shown?.mail||dirty&&shown?.step)hidePop(true)
     const waiting=BigInt(data.workTop||0)>seenThrough()
     if(!newer&&!waiting)return
     if(!enabled(userId)){remember(data.top);rememberWork(data.workTop);return}
@@ -228,13 +295,19 @@ const CrmNotifications=(()=>{
       if(fromPop&&!dlg.open){only=false;dlg.showModal();bell.setAttribute('aria-expanded','true')}
       await list(false,'Karta nie jest już dostępna.');return
      }
-     if(r?.unread){
+     if(r?.mail)markMail(r,true)
+     else if(r?.unread){
       const data=await rpc('read',r.id)
       if(!dead&&data.status==='ok')count(data.count)
      }
      clear()
     }else if(action==='all'||action==='toggle'){
-     if(action==='all'&&!watermark||action==='toggle'&&!r)return
+     if(action==='all')for(const row of rows.filter(x=>x.mail))markMail(row,true)
+     if(action==='toggle'&&r?.mail||action==='all'&&!watermark){
+      if(action==='toggle')markMail(r,r.unread)
+      await list(false,'',offset);return
+     }
+     if(action==='toggle'&&!r)return
      const result=await rpc(action==='all'?'all':r.unread?'read':'unread',action==='all'?watermark:r.id)
      if(dead)return
      await list(false,result.status==='gone'?'Powiadomienie nie jest już dostępne.':action==='all'?'Oznaczono jako przeczytane.':'',action==='all'?0:offset)
@@ -270,10 +343,16 @@ const CrmNotifications=(()=>{
   dlg.oncancel=ev=>{ev.preventDefault();if(!opening)clear()}
   window.addEventListener('crm-work-changed',workChanged)
   const timer=setInterval(refresh,30000)
+  const mailTimer=setInterval(()=>checkMail(true),60000)
+  window.addEventListener('focus',onMailFocus)
+  document.addEventListener('visibilitychange',onMailFocus)
+  checkMail(true)
   window.addEventListener('focus',refresh)
   document.addEventListener('visibilitychange',refresh)
   refresh()
   return {refresh,clear,destroy(){
+   clearInterval(mailTimer);window.removeEventListener('focus',onMailFocus);document.removeEventListener('visibilitychange',onMailFocus)
+   mailItems.clear();mailStates.clear()
    window.removeEventListener('crm-work-changed',workChanged)
    dead=true;clearInterval(timer);window.removeEventListener('focus',refresh)
    document.removeEventListener('visibilitychange',refresh)

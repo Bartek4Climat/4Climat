@@ -5581,8 +5581,8 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p data-preview-help></p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć wstęp</button><button type="button" aria-pressed="false" data-phone>Widok telefonu</button></div>
  <div data-mail></div></div></div>
- <div class="mail-bottom"><p>Wysyłasz samodzielnie z konta kontakt@4climat.pl. W Windows otwórz plik .4climat dodatkiem do klasycznego Outlooka. Bez dodatku użyj szkicu .eml.</p>
- <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button></div></div></form>`
+ <div class="mail-bottom"><p>Przejdź do Poczty, aby sprawdzić wiadomość i wybrać nadawcę przed wysyłką. Możesz też pobrać szkic do Outlooka.</p>
+ <p role="alert"></p><div class="cx-buttons"><button type="submit" data-eml>Pobierz szkic (.eml)</button><button type="submit" class="cx-main" data-desktop>Otwórz w Outlooku (.4climat)</button>${extras.openMail?'<button type="submit" class="cx-main" data-incrm>Edytuj i wyślij w CRM</button>':''}</div></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  if(mailFormat==='eml'){form.querySelector('[data-eml]').classList.add('cx-main');form.querySelector('[data-desktop]').classList.remove('cx-main')}
  const job=fields.namedItem('job')
@@ -5765,6 +5765,10 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    if(files.length!==snapshot.length||files.some((x,i)=>x!==snapshot[i])){error.textContent='Lista plików zmieniła się. Pobierz szkic ponownie.';return}
    if(!q.preferences)try{localStorage.setItem(key,job.value.trim())}catch{}
    const anchor=document.createElement('a')
+   if(extras.openMail&&e.submitter?.hasAttribute('data-incrm')){
+    const packet={to,subject,html:content.html,files:snapshot.map(x=>({name:x.file.name,file:x.file}))}
+    dlg.close();extras.openMail(packet);return
+   }
    const name=records().map(r=>r.title.replace(/[^a-z0-9]/gi,'-')).join('_')
    if(desktop){
     const packet=mailDesktop(content,attachments)
@@ -7380,7 +7384,7 @@ function caseWorkspace(root,db){
     ])
     return (db.catalogRows||[]).concat(vent.map(p=>({p,key:'vent|'+p.id})))
    }
-   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,mailRows,db.settings?.integrations.format,db.materials,{offers,loadOther})
+   return composeQuote(root.querySelector('dialog'),a,esc,Parts.rows(db),db.advisor,offerDifferences(a.quote,c,x),db.staffEmail,db.calendarOwner,mailRows,db.settings?.integrations.format,db.materials,{offers,loadOther,openMail:db.mailbox?packet=>{active='Poczta';navigate('Poczta',{packet})}:null})
   }
   if(cmd==='openQuote'){
    const a=db.actions.find(a=>a.id===key)
@@ -7467,6 +7471,7 @@ async function followNotification(row){
    main.querySelector('[data-section=notifications]')?.click()
    result=true;return
   }
+  if(row.mail){active='Poczta';workspace.navigate(active,row);result=true;return}
   await loadTeam(row)
   if(session&&workspace)result=main.querySelector('.client-head')&&(!row.step||WorkPlan.highlight(main,row))?true:'gone'
  })
