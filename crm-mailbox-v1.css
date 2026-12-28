@@ -253,3 +253,22 @@
 .cx .crm-mail-filter button[aria-pressed=true]{color:#056859;background:#dbf6ed;border-color:#66b7a4}
 .cx .crm-mail-filter button span{font-variant-numeric:tabular-nums;margin-left:4px;font-size:11px;color:inherit}
 @media(max-width:600px){.cx .crm-mail-filter button{padding:5px 7px}.cx .crm-mail-filter{gap:4px}}
+
+.mbx .mb-actions button.mb-add-client{background:#e5f7f4;color:#006962;border-color:#95d3c9;font-weight:650}
+.mbx .mb-actions button.mb-add-client:hover{background:#d4f1ed;border-color:#108c82}
+.cx.mbx dialog.mb-create{width:min(510px,94vw);padding:clamp(16px,4vw,25px);overflow:auto;max-height:92dvh}
+.cx.mbx .mb-create h2{margin:0 0 8px;font-size:21px}
+.cx.mbx .mb-create h2+p{line-height:1.55;margin:0 0 14px}
+.cx.mbx .mb-create input[readonly]{background:#edf4f8;color:#335972}
+.cx.mbx .mb-create [role=alert]:not(:empty){color:#9e342b}
+.cx.mbx .mb-create [role=alert]:empty{display:none}
+.cx.mbx .mb-create .cx-buttons{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.cx.mbx .mb-create .cx-buttons button{flex:1 1 auto;min-height:39px}
+.cx.mbx .mb-create .cx-buttons .cx-main{flex-grow:2}
+.cx.mbx .mb-create [data-company]:not([hidden]){display:grid;grid-template-columns:2fr 3fr;gap:10px}
+.cx.mbx .mb-create [data-company] label{min-width:0}
+.cx [data-mail-progress][hidden]{display:none}
+@media(max-width:500px){
+ .cx.mbx .mb-create [data-company]:not([hidden]){display:block}
+ .cx.mbx .mb-create .cx-choice label{font-size:12px;padding:10px 6px}
+}

@@ -6870,7 +6870,7 @@ function caseWorkspace(root,db){
   return navigate('Serwis')
  }
  let visibleMail=[]
- const mailSlot=(html='')=>db.mailTrail?'<div data-mail-trail>'+html+'<small role="status">Wczytuję korespondencję…</small></div>':html
+ const mailSlot=(html='')=>db.mailTrail?'<div data-mail-progress class="crm-mail-scope" role="status" hidden></div><div data-mail-trail>'+html+'<small role="status">Wczytuję korespondencję…</small></div>':html
  function mailLine(m,index){
   const sender=m.both?'Obie skrzynki':m.box==='personal'?'Imienna · tylko Ty':'Zespołowa'
   const offers=(m.offer_ids||[]).map(id=>db.actions.find(a=>a.id===id)?.title).filter(Boolean)
@@ -6882,6 +6882,16 @@ function caseWorkspace(root,db){
   if(slot.mailBusy)return
   const x=current(),view=tab
   slot.mailBusy=true
+  const progress=slot.previousElementSibling
+  if(db.importStatus&&progress?.hasAttribute('data-mail-progress')&&!progress.finished&&!progress.loading){
+   progress.loading=true
+   db.importStatus(client.id).then(rows=>{
+    const pending=rows.some(r=>r.state==='pending'),blocked=rows.some(r=>r.state==='blocked')
+    progress.textContent=blocked?'Wstrzymano import. Sprawdź adres e-mail i ewentualne duplikaty kart.':pending?'Trwa wyszukiwanie wcześniejszej korespondencji. Możesz zamknąć kartę.':''
+    progress.hidden=!pending&&!blocked
+    progress.finished=!pending
+   }).catch(()=>{}).finally(()=>{progress.loading=false})
+  }
   if(!refresh){
    visibleMail=[]
    slot.updateMessages=()=>populateMail(slot,other,true)
@@ -6967,7 +6977,7 @@ function caseWorkspace(root,db){
    return
   }
   if(page==='Poczta'){
-   if(typeof CrmMailbox!=='undefined'&&db.mailbox)return CrmMailbox.show(root,db,esc,id=>open(id),productKey||'')
+   if(typeof CrmMailbox!=='undefined'&&db.mailbox)return CrmMailbox.show(root,db,esc,(id,section)=>open(id,'',section),productKey||'',source=>form('newClient',null,false,source))
    root.innerHTML='<div class="cx"><article>Nie wczytano poczty. Odśwież CRM po zapisaniu pracy.</article></div>';return
   }
   if(page==='Ustawienia'){
@@ -7201,9 +7211,9 @@ function caseWorkspace(root,db){
  }
 
 
- function form(mode,key,forOffer=false){
+ function form(mode,key,forOffer=false,source=null){
   const customer=forOffer?key:client
-  const dlg=root.querySelector('dialog'),record=mode==='link'?db.legacy?.find(a=>a.source_key===key&&a.client_id===client.id):null
+  const dlg=source?.dlg||root.querySelector('dialog'),record=mode==='link'?db.legacy?.find(a=>a.source_key===key&&a.client_id===client.id):null
   const input=(title,name,value='',req=true,type='text')=>`<label>${title}<input type="${type}" name="${name}" value="${esc(value)}" maxlength="160" ${req?'required':''}></label>`
   const picker=`<label>Inwestycja<select name="investment_id" required><option value="">Wybierz inwestycję</option>${cases().map(i=>`<option value="${esc(i.id)}" ${selected===i.id||cases().length===1?'selected':''}>${esc(i.title)}${i.title.includes(i.address)?'':' · '+esc(i.address)}</option>`).join('')}</select></label>`
   const actionLabels={
@@ -7218,7 +7228,7 @@ function caseWorkspace(root,db){
   }
   const editing=mode==='editCase'?current():null
   const isClient=mode==='newClient',isCase=mode==='newCase'||!!editing
-  dlg.innerHTML=`<form><h2>${isClient?'Nowy klient':editing?'Edytuj inwestycję':isCase?'Nowa inwestycja':record?'Przypisz wpis':'Nowe działanie'}</h2><p>${isClient?'':esc(customer.name)}</p>
+  dlg.innerHTML=`<form><h2>${source?'Nowy klient z wiadomości':isClient?'Nowy klient':editing?'Edytuj inwestycję':isCase?'Nowa inwestycja':record?'Przypisz wpis':'Nowe działanie'}</h2><p>${source?esc(source.notice):isClient?'':esc(customer.name)}</p>
   ${isClient?`<div class="cx-choice"><label><input type="radio" name="client_type" value="private" checked>Osoba prywatna</label><label><input type="radio" name="client_type" value="company">Firma</label></div>
     ${input('Imię i nazwisko','name')}<div data-company hidden>${input('NIP (opcjonalnie)','nip','',false)}${input('Osoba kontaktowa (opcjonalnie)','contact_person','',false)}</div>
     ${input('Telefon','phone','',false,'tel')}${input('E-mail','email','',false,'email')}${input('Adres klienta','address','',false)}<div data-matches hidden aria-live="polite"></div>`:
@@ -7227,7 +7237,7 @@ function caseWorkspace(root,db){
     (editing?'<p>Etap zmienisz na karcie. Zapisane wersje ofert i adres klienta pozostaną bez zmian.</p>':'<label>Etap<select name="stage">'+opts(stages,forOffer?'Wycena':stages[0])+'</select></label><div data-loss hidden>'+lossInputs()+'</div>'):
     record?picker+'<p>'+esc(record.title)+'</p>':picker+'<label>Co chcesz zrobić?<select name="kind">'+Object.entries(actionLabels).map(([id,t])=>`<option value="${id}" ${key===id?'selected':''}>${t[0]}</option>`).join('')+'</select></label><div data-fields></div>'}
   ${forOffer?'<p>'+(isClient?'Zapiszesz kartę klienta i przejdziesz do danych inwestycji.':'Inwestycja zostanie zapisana przed otwarciem kreatora oferty.')+'</p>':''}
-  <p role="alert"></p><div class="cx-buttons">${forOffer?button('Wstecz','offerClient'):''}${button('Anuluj','cancel')}<button class="cx-main" type="submit">${forOffer?(isClient?'Zapisz klienta i przejdź dalej':'Zapisz i utwórz ofertę'):'Zapisz'}</button></div></form>`
+  <p role="alert"></p><div class="cx-buttons">${forOffer?button('Wstecz','offerClient'):''}${button('Anuluj','cancel')}<button class="cx-main" type="submit">${source?'Zapisz i powiąż pocztę':forOffer?(isClient?'Zapisz klienta i przejdź dalej':'Zapisz i utwórz ofertę'):'Zapisz'}</button></div></form>`
   const f=dlg.querySelector('form')
   f.oninput=()=>{f.querySelector('[role=alert]').textContent=''}
   if(isCase&&!editing){
@@ -7253,6 +7263,21 @@ function caseWorkspace(root,db){
    f.querySelectorAll('[name=client_type]').forEach(x=>x.onchange=update);update()
    const matchButton=(label,cmd,id,cls)=>db.clients.some(c=>c.id===id&&c.archived_at)?'<span>'+esc(label)+'</span>':button(label,'chooseForOffer',id,cls)
    refreshWarning=clientWarning(f,db,forOffer?matchButton:button)
+   if(source){
+    f.elements.email.maxLength=254
+    f.elements.email.value=source.email
+    f.elements.email.readOnly=true
+    const name=f.elements.namedItem('name')
+    name.value=source.name
+    name.autofocus=true
+    refreshWarning()
+    if(matchingClients(db.clients,{email:source.email}).length){
+     f.querySelector('[name=separate]')?.parentElement.remove()
+     f.querySelector('[type=submit]').disabled=true
+     f.querySelector('[role=alert]').textContent='Ten adres ma już kartę. Jeśli jest w archiwum, przywróć ją w module Klienci.'
+     for(const field of f.elements)if(field.tagName==='INPUT')field.disabled=true
+    }
+   }
   }
   if(f.elements.kind){
    const update=()=>{
@@ -7270,13 +7295,13 @@ function caseWorkspace(root,db){
   f.onsubmit=async e=>{
    e.preventDefault()
    if(busy)return
-   const data=new FormData(f),read=k=>String(data.get(k)||'').trim(),id=crypto.randomUUID()
+   const data=new FormData(f),read=k=>String(data.get(k)||'').trim(),id=source?.id||crypto.randomUUID()
    const fail=t=>f.querySelector('[role=alert]').textContent=t
    if(!record&&!read(isClient?'name':'title'))return fail('Uzupełnij nazwę lub opis.')
    if(isCase&&(!data.getAll('scope').length||!read('address')))return fail('Podaj adres i wybierz zakres prac.')
    busy=true
    const blockEscape=e=>e.preventDefault()
-   if(forOffer){dlg.addEventListener('cancel',blockEscape);f.inert=true}
+   if(forOffer||source){dlg.addEventListener('cancel',blockEscape);f.inert=true}
    try{
     if(isClient){
      const nip=read('nip').replace(/^PL/i,'').replace(/[\s-]/g,'')
@@ -7286,6 +7311,7 @@ function caseWorkspace(root,db){
       refreshWarning()
       return fail('Sprawdź podobną kartę lub potwierdź dodanie osobnego klienta.')
      }
+     if(source)return await source.save(row)
      await db.create('clients',row)
      row.created_at||=new Date().toISOString()
      if(db.team){row.owner_id=db.calendarOwner;row.revision=0}
@@ -7319,16 +7345,17 @@ function caseWorkspace(root,db){
     }
    }catch(err){
     if(editing&&err.message==='investment_conflict')f.querySelector('[type=submit]').disabled=true
+    if(source)return fail(err.message==='mail_exists'?'Ten adres jest już przypisany do karty klienta. Sprawdź listę klientów i archiwum lub skontaktuj się z opiekunem.':'Nie potwierdzono zapisu. Sprawdź połączenie i spróbuj ponownie.')
     fail(editing?investmentError(err):'Nie udało się zapisać. Sprawdź połączenie i uprawnienia.')
    }finally{
-    if(forOffer){dlg.removeEventListener('cancel',blockEscape);f.inert=false}
+    if(forOffer||source){dlg.removeEventListener('cancel',blockEscape);f.inert=false}
     busy=false
    }
   }
   dlg.showModal()
  }
  function open(id,caseId='',section='Przegląd'){
-  client=db.clients.find(c=>c.id===id);selected=caseId;tab=Object.hasOwn(tabs,section)&&section!=='Do przypisania'&&cases().length?section:'Przegląd';page=client?'Karta':'Klienci';render();window.scrollTo(0,0)
+  client=db.clients.find(c=>c.id===id);selected=caseId;tab=Object.hasOwn(tabs,section)&&section!=='Do przypisania'&&(cases().length||db.mailTrail&&['Aktywność','Korespondencja'].includes(section))?section:'Przegląd';page=client?'Karta':'Klienci';render();window.scrollTo(0,0)
  }
  async function update(table,row,patch){
   busy=true
@@ -7680,6 +7707,8 @@ async function loadTeam(target=null){
    if(session?.user?.id!==user.id||workspace!==owner)throw Error('auth')
    return request('/functions/v1/crm-mailbox','POST',data)
   })
+  db.addFromMail=(id,card)=>request('/rest/v1/rpc/crm_client_from_mail','POST',{p_id:id,p_card:card})
+  db.importStatus=id=>request('/rest/v1/crm_mail_imports?select=state&client_id=eq.'+encodeURIComponent(id)+'&state=neq.done')
   db.mailLinks=(box,folder,ref,mid)=>{
    const key=mid?'id:'+mid:'uid:'+JSON.stringify([folder,ref.validity,ref.uid])
    return request('/rest/v1/crm_mail_activity?select=client_id&box=eq.'+encodeURIComponent(box)+'&message_key=eq.'+encodeURIComponent(key))

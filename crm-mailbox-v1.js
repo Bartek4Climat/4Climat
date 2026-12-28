@@ -217,7 +217,7 @@ const CrmMailbox=(()=>{
   if(!r.sent)throw Error('uncertain')
   return (r.existing?'Wiadomość już była w Wysłanych.':r.copy?'Wysłano ofertę z '+account.user:'Wysłano ofertę. Brak potwierdzenia kopii w Wysłanych. Nie wysyłaj ponownie.')+resultNote(db,r,crm)
  }
- function show(root,db,esc,openClient,initial=''){
+ function show(root,db,esc,openClient,initial='',createClient=null){
   const filter=typeof initial==='string'?initial:initial?.q||''
   const clients=db.clients.filter(c=>!c.archived_at&&!c.merged_into)
   const norm=s=>String(s||'').trim().toLowerCase()
@@ -254,10 +254,13 @@ const CrmMailbox=(()=>{
     <div class="mb-items"></div><div class="mb-pages"></div></div>
     <div class="mb-reader"></div></div>
    <dialog class="mb-compose" aria-label="Edycja wiadomości"></dialog>
-   <dialog class="mb-preview" aria-label="Podgląd załącznika"></dialog></div>`
+   <dialog class="mb-preview" aria-label="Podgląd załącznika"></dialog>
+   <dialog class="mb-create" aria-label="Nowy klient z wiadomości"></dialog></div>`
   const el=root.querySelector('.mbx'),get=s=>el.querySelector(s),all=s=>el.querySelectorAll(s)
   const board=get('.mb-main'),reader=get('.mb-reader'),items=get('.mb-items'),pages=get('.mb-pages')
   const search=get('.mb-search'),query=search.elements.query,feedback=get('.mb-feedback')
+  const creation=get('.mb-create')
+  creation.onclose=()=>{creation.replaceChildren();if(refreshDue)silentRefresh()}
   const composer=get('.mb-compose'),preview=get('.mb-preview'),button=k=>get('[data-mb='+k+']')
   let accounts=[],box=initial?.box==='personal'?'personal':'shared',folder=initial?.trail?.folder||'inbox',q=filter,unread=false,starred=false,page=0
   let listing=null,mail=null,selection=null,seq=0,working=false,sending=false,dirty=false,remote=false,plain=false
@@ -271,8 +274,8 @@ const CrmMailbox=(()=>{
    for(const k of ['check','refresh'])button(k).disabled=value||k==='check'&&!account()
    button('new').disabled=!account()||account()?.state!=='ready'||sending
   }
-  el.unsaved=()=>sending||composer.open&&dirty
-  el.prepareLeave=()=>!sending&&(!el.unsaved()||confirm('Porzucić niezapisane zmiany w wiadomości?'))
+  el.unsaved=()=>sending||creation.open||composer.open&&dirty
+  el.prepareLeave=()=>!sending&&(!el.unsaved()||confirm(creation.open?'Porzucić dane nowego klienta?':'Porzucić niezapisane zmiany w wiadomości?'))
   const card=()=>db.clients.find(c=>c.id===selection?.client&&!c.archived_at&&!c.merged_into)
   const blank=(txt,key='mail')=>`<div class="mb-empty">${icon(key)}<p>${esc(txt)}</p></div>`
   const syncStatus=bad=>{const s=get('.mb-live');s.classList.toggle('bad',!!bad);s.textContent=bad?'Brak synchronizacji':'Aktualizacja · '+stamp(new Date())}
@@ -373,13 +376,13 @@ const CrmMailbox=(()=>{
    finally{if(live(n))busy(false)}
   }
   async function silentRefresh(){
-   if(polling||working||sending||composer.open||preview.open||!listing||document.hidden){refreshDue=true;return}
+   if(polling||working||sending||composer.open||preview.open||creation.open||!listing||document.hidden){refreshDue=true;return}
    refreshDue=false
    polling=true;const n=seq
    try{
     const result=await (db.refreshMailList?db.refreshMailList({op:'list',box,folder,...filters()}):call('list',filters()))
     if(!live(n))return
-    if(working||composer.open||preview.open){refreshDue=true;return}
+    if(working||composer.open||preview.open||creation.open){refreshDue=true;return}
     listing=result;page=result.page;drawList();syncStatus(false)
    }catch{if(live(n))syncStatus(true)}
    finally{polling=false}
@@ -393,6 +396,47 @@ const CrmMailbox=(()=>{
   }
 
 
+  function newSender(){
+   if(!createClient||!db.addFromMail||!selection||selection.links.length||!['inbox','archive'].includes(folder)||mail?.from?.length!==1)return
+   const from=mail.from[0],email=norm(from?.address)
+   if(!/^[a-z0-9.!#$%&'*+/=?^_{}|~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email)||email.length>254||email.endsWith('@4climat.pl')||email.endsWith('@4climat.onmicrosoft.com')||byEmail.has(email))return
+   const label=String(from.name||'').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim()
+   return {email,name:norm(label)===email||label.length>160?'':label}
+  }
+  function fromMessage(){
+   const sender=newSender()
+   if(!sender)return
+   const ref={box,folder,...selection.ref},id=crypto.randomUUID(),n=seq
+   const personal=accounts.some(a=>a.box==='personal')
+   const notice='Sprawdź dane nadawcy. CRM powiąże tę wiadomość i wyszuka starsze e-maile po adresie nadawcy.'+(personal?' Poczta imienna pozostanie widoczna tylko dla Ciebie.':'')
+   createClient({...sender,id,dlg:creation,notice,async save(row){
+    if(!live(n)||selection.links.length||sending)throw Error('changed')
+    sending=true
+    const submit=creation.querySelector('[type=submit]'),label=submit.textContent
+    submit.textContent='Zapisywanie…'
+    let saved
+    try{
+     saved=await db.addFromMail(id,{...row,email:sender.email})
+     if(saved?.id!==id||norm(saved.email)!==sender.email)throw Error('save')
+    }catch(e){sending=false;submit.textContent=label;throw e}
+    if(!db.clients.some(c=>c.id===id))db.clients.unshift(saved)
+    clients.unshift(saved)
+    byEmail.set(sender.email,[saved])
+    let linked=false
+    try{
+     await call('link',{...ref,crm:{targets:[{id,manual:true}]}})
+     linked=true
+    }catch{}finally{sending=false}
+    creation.close()
+    if(!live(n))return
+    if(linked){
+     selection.bound=id
+     selection.links=[...new Set([...selection.links,id])]
+    }
+    drawList();drawReader()
+    tell(linked?'Utworzono kartę i powiązano wiadomość. CRM wyszukuje wcześniejszą korespondencję.':'Karta zapisana. Nie potwierdzono powiązania wiadomości. Sprawdź korespondencję po zakończeniu importu.',!linked)
+   }})
+  }
   function drawReader(){
    const m=mail
    const other=(['sent','drafts'].includes(folder)?m.to:m.from)?.[0]?.address?.toLowerCase()
@@ -425,6 +469,7 @@ const CrmMailbox=(()=>{
     ${draft&&!m.oversized?btn('resume','Edytuj szkic','pen','cx-main'):mayReply?btn('reply','Odpowiedz','reply','cx-main'):''}
     ${mayReply&&(m.to.length+m.cc.length>1)?btn('all','Odpowiedz wszystkim'):''}
     ${!m.oversized&&!draft?btn('forward','Przekaż','next'):''}${card()?btn('client','Karta klienta','person','', 'title="'+esc(card().name)+'"'):''}
+     ${newSender()?btn('createClient','Nowy klient','person','mb-add-client'):''}
      ${!draft?btn('bind',selection.bound?'Powiąż z innym klientem':'Powiąż z klientem','folder'):''}</div>
     <div class="mb-bound" hidden></div><div class="mb-binding" hidden></div>
     ${m.oversized?'<p class="mb-info">Wiadomość przekracza 24 MB. Otwórz ją w poczcie internetowej.</p>':''}
@@ -441,6 +486,7 @@ const CrmMailbox=(()=>{
    const area=get('.mb-bound')
    if(!area)return
    const rows=(selection.links||[]).map(id=>clients.find(c=>c.id===id)).filter(Boolean)
+   if(selection.links.length)reader.querySelector('[data-mb=createClient]')?.remove()
    area.hidden=!rows.length
    area.innerHTML='Zapisano w aktywności '+rows.map(c=>btn('linked',esc(c.name),'person','','data-card="'+esc(c.id)+'"')).join('')
    const auto=reader.querySelector('[data-mb=client]')
@@ -734,7 +780,7 @@ const CrmMailbox=(()=>{
   async function action(b){
    const cmd=b.dataset.mb
    if(cmd==='endView')return closePreview()
-   if(sending||composer.open||preview.open)return
+   if(sending||composer.open||preview.open||creation.open)return
    if(cmd==='new')return compose('new')
    if(cmd==='account'){
     box=b.dataset.box;folder='inbox';page=0;unread=starred=false;folders=['inbox','sent']
@@ -764,7 +810,8 @@ const CrmMailbox=(()=>{
     const f=mail.attachments[file]
     return openFile(f,f.preview?new Blob([rawBytes(f.preview)],{type:'application/pdf'}):call('attachment',{...selection.ref,file}))
    }
-   if(cmd==='linked'&&selection?.links?.includes(b.dataset.card))return openClient(b.dataset.card)
+   if(cmd==='createClient')return fromMessage()
+   if(cmd==='linked'&&selection?.links?.includes(b.dataset.card))return openClient(b.dataset.card,'Korespondencja')
    if(cmd==='bind'&&selection){
     const area=get('.mb-binding')
     if(!area.hidden){area.hidden=true;return}
