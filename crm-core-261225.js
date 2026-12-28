@@ -654,7 +654,7 @@ const Catalog=(()=>{
    const promo=!!(setup?.start&&day>=setup.start&&day<=setup.end&&setup.promo!=null)
    p.discount=promo?setup.promo:setup?.discount??db.catalogRules.get(rule)??0
    const idx=t+'|'+norm(p.marka)+'|'+compact(code(p))+(p.specs?.order_code?'|'+compact(p.specs.order_code):'')
-   const text=norm([types[t],name(p),code(p),p.specs?.catalog_number,p.marka,p.seria,p.color,p.moc_kw,p.specs?.out,p.specs?.in,p.specs?.zbiornik_l,p.specs?.czynnik,p.gas,p.typ,p.component?Parts.groups[p.grupa]:'',p.nazwa,p.specs?.kit_code,p.specs?.order_code,p.component?'':desc(p),...(['split','in'].includes(t)?CrmProduct.airFunctions(p):[])].filter(Boolean).join(' '))
+   const text=norm([types[t],name(p),code(p),p.specs?.catalog_number,p.marka,p.seria,p.color,p.moc_kw,p.specs?.out,p.specs?.in,p.specs?.zbiornik_l,p.specs?.czynnik,p.gas,p.typ,p.component?Parts.groups[p.grupa]:'',p.nazwa,p.specs?.kit_code,p.specs?.order_code,p.component?'':desc(p),...(['split','in'].includes(t)?[...CrmProduct.airFunctions(p,t),...(Array.isArray(p.specs?.features)?p.specs.features:[])]:[])].filter(Boolean).join(' '))
    const row={key,t,p,promo,rule,idx,text,flat:compact(text),verified:p.checked||String(p.updated_at||'').slice(0,10),issues:[]}
    records.push(row)
    if(!p.archived)codes.set(idx,(codes.get(idx)||0)+1)
@@ -5291,6 +5291,7 @@ function mailDesktop(content,attachments){
 const offerMailWidth=720
 const offerMailStyles='<style type="text/css">'+
  '.mc-letter img{-ms-interpolation-mode:bicubic}.mc-letter td{overflow-wrap:anywhere;word-break:normal}'+
+ '@media only screen and (max-width:639px){.mc-letter .mc-features{display:block!important;width:100%!important;box-sizing:border-box!important}}'+
  '@media only screen and (max-width:560px){.mc-letter .mc-unit,.mc-letter .mc-info,.mc-letter .mc-sig{display:block!important;width:100%!important;box-sizing:border-box!important}'+
  '.mc-letter .mc-unit img{margin:0 auto 10px!important;width:141px!important;height:auto!important}.mc-letter .mc-foot{display:none!important}.mc-letter .mc-salon img{width:100%!important;height:auto!important}}'+
  '</style>'

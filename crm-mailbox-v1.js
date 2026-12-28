@@ -108,6 +108,7 @@ const CrmMailbox=(()=>{
   <style>html{background:white;color:#16354c}body{margin:0;padding:${edit?'16px':'4px'};font:15px/1.55 Arial,sans-serif;overflow-wrap:anywhere;box-sizing:border-box;min-height:98vh;outline:none}
   img{max-width:100%;height:auto}table{max-width:100%}blockquote{margin:12px 0;padding-left:14px;border-left:3px solid #b1ced5;color:#456074}
   a{color:#00786f}pre{white-space:pre-wrap}p:first-child{margin-top:0}td{word-break:normal}li{margin:3px 0}
+  @media(max-width:639px){.mc-features{display:block!important;width:100%!important;box-sizing:border-box!important}}
   @media(max-width:560px){.mc-foot{display:none!important}.mc-unit,.mc-info,.mc-sig{display:block!important;width:100%!important;box-sizing:border-box!important}}
   </style></head><body>${html}</body></html>`
  }

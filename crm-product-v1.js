@@ -45,9 +45,14 @@ const CrmProduct=(()=>{
  }
  // W starszych rekordach pole features zawierało niezweryfikowane hasła reklamowe.
  // Nowe listy są przypisane do konkretnych produktów przez katalog.
- function airFunctions(p){return AirMail.features(p)}
- function functionList(values,esc){
+ function airFunctions(p,kind){return AirMail.features(p,kind)}
+ function functionList(values,esc,badges=[]){
   if(!values?.length)return ''
+  if(badges.length===values.length&&badges.every((b,i)=>b.label===values[i])){
+   const tiles=badges.map(b=>'<div role="listitem"'+(b.detail?' title="'+esc(b.detail).replaceAll('"','&quot;')+'"':'')+' style="display:flex;align-items:center;gap:8px;padding:8px;background:#eff8f7;border-radius:10px;color:#20465b;font-size:13px;font-weight:600;line-height:1.35">'+
+    '<img width="38" height="38" style="flex:none;width:38px;height:38px" alt="" src="'+b.src+'"><span>'+esc(b.label)+'</span></div>')
+   return '<section class="cp-functions"><h3>Najważniejsze funkcje</h3><div role="list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(165px,calc((100% - 14px)/3))),1fr));gap:7px">'+tiles.join('')+'</div></section>'
+  }
   const items=values.map(value=>{
    const [label,...rest]=value.split(' – ')
    const text=rest.length?'<strong>'+esc(label)+'</strong> – '+esc(rest.join(' – ')):esc(value)
@@ -63,7 +68,7 @@ const CrmProduct=(()=>{
    }catch{}
    return ''
   }).join('')
-  const functions=functionList(d.functions,esc)
+  const functions=functionList(d.functions,esc,d.badges)
   const features=d.highlights.map(([label,body])=>`<li><strong>${esc(label)}</strong><p>${esc(body)}</p></li>`).join('')
   const groups=d.specs.map(r=>fields(r,esc)).join('')
   return `<div class="vn-profile">
@@ -282,7 +287,8 @@ const CrmProduct=(()=>{
    const summary=[mode+(cool?' o mocy chłodniczej '+cool:'')+'.',
      split?(heat?'Moc grzewcza wynosi '+heat+'.':''):out?(size?'Obsługuje maksymalnie '+ports+' jednostek wewnętrznych.':'Wymaga doboru jednostek wewnętrznych.'):'Do pracy wymaga zgodnego agregatu zewnętrznego.'].filter(Boolean).join(' ')
    lead=description&&description.length<=234?description:summary
-   d.functions=airFunctions(p)
+   d.functions=airFunctions(p,t)
+   d.badges=AirMail.badges(p,t)
    if(description&&lead!==description){
     if(d.functions.length)d.description=description
     else add('Charakterystyka',description)
