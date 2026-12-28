@@ -45,12 +45,7 @@ const CrmProduct=(()=>{
  }
  // W starszych rekordach pole features zawierało niezweryfikowane hasła reklamowe.
  // Nowe listy są przypisane do konkretnych produktów przez katalog.
- function airFunctions(p){
-  const values=p.specs?.features
-  if(p.out||!Array.isArray(values))return []
-  const clean=values.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean)
-  return [...new Set(clean)].slice(0,4)
- }
+ function airFunctions(p){return AirMail.features(p)}
  function functionList(values,esc){
   if(!values?.length)return ''
   const items=values.map(value=>{
@@ -299,15 +294,15 @@ const CrmProduct=(()=>{
    tag(cool&&'Chłodzenie '+cool)
    tag(size)
    tag(heat&&'Grzanie '+heat)
-   tag(s.class_cool&&'Klasa chłodzenia '+s.class_cool)
+   tag((split||out)&&s.class_cool&&(out?'Klasa katalogowa chłodzenia ':'Klasa chłodzenia ')+s.class_cool)
    tag(gas)
-   tag(s.class_heat&&'Klasa grzania '+s.class_heat)
+   tag((split||out)&&s.class_heat&&(out?'Klasa katalogowa grzania ':'Klasa grzania ')+s.class_heat)
    tag(p.color||p.finish)
    tag(type)
    if(split){
     rows('Wydajność i efektywność',...tech.filter(([k])=>['Moc chłodnicza','Moc grzewcza','Klasa chłodzenia','Klasa grzania','SEER','SCOP','Zakres mocy'].includes(k)),['Dolna granica grzania',temp(p.heat_min)])
-    rows('Wymiary i akustyka',...tech.filter(([k])=>/Wymiary|Hałas/.test(k)))
-    rows('Wersja zestawu',...meta,['Kod zestawu',s.kit_code],...items,['Typ',type],['Kolor',p.color],['Czynnik chłodniczy',gas],['Zasilanie',s.zasilanie],['Grzałka tacy ociekowej',typeof s.grzalka_tacy_ociekowej==='boolean'?(s.grzalka_tacy_ociekowej?'Tak':'Nie'):''])
+    rows('Wymiary i akustyka',...tech.filter(([k])=>/Wymiary|Hałas|Moc akustyczna/.test(k)))
+    rows('Wersja zestawu',...meta,['Kraj pochodzenia marki',AirMail.origin(p)],['Kod zestawu',s.kit_code],...items,['Typ',type],['Kolor',p.color],['Czynnik chłodniczy',gas],['Zasilanie',s.zasilanie],['Grzałka tacy ociekowej',typeof s.grzalka_tacy_ociekowej==='boolean'?(s.grzalka_tacy_ociekowej?'Tak':'Nie'):''])
    }else{
     rows('Parametry jednostki',...tech,['Wykończenie',p.finish&&p.finish!==p.color?p.finish:''],['Panel',p.panel])
     rows('Identyfikacja',...meta,['Typ',type])

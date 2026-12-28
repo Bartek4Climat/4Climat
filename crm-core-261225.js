@@ -567,8 +567,9 @@ const Catalog=(()=>{
   if(p.component)return [['Grupa',Parts.groups[p.grupa]||p.grupa],['Seria',p.seria],['Moc',power],['Zastosowanie',s.dotyczy]]
   const unit=(v,u)=>v?num(v)+(String(v).includes(u)?'':' '+u):''
   const common=[['Moc chłodnicza',power],['Moc grzewcza',unit(p.heat,'kW')],['Kolor',p.color],['Czynnik',p.gas||s.refrigerant]]
-  if(typeof p.out==='boolean')return common.concat([['Przyłącza',p.out?p.ports:''],['Wymiary',unit(p.dim,'mm')],[p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne',unit(p.soundPower||p.noise,'dB(A)')]])
-  return common.concat([['Klasa chłodzenia',s.class_cool],['Klasa grzania',s.class_heat],['SEER',s.seer],['SCOP',s.scop],['Zakres mocy',s.power_range],['Wymiary wew.',unit(s.dim_in,'mm')],['Wymiary zew.',unit(s.dim_out,'mm')],['Hałas wew.',unit(s.noise_in,'dB(A)')],['Hałas zew.',unit(s.noise_out,'dB(A)')]])
+  common.push(['Kraj pochodzenia marki',AirMail.origin(p)])
+  if(typeof p.out==='boolean')return common.concat(p.out?[['Klasa katalogowa chłodzenia',s.class_cool],['Klasa katalogowa grzania',s.class_heat]]:[]).concat([['Przyłącza',p.out?p.ports:''],['Wymiary',unit(p.dim,'mm')],[p.soundPower?'Moc akustyczna':'Ciśnienie akustyczne',unit(p.soundPower||p.noise,'dB(A)')]])
+  return common.concat([['Klasa chłodzenia',s.class_cool],['Klasa grzania',s.class_heat],['SEER',s.seer],['SCOP',s.scop],['Zakres mocy',s.power_range],['Wymiary wew.',unit(s.dim_in,'mm')],['Wymiary zew.',unit(s.dim_out,'mm')],['Hałas wew.',unit(s.noise_in,'dB(A)')],['Hałas zew.',unit(s.noise_out,'dB(A)')],['Moc akustyczna wew.',unit(s.sound_in,'dB(A)')],['Moc akustyczna zew.',unit(s.sound_out,'dB(A)')]])
  }
  function build(p,key,b){
   const [type,uid]=key.split('|'),s={...p?.specs,...b.specs}
@@ -1186,7 +1187,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const key=r&&!copy?r.key:t+'|'+crypto.randomUUID()
   const basic=(k,label,v,extra='')=>input(k,label,v,(extra.includes('maxlength')?'':'maxlength="240" ')+extra)
   const specNames=hp?{out:'Jednostka zewnętrzna',in:'Jednostka wewnętrzna',typ:'Typ zestawu',czynnik:'Czynnik',zbiornik_l:'CWU (l)',faza:'Liczba faz',t_zasilania:'Zasilanie (°C)',grzalka_kw:'Grzałka (kW)',scop35:'SCOP 35°C',scop55:'SCOP 55°C',cop_a7w35:'COP A7/W35',klasa35:'Klasa 35°C',klasa55:'Klasa 55°C',zasobnik_zew:'Zasobnik zewnętrzny',bufor_zew:'Bufor zewnętrzny',zrodlo_ciepla:'Źródło gruntowe (tylko gruntowe)'}:
-   parts?{dotyczy:'Zastosowanie'}:multi?{}:{refrigerant:'Czynnik',class_cool:'Klasa chłodzenia',class_heat:'Klasa grzania',seer:'SEER',scop:'SCOP',power_range:'Zakres mocy',dim_in:'Wymiary wewnętrzne',dim_out:'Wymiary zewnętrzne',noise_in:'Hałas wewnętrzny',noise_out:'Hałas zewnętrzny'}
+   parts?{dotyczy:'Zastosowanie'}:t==='out'?{class_cool:'Klasa katalogowa chłodzenia',class_heat:'Klasa katalogowa grzania'}:multi?{}:{sound_in:'Moc akustyczna wew.',sound_out:'Moc akustyczna zew.',refrigerant:'Czynnik',class_cool:'Klasa chłodzenia',class_heat:'Klasa grzania',seer:'SEER',scop:'SCOP',power_range:'Zakres mocy',dim_in:'Wymiary wewnętrzne',dim_out:'Wymiary zewnętrzne',noise_in:'Hałas wewnętrzny',noise_out:'Hałas zewnętrzny'}
   const specFields=Object.entries(specNames).map(([k,label])=>basic('sp_'+k,label,s[k]??'',k==='faza'?'type="number" min="1" max="3" step="2"':k==='zbiornik_l'?'type="number" min="1" max="9999"':'')).join('')
   const fields=box(C.types[t],
    basic('marka','Producent',p.marka,'required data-crm-suggest="cb-brands" autocomplete="off" maxlength="70"')+'<datalist id="cb-brands">'+opts([...new Set(segmentRows().map(x=>x.p.marka))].map(x=>[x,x]))+'</datalist>'+
@@ -5086,6 +5087,10 @@ function catalogOfferItem(t,catalog,{descriptionOnly=false,warnings}){
  if(corrected)warnings.add('Wiadomość zawiera poprawiony kod '+fresh.kod+'. Przed wysyłką zaktualizuj pozycję '+old.kod+' w PDF.')
  if(fresh.archived){warnings.add('Karta produktu '+(old.kod||t.name)+' jest zarchiwizowana. Sprawdź dostępność i opis z oferty.');return t}
  const product={...old,mailText:fresh.mailText||'',link:fresh.link||old.link,doc:fresh.doc||old.doc,specs:{...old.specs}}
+  if(t.card||t.multi){
+   Object.assign(product.specs,fresh.specs)
+   for(const k of ['moc_kw','heat','dim','noise','soundPower','ports','typ'])if(fresh[k]!=null&&fresh[k]!=='')product[k]=fresh[k]
+  }
  if(t.pump){
   product.specs.opis=fresh.specs?.opis||old.specs?.opis
   if(fresh.specs?.typ==='Nie oferować')product.specs.typ=fresh.specs.typ
@@ -5373,6 +5378,12 @@ function offerMail(a,note,esc,contact={},options={}){
    const caption=[label,type,segment&&!/segment\b/i.test(name)?'Segment '+segment:''].filter(Boolean).join(' · ')
    const badge=tag?'<b style="color:#006e69">'+esc(tag)+'</b>':''
    const title=[caption?'<b>'+esc(caption)+'</b>':'',badge].filter(Boolean).join(' · ')
+   if(v.systems.length&&v.systems.every(s=>acRows(s).length&&Quote.rows(s).every(t=>!t.device||AirMail.eligible(s,t)))){
+    const info=installation(v)
+    return airBand(v,index,tag,segment)+v.systems.map(s=>
+     (s.type==='Multisplit'&&s.label?block('<b>'+esc(s.label)+'</b>','padding:8px 12px 0;color:#006e69'):'')+airCards(s,acRows(s),true)).join('')+
+     (info?block(esc(info),'padding:0 12px 12px;font-size:13px;color:#496477'):'')
+   }
    const info=[mailModel(v,true),installation(v)].filter(Boolean).join(' · ')
    return block((title?title+'<br>':'')+esc(info),'padding:4px 12px 8px;line-height:20px')
   }
@@ -5401,6 +5412,49 @@ function offerMail(a,note,esc,contact={},options={}){
  const terms=systems.flatMap(({s})=>s.items.filter(t=>t.device&&(!t.multi||t.multi.out)).map(t=>mailTerms(t,s)||[]))
  const shared=terms.length>1&&terms[0][1]&&terms.every(pair=>pair[1]===terms[0][1])?terms[0][1]:''
  const qty=t=>+t.qty===1&&['szt.','kpl.'].includes(t.unit)?'':esc(String(t.qty).replace('.',','))+' '+esc(t.unit)+' × '
+ function media(t,s,p,code,title,width=155){
+  const key=JSON.stringify([s.type,p.id||t.component||'',code,p.marka||t.brand||'',p.id?'':title])
+  const patch=options.overrides?.get(key)
+  const resources=mailResources(t,p)
+  const href=resources.link||Quote.productUrl(patch?.link)
+  const doc=resources.doc||Quote.productUrl(patch?.doc)
+  const source=mailPictureSource(t)
+  const remote=/^https:\/\//i.test(source)
+  if(remote&&!options.photos?.has(source))pending.add(source)
+  const image=patch?.src||(remote?options.photos?.get(source):source)
+  if(image&&AirMail.eligible(s,t)&&options.crops&&!options.crops.has(image))options.crops.set(image,null)
+  const img=picture(options.crops?.get(image)||image,width,title)
+  const addDoc=!doc&&!/\.pdf(?:$|[?#])/i.test(href||'')
+  if(!img||!href||addDoc||patch?.src||patch?.link||patch?.doc)
+   needs.set(key,{title:code||title,photo:!img||!!patch?.src,link:!href||!!patch?.link,doc:addDoc||!!patch?.doc})
+  if(!img&&!pending.has(source))missing.pictures++
+  if(!href&&!doc)missing.links++
+  const pdfLabel=url=>{
+   const page=url?.match(/#page=(\d+)$/i)?.[1]
+   return page?'Karta w PDF, s. '+page:'Karta katalogowa PDF'
+  }
+  const links=[href&&link(href,/\.pdf(?:$|[?#])/i.test(href)?pdfLabel(href):'Szczegóły produktu'),
+   doc&&doc!==href&&link(doc,/\.pdf(?:$|[?#])/i.test(doc)?pdfLabel(doc):'Dokumentacja producenta')].filter(Boolean)
+  return {img,href,links}
+ }
+ function acRows(s){
+  return Quote.rows(s).filter(t=>t.device&&AirMail.eligible(s,t))
+ }
+ function airBand(v,index,tag,segment){
+  const name=v.name||'Wariant '+(index+1)
+  const multi=v.systems.length>1
+  const type=multi?mailTypes([v]):AirMail.name(v.systems[0],acRows(v.systems[0]))
+  const title=name+(/\bsplit\b|multi\s*split/i.test(name)?'':' · '+type)
+  const bg=tag?'#006e69':navy
+  const right=segment&&!/segment\b/i.test(name)?'Segment '+segment:''
+  return block(table(row(cell((tag?'<b style="font-size:13px;color:#c5fff2">'+esc(tag)+'</b><br>':'')+'<b>'+esc(title)+'</b>','font-size:16px;line-height:21px;color:#fff'),
+   right?cell('<b>'+esc(right)+'</b>','color:#e1eff5;font-size:13px;line-height:17px','width="35%"','right'):'')),
+   'padding:9px 12px;background-color:'+bg,'bgcolor="'+bg+'"')
+ }
+ function airCards(s,items,brief=false){
+  return AirMail.render(items.map(t=>mailCatalogItem(t,options.catalog,warnings)),s,{esc,table,row,cell,block,picture,media,
+   terms:t=>brief?'':mailGuarantee(t,s,shared,link,esc)})
+ }
  function product(t,s,shown){
   const p=t.pump||t.card||t.multi||t.vent||t.part||{}
   const room=t.multi?.room?.trim(),rawTitle=offerName(t),suffix=' · '+p.kod
@@ -5410,20 +5464,7 @@ function offerMail(a,note,esc,contact={},options={}){
   const code=String(t.card?.specs?.catalog_number||p.kod||t.code||[t.pump?.specs?.out,t.pump?.specs?.in].filter(Boolean).join(' + ')).trim()
   const description=t.multi&&shown.has(summary)?'':mailBrandText(p,summary)
   if(t.multi&&summary)shown.add(summary)
-  const key=JSON.stringify([s.type,p.id||t.component||'',code,p.marka||t.brand||'',p.id?'':title])
-  const patch=options.overrides?.get(key)
-  const resources=mailResources(t,p)
-  const href=resources.link||Quote.productUrl(patch?.link)
-  const doc=resources.doc||Quote.productUrl(patch?.doc)
-  const source=mailPictureSource(t)
-  const remote=/^https:\/\//i.test(source)
-  if(remote&&!options.photos?.has(source))pending.add(source)
-  const img=picture(patch?.src||(remote?options.photos?.get(source):source),155,title)
-  const addDoc=!doc&&!/\.pdf(?:$|[?#])/i.test(href||'')
-  if(!img||!href||addDoc||patch?.src||patch?.link||patch?.doc)
-   needs.set(key,{title:code||title,photo:!img||!!patch?.src,link:!href||!!patch?.link,doc:addDoc||!!patch?.doc})
-  if(!img&&!pending.has(source))missing.pictures++
-  if(!href&&!doc)missing.links++
+  const {img,href,links}=media(t,s,p,code,title)
   const norm=value=>String(value).replace(/\s/g,'').replaceAll('+','/').toUpperCase()
   const showCode=code&&!norm(title).includes(norm(code))&&!norm(description).includes(norm(code))
   const paragraph=body=>body?block(body,'padding:0 0 10px'):''
@@ -5431,27 +5472,24 @@ function offerMail(a,note,esc,contact={},options={}){
    description.split(/\r?\n+/).filter(Boolean).map(line=>paragraph(t.pump?Pumps.formatDescription(p,line,esc):airText(p,line,esc,true))).join('')+
    (t.vent&&t.device?paragraph((p.params||[]).map(esc).join(' · ')):'')+
    paragraph(mailGuarantee(t,s,shared,link,esc))
-  const pdfLabel=url=>{
-   const page=url?.match(/#page=(\d+)$/i)?.[1]
-   return page?'Karta w PDF, s. '+page:'Karta katalogowa PDF'
-  }
-  const links=[href&&link(href,/\.pdf(?:$|[?#])/i.test(href)?pdfLabel(href):'Szczegóły produktu'),
-   doc&&doc!==href&&link(doc,/\.pdf(?:$|[?#])/i.test(doc)?pdfLabel(doc):'Dokumentacja producenta')].filter(Boolean)
+
   const graphic=img?cell((href?'<a href="'+esc(href)+'">'+img+'</a>':img)+(p.specs?.foto_przyblizone?'<span style="font-size:11px">Zdjęcie poglądowe</span>':''),'','width="26%" class="mc-unit"','center'):''
   return block(table(row(graphic,cell(table(details+(links.length?block(links.join(' &nbsp;·&nbsp; ')):'')),img?'padding-left:4px':'','class="mc-info" width="'+(img?'74':'100')+'%"'))),'padding:5px 12px 20px')
  }
  function system(s){
   const rows=Quote.rows(s)
   const devices=rows.filter(t=>t.device)
-  const title=[mailSystemName(s),s.label,!allInstall&&install?(s.rate===7?'bez montażu':'z montażem'):''].filter(Boolean).join(' · ')
+  const ac=devices.filter(t=>AirMail.eligible(s,t))
+  const title=[ac.length?'':mailSystemName(s),ac.length&&s.type==='Split'?'':s.label,!allInstall&&install?(s.rate===7?'bez montażu':'z montażem'):''].filter(Boolean).join(' · ')
   const shown=new Set()
   const cards=devices.length?devices:rows.filter(t=>t.component)
   const rest=rows.filter(t=>!cards.includes(t)&&(t.sourceIndex!=null||t.unit==='m')).map(t=>{
    const href=Quote.productUrl(t.url)
    return qty(t)+(href?link(href,offerName(t)):esc(offerName(t)))
   })
-  return block('<b>'+esc(title)+'</b>','padding:9px 12px 4px;color:#006e69')+
-   cards.map(t=>product(mailCatalogItem(t,options.catalog,warnings),s,shown)).join('')+
+  return (title?block('<b>'+esc(title)+'</b>','padding:9px 12px 4px;color:#006e69'):'')+
+   (ac.length?airCards(s,ac):'')+
+   cards.filter(t=>!ac.includes(t)).map(t=>product(mailCatalogItem(t,options.catalog,warnings),s,shown)).join('')+
    (rest.length?block('<b>'+(cards.length?'Dodatkowo w tym wariancie':'Pozycje oferty')+'</b>'+list(rest),'padding:0 12px 10px'):'')
  }
  function proposal(record,part){
@@ -5466,6 +5504,7 @@ function offerMail(a,note,esc,contact={},options={}){
   const accepted=record.accepted_variant===index,recommended=record.accepted_variant==null&&options.picks?.has(i)
   const tag=accepted?'Wybór klienta':recommended?'Rekomendacja 4Climat':''
   const name=v.name||'Wariant '+(index+1),segment=options.segments?.get(i)??mailSegment(v)
+   if(v.systems.some(s=>acRows(s).length))return (pair&&!index?proposal(record,part):'')+airBand(v,index,tag,segment)+v.systems.map(system).join('')
   const type=!pair&&comparison.ac&&!/\bsplit\b|multisplit/i.test(name)?' · '+esc(mailTypes([v])):''
   const bg=tag?'#006e69':navy
   return (pair&&!index?proposal(record,part):'')+block((tag?'<b style="font-size:13px;color:#c5fff2">'+tag+'</b><br>':'')+'<b>'+esc(name)+type+(segment&&!/segment\b/i.test(name)?' · Segment '+esc(segment):'')+'</b>',
@@ -5569,7 +5608,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  const catalog=quoteCatalog(catalogRows)
  const q=a.quote,person=extras.person||mailAuthor(q,advisor,workEmail),sender=person.name
  const key='4c.mail.role.v2.'+(person.own&&staffId?staffId:person.email+'.'+sender)
- const photos=new Map(),overrides=new Map()
+ const photos=new Map(),overrides=new Map(),crops=new Map()
  if(!extras.person&&!q.preferences)try{person.role=localStorage.getItem(key)?.trim()||person.role}catch{}
  let second=null,generating=true
  const choices=(extras.offers||[]).filter(o=>o.record.client_id===a.client_id&&o.record.id!==a.id)
@@ -5617,7 +5656,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <div class="mc-combine"><label>Druga oferta tego klienta
  <select data-second disabled><option value="">Tylko bieżąca oferta</option>${choices.map(({record,label})=>'<option value="'+esc(record.id)+'">'+esc(label)+'</option>').join('')}</select></label>
  <small data-pair-info>${choices.length?'Wybierz drugą ofertę, aby porównać obie propozycje i dołączyć dwa osobne pliki PDF.':'Aby dołączyć drugi PDF, zapisz osobną ofertę na tej samej karcie klienta. Dwa warianty jednej wyceny trafiają do jednego PDF.'}</small>
- <label hidden class="mc-length"><input type="checkbox" data-full-mail>Pełna wiadomość ze zdjęciami i opisami</label>
+ <label hidden class="mc-length"><input type="checkbox" data-full-mail>Pełna wiadomość z zakresem i warunkami</label>
  <p hidden data-second-warning role="status"></p></div>
  <fieldset><legend>Warianty w wiadomości</legend>
  <p>Zaznacz warianty, które chcesz polecić. W wiadomości pozostaną wszystkie warianty w kolejności z PDF. Wybór zaakceptowany przez klienta jest oznaczony automatycznie.</p>
@@ -5667,7 +5706,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  if(warnings.length)form.querySelector('.mail-grid').insertAdjacentHTML('beforebegin','<div class="of-warning">'+esc(warnings.join(' '))+'</div>')
  const editor=form.querySelector('[data-mail]'),full=form.querySelector('[data-full-mail]')
- const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,catalog,picks,segments,second,full:full.checked,sign:extras.sign?.(job.value.trim())})
+ const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,crops,catalog,picks,segments,second,full:full.checked,sign:extras.sign?.(job.value.trim())})
  const chooser=form.querySelector('[data-second]'),variants=form.querySelector('[data-variants]')
  const firstSubject=fields.subject.value,info=form.querySelector('[data-pair-info]'),singleHint=info.textContent
  const subjectText=()=>second?(mailComparison(records()).title+' · 4Climat · '+a.title+' / '+second.title).slice(0,399):firstSubject
@@ -5994,7 +6033,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const brief=!full.parentElement.hidden&&!full.checked
   form.querySelector('[data-preview-help]').textContent=brief?
    'Krótka wersja zawiera porównanie i rekomendacje. Ceny i szczegóły pozostają w PDF. Kliknij wstęp, żeby go zmienić.':
-   'Kliknij wstęp pod tytułem, żeby go zmienić. Pusty wstęp pomijamy w szkicu. Opisy pochodzą z katalogu.'
+   'Kliknij wstęp pod tytułem, żeby go zmienić. Pusty wstęp pomijamy w szkicu. Dane urządzeń pochodzą z katalogu.'
   pdfStatus.textContent=record?'Przygotowuję PDF · '+record.title+'…':'Aktualizuję załączniki…'
   const pending=reset()
   if(!formatOnly)bindMaterials()
@@ -6011,7 +6050,11 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   }))
   await Promise.all([photoTask,record&&attachOffer(record)])
   if(!alive())return
-  if(pending.size)update('variants')
+  if(pending.size)generate()
+  const imagesToTrim=[...crops].filter(([,v])=>!v).map(([src])=>src)
+  await Promise.all(imagesToTrim.map(async src=>crops.set(src,await AirMail.thumbnail(src))))
+  if(!alive())return
+  if(pending.size||imagesToTrim.length)update('variants')
   lock(false)
   renderFiles()
   completeMedia()
