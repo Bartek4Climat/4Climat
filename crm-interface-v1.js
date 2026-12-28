@@ -237,8 +237,10 @@ function unit(){
  function select(name,area,changed){
   const card=name==='Karta',job=name==='Karta inwestycji'
   const group=card?'Klienci':job?'Inwestycje':['Klienci','Inwestycje','Oferty','Lejek sprzedaży'].includes(name)?'Sprzedaż':['Serwis','Podwykonawcy','Katalog produktów'].includes(name)?'Realizacja':'CRM'
-  q('.ui-crumb span').textContent=group
-  q('.ui-crumb b').textContent=card?'Karta klienta':name
+  if(!q('.tr-crumbs')){
+   q('.ui-crumb span').textContent=group
+   q('.ui-crumb b').textContent=card?'Karta klienta':name
+  }
   account.open=false
   if(!changed||!area)return
   fade?.cancel()

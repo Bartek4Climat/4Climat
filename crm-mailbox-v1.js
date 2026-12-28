@@ -265,6 +265,21 @@ const CrmMailbox=(()=>{
   let accounts=[],box=initial?.box==='personal'?'personal':'shared',folder=initial?.trail?.folder||'inbox',q=filter,unread=false,starred=false,page=0
   let listing=null,mail=null,selection=null,seq=0,working=false,sending=false,dirty=false,remote=false,plain=false
   let folders=['inbox','sent'],activeUrl='',polling=false,first=initial,lastPulse={},refreshDue=false,folderSerial=0,previewSerial=0,full=false
+  const saved=initial?.restore?initial:null
+  if(saved){
+   folder=Object.hasOwn(names,saved.folder)?saved.folder:'inbox'
+   page=saved.page||0;unread=!!saved.unread;starred=!!saved.starred;full=!!saved.full
+   button('scope').setAttribute('aria-pressed',String(full))
+   if(full)query.placeholder='Szukaj także w treści…'
+  }
+  const route=root.crmTrail
+  let listOffset=saved?.listOffset||0,pendingRef=null
+  const getOffset=()=>items.getClientRects().length?items.scrollTop:listOffset
+  const restoreOffset=()=>{if(items.getClientRects().length)items.scrollTop=listOffset}
+  const trailPaint=()=>{if(el.isConnected)route?.paint()}
+  route?.part(()=>({box,folder,folderLabel:names[folder],q,input:query.value,listOffset:getOffset(),page,unread,starred,full,
+   uid:selection?.ref.uid??pendingRef?.uid,validity:selection?.ref.validity??pendingRef?.validity,
+   subject:mail?.subject||pendingRef?.subject,bound:selection?.bound,wide:board.classList.contains('wide'),plain}))
   const live=n=>n===seq&&el.isConnected
   const account=()=>accounts.find(x=>x.box===box)
   const call=(op,params={})=>db.mailbox({op,box,folder,...params})
@@ -313,8 +328,9 @@ const CrmMailbox=(()=>{
    }catch{}
   }
   function clearReader(){
-   mail=null;selection=null;remote=false;plain=false
+   mail=null;selection=null;pendingRef=null;remote=false;plain=false
    board.classList.remove('reading','wide')
+   restoreOffset()
    reader.innerHTML=blank('Wybierz wiadomość, aby przeczytać jej treść.')
   }
   function drawList(){
@@ -335,7 +351,7 @@ const CrmMailbox=(()=>{
   const filters=()=>({q,page,unread,starred,full,withFolders:true})
   async function load(refresh=false){
    const n=++seq
-   context?.close();clearReader();busy(true);tell('');listing=null
+   context?.close();clearReader();busy(true);tell('');listing=null;trailPaint()
    items.innerHTML=blank('Pobieram wiadomości…');pages.innerHTML='';get('.mb-count span').textContent=''
    try{
     const early=!accounts.length&&!first?.packet&&!first?.trail&&!first?.mail?
@@ -353,6 +369,7 @@ const CrmMailbox=(()=>{
     }
     board.hidden=false
     const start=first;first=null
+    if(start?.restore&&start.box===box&&typeof start.input==='string')query.value=start.input
     if(start?.packet)compose('new',start.packet)
     const trail=start?.trail
     const fast=trail||start?.mail&&start.uid
@@ -363,7 +380,7 @@ const CrmMailbox=(()=>{
     const result=prefetched?.value||await call('list',filters())
     setFolders(live(n)&&result.available)
     if(!live(n))return
-    listing=result;page=listing.page;drawList();items.scrollTop=0;syncStatus(false)
+    listing=result;page=listing.page;drawList();listOffset=start?.listOffset||0;restoreOffset();syncStatus(false)
     if(!result.available&&folders.length===2)getFolders()
     if(fastRead){
      const result=await fastRead
@@ -376,7 +393,7 @@ const CrmMailbox=(()=>{
       if(!live(n))return
       listing=moved;setFolders(moved.available);drawFolders();drawList()
      }
-     return read(msg.uid,msg.refValidity||ref.validity,msg,trail?.client_id)
+     return read(msg.uid,msg.refValidity||ref.validity,msg,trail?.client_id||start?.bound,start?.restore?start:null)
     }
    }catch(e){if(live(n)){syncStatus(true);tell(explain(e),true);items.innerHTML=blank('Użyj przycisku „Odśwież”, aby spróbować ponownie.')}}
    finally{if(live(n))busy(false)}
@@ -526,15 +543,22 @@ const CrmMailbox=(()=>{
    if(binder&&rows.length)binder.lastChild.textContent='Powiąż z innym klientem'
    if(rows.length===1)selection.bound=rows[0].id
   }
-  async function read(uid,validity=listing.validity,cached,bound){
+  async function read(uid,validity=listing.validity,cached,bound,restore=null){
+   listOffset=getOffset()
+   if(!cached&&selection?.ref.uid!==uid)route?.step()
    const n=++seq
    clearReader();busy(true);tell('')
    const ref={uid,validity}
+   pendingRef={...ref,subject:listing?.rows.find(m=>m.uid===uid)?.subject}
+   trailPaint()
    reader.innerHTML=blank('Otwieram wiadomość…');board.classList.add('reading')
    try{
     const msg=cached||await call('read',ref)
     if(!live(n))return
-    mail={...msg};selection={ref,bound,links:bound?[bound]:[]};drawReader();drawList();reader.scrollTop=0
+    pendingRef=null
+    mail={...msg};selection={ref,bound,links:bound?[bound]:[]}
+    plain=!!restore?.plain;board.classList.toggle('wide',!!restore?.wide)
+    drawReader();drawList();reader.scrollTop=0;trailPaint()
     if(db.mailLinks&&folder!=='drafts'){
      db.mailLinks(box,folder,ref,msg.messageId).then(rows=>{
       if(!live(n)||!selection)return
@@ -543,7 +567,7 @@ const CrmMailbox=(()=>{
      }).catch(()=>{})
     }
     return true
-   }catch(e){if(live(n)){clearReader();tell(explain(e),true)}}
+   }catch(e){if(live(n)){clearReader();trailPaint();tell(explain(e),true)}}
    finally{if(live(n))busy(false)}
   }
   function closePreview(){
@@ -679,6 +703,7 @@ const CrmMailbox=(()=>{
     if(!body)return
     body.contentEditable='true';body.spellcheck=true
     body.setAttribute('role','textbox');body.setAttribute('aria-label','Treść wiadomości')
+    route?.bindKeys(body.ownerDocument)
     body.oninput=changed
     body.onclick=e=>{if(e.target.closest('a'))e.preventDefault()}
     body.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();submit(true)}}
@@ -956,6 +981,7 @@ const CrmMailbox=(()=>{
    if(sending||composer.open||preview.open||creation.open)return
    if(cmd==='new')return compose('new')
    if(cmd==='account'){
+    if(b.dataset.box!==box||folder!=='inbox'||selection)route?.step()
     box=b.dataset.box;folder='inbox';page=0;unread=starred=false;folders=['inbox','sent']
     return load(true)
    }
@@ -968,14 +994,18 @@ const CrmMailbox=(()=>{
     return
    }
    if(cmd==='refresh'){db.clearMail?.();return load(true)}
-   if(['inbox','sent','folder'].includes(cmd)){folder=b.dataset.folder||cmd;page=0;unread=starred=false;return load()}
-   if(cmd==='prev'||cmd==='next'){page=Math.max(0,page+(cmd==='prev'?-1:1));return load()}
+   if(['inbox','sent','folder'].includes(cmd)){
+    if(folder!==(b.dataset.folder||cmd)||selection)route?.step()
+    folder=b.dataset.folder||cmd;page=0;unread=starred=false;return load()
+   }
+   if(cmd==='prev'||cmd==='next'){if(selection)route?.step();page=Math.max(0,page+(cmd==='prev'?-1:1));return load()}
    if(cmd==='unread'||cmd==='starred'){
+    if(selection)route?.step()
     if(cmd==='unread')unread=!unread;else starred=!starred
     page=0;return load()
    }
    if(cmd==='read'&&listing)return read(Number(b.dataset.id))
-   if(cmd==='back'){clearReader();drawList();return}
+   if(cmd==='back'){if(selection)route?.step();clearReader();drawList();trailPaint();return}
    if(working)return
    if(cmd==='view'&&selection){
     const file=Number(b.dataset.file)
@@ -1010,7 +1040,9 @@ const CrmMailbox=(()=>{
    }
    if(cmd==='client'&&card())return openClient(card().id)
    if(['reply','all','copy','resume','forward'].includes(cmd)&&mail)return compose(cmd)
-   if(cmd==='expand'){board.classList.toggle('wide');drawReader();return}
+   if(cmd==='expand'){
+    listOffset=getOffset();board.classList.toggle('wide');drawReader();restoreOffset();return
+   }
    if(cmd==='remote'||cmd==='plain'){
     if(cmd==='remote')remote=true;else plain=!plain
     drawReader();return
@@ -1043,7 +1075,7 @@ const CrmMailbox=(()=>{
    if(e.key==='Escape')menus()
    if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10')messageMenu(e,true)
   }
-  search.onsubmit=e=>{e.preventDefault();if(!sending&&!composer.open){page=0;q=query.value.trim();load()}}
+  search.onsubmit=e=>{e.preventDefault();if(!sending&&!composer.open){if(selection)route?.step();page=0;q=query.value.trim();load()}}
   query.onsearch=()=>{if(!query.value&&q&&!composer.open){q='';page=0;load()}}
   load(true)
  }

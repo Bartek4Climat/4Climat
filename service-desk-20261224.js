@@ -162,10 +162,10 @@ const ServiceDesk=(()=>{
  }
  function mount({root,db,esc:e,button}){
   style()
-  const target=db.svcTarget||{}
+  const target=root.crmTrail?.saved||db.svcTarget||{}
   let intent=target.intent||'',slot=target.slot||''
   db.svcTarget=null
-  let system=target.system||'',scope=target.job||'',group=target.group||'all',query='',filter='',limit=35,busy=false,dirty=false,loading=false
+  let system=target.system||'',scope=target.job||'',group=target.group||'all',query=target.query||'',filter=target.filter||'',limit=target.limit||35,busy=false,dirty=false,loading=false
   const projects=new Map(db.investments.map(x=>[x.id,x])),clients=new Map(db.clients.map(x=>[x.id,x]))
   const jobName=x=>[clients.get(x?.client_id)?.name,x?.title,x?.address].filter(Boolean).join(' · ')
   const jobs=db.investments.filter(x=>{const c=clients.get(x.client_id);return c&&!c.archived_at&&!c.merged_into}).sort((a,b)=>jobName(a).localeCompare(jobName(b),'pl'))
@@ -190,6 +190,11 @@ const ServiceDesk=(()=>{
   }
   function unitSummary(s){return s.units.map(u=>u.model+(u.room?' ('+u.room+')':'')+(u.serial?' · SN '+u.serial:'')).join(' / ')}
   const systemName=s=>[s.brand,s.label].filter(Boolean).join(' · ')
+  root.crmTrail?.part(()=>{
+   const row=system&&db.svcSystems?.find(s=>s.id===system)
+   const parent={job:scope,group,query,filter,limit}
+   return {...parent,system,caption:row?systemName(row):'',parent}
+  })
   function record(r){
    const {s}=r
    return '<article class="sv-record"><div><small>'+e(s.category)+' · '+s.units.length+' jedn.</small><h3>'+e(systemName(s))+'</h3><div class="sv-codes">'+e(unitSummary(s))+'</div>'+
@@ -289,6 +294,7 @@ const ServiceDesk=(()=>{
    }
    const r=system&&rows(db).find(r=>r.s.id===system&&(!scope||r.x.id===scope))
    if(r)detail(r);else{system='';list()}
+   root.crmTrail?.paint()
    if(message)view.insertAdjacentHTML('afterbegin','<div role="status" class="sv-info '+(bad?'sv-warning':'')+'">'+e(message)+'</div>')
   }
   async function refresh(){
@@ -512,6 +518,7 @@ const ServiceDesk=(()=>{
     }catch(error){draw(fail(error),true)}finally{busy=false;el.disabled=false}
     return
    }
+   if(key==='open'||key==='back')root.crmTrail?.step()
    if(key==='open')system=id
    if(key==='back')system=''
    if(key==='clearScope'){scope='';slot='';intent=''}

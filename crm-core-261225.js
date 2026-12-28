@@ -879,6 +879,11 @@ const CrmMaterials=(()=>{
    '<div class="mat-info" role="status">Pobieram listę materiałów…</div><div class="mat-items"></div>'
   const el=k=>target.querySelector(k),status=el('.mat-info'),items=el('.mat-items')
   const queryInput=el('input')
+  if(onPage){
+   const filters=target.closest('main')?.crmTrail?.saved?.extra
+   if(filters){query=queryInput.value=filters.query||'';group=el('select').value=filters.group||'all'}
+   target.filterState=()=>({query,group})
+  }
   function refresh(){
    const list=rows.filter(d=>(showOther||suitable(d))&&(group==='all'||d.kind===group)&&clean(query).split(' ').every(s=>clean([d.brand,d.title,areas[d.area],names[d.kind]].join(' ')).includes(s)))
    if(onCard&&!list.length){target.hidden=true;return}
@@ -1011,6 +1016,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
    shown=24;selected=null
   }
   tab=t;nav();message('')
+  if(root.contains(panel))root.crmTrail?.paint()
   el('.cb-actions').hidden=!Object.hasOwn(categoryTabs,t)
   el('[data-multi]').hidden=t!=='list'
   if(t==='vent'&&db.loadVent){
@@ -1387,7 +1393,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   const b=e.target.closest('button')
   if(!b||db.catalogBusy||b.closest('dialog'))return
   const d=b.dataset,action=d.ca,r=member(selected)
-  if(d.tab)return switchTo(d.tab)
+  if(d.tab){if(d.tab!==tab)root.crmTrail?.step();return switchTo(d.tab)}
   if(tab==='vent')return
   if(b.closest('.cp-card')){
    if(b.matches('.vn-enlarge')&&r)return CrmProduct.zoom(b,C.name(r.p),C.code(r.p)+(r.p.specs?.foto_przyblizone?' · Zdjęcie poglądowe':''))
@@ -1403,6 +1409,7 @@ function splitCatalogue(root,db,esc,pick,productKey){
   if(d.issue)return switchTo(segmentFor(d.scope),{t:d.scope,issue:d.issue})
   if(d.view!=null){
    const v=results[+d.view]
+   if(v.key!==selected)root.crmTrail?.step()
    selected=v.key;remember(v.p)
    el('.sc-list').querySelectorAll('[data-view]').forEach(n=>{n.classList.toggle('chosen',n===b);n.setAttribute('aria-pressed',String(n===b))})
    card()
@@ -1444,7 +1451,15 @@ function splitCatalogue(root,db,esc,pick,productKey){
    a.download='4Climat-cennik-'+C.date()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
   }
  })
+ const saved=root.crmTrail?.saved
+ root.crmTrail?.part(()=>({f,shown,selected,tab,segment,workFilter,compare:[...compare],
+  extra:panel.firstChild?.filterState?.(),caption:segments.find(([k])=>k===tab)?.[1]||el('[data-tab="'+tab+'"]')?.textContent}))
  const target=db.settingsTarget;delete db.settingsTarget
+ if(saved?.f){
+  f={...saved.f};selected=saved.selected;shown=saved.shown;segment=saved.segment;workFilter=saved.workFilter
+  for(const key of saved.compare)if(member(key))compare.add(key)
+  return switchTo(saved.tab==='import'&&!manage?'list':saved.tab)
+ }
  if(productKey){
   const hit=member(productKey)
   if(!hit||hit.p.archived){
@@ -3886,7 +3901,14 @@ function salesBoard(ctx,base,select,empty){
    schedule(d.call,'Kontakt',new Date(+date-date.getTimezoneOffset()*60000).toISOString().slice(0,10))
   }
  }
+ const saved=root.crmTrail?.saved
+ root.crmTrail?.part(()=>({expanded:[...view.querySelectorAll('[data-expand][aria-expanded=true]')].map(b=>b.dataset.expand),
+  filters:filters.getAttribute('aria-expanded')==='true'}))
  draw()
+ if(saved){
+  if(saved.filters)filters.setAttribute('aria-expanded','true')
+  for(const b of view.querySelectorAll('[data-expand]'))if(saved.expanded?.includes(b.dataset.expand))toggle(b)
+ }
 }
 
 function offerExpiry(q,now=new Date()){
@@ -6067,8 +6089,12 @@ async function quoteEditor(root,db,c,x,record,back,esc,seed,resumed,directory){
  root.innerHTML='<div class="cx">Sprawdzam szkice…</div>'
  try{
   const rows=await db.drafts.list(x.id)
+  if(!root.isConnected)return
   if(rows.length){
    if(rows.some(r=>CrmVent.has(r.payload)))await db.ventPhotos?.(rows.flatMap(r=>CrmVent.photos(r.payload)))
+   if(!root.isConnected)return
+   const saved=rows.find(d=>d.series&&d.series===root.savedView?.series)
+   if(saved)return openQuote(root,db,c,x,null,back,esc,null,saved)
    root.innerHTML='<div class="cx"><article><h2>Twoje szkice · '+esc(x.title)+'</h2>'+rows.map((r,i)=>'<p><button data-load="'+i+'">Wznów · '+esc(r.payload.title)+' · '+esc(new Date(r.updated_at).toLocaleString("pl-PL"))+' · warianty '+r.payload.variants.length+'</button></p>').join('')+'<button class="cx-main" data-start>Nowa oferta</button> <button data-close>Wróć</button></article></div>'
    root.querySelector('[data-close]').onclick=back
    root.querySelector('[data-start]').onclick=()=>openQuote(root,db,c,x,null,back,esc,seed)
@@ -6098,6 +6124,14 @@ async function openQuote(root,db,c,x,record,back,esc,seed,resume){
  if(!locked&&q.variants.some(v=>v.systems.some(s=>s.type==='Pompa ciepła')))q.hpTerms=2
  if(!record&&!resume){q.variants.forEach(v=>v.caption??='')}
  let token=resume?.token,baseline=JSON.stringify(q),timer,pending,failed=false
+ const savedView=root.savedView
+ if(savedView&&(locked||resume)){
+  index=Math.max(0,Math.min(q.variants.length-1,savedView.index||0))
+  preview=locked||!!savedView.preview
+ }
+ root.savedView=null
+ root.quotePosition=()=>({title:locked?record.title:'Szkic oferty',record:locked?record.id:null,series:token?q.series:null,index,preview})
+ root.trailTitle?.()
  const status=msg=>{const el=root.querySelector('.q-tools [role=status]');if(el)el.textContent=msg}
  function schedule(){
   if(!db.drafts||locked||busy)return
@@ -6126,7 +6160,9 @@ async function openQuote(root,db,c,x,record,back,esc,seed,resume){
  root.unsaved=()=>busy||!!pending||(!locked&&JSON.stringify(q)!==baseline)
  root.prepareLeave=async()=>{
   if(busy)return false
-  if(locked||!db.drafts)return true
+  if(locked)return true
+  if(!db.drafts)return !root.unsaved()||await CrmDialog.ask('Odrzucić niezapisane zmiany w ofercie?')
+  if(root.unsaved()&&!await CrmDialog.ask('Zapisać szkic oferty i przejść dalej?'))return false
   const area=root.querySelector('.quote')
   area.inert=true
   try{
@@ -6657,7 +6693,7 @@ async function openQuote(root,db,c,x,record,back,esc,seed,resume){
     for(const v of snapshot.variants)for(const s of v.systems)s.tariff=[...Q.rates[s.rate]]
     const savedRow={id:crypto.randomUUID(),kind:'Oferta',client_id:c.id,investment_id:x.id,title:number(),source_key:'quote:'+q.series+':'+q.version,created_at:new Date().toISOString(),amount_cents:prices.length===1?prices[0]:null,quote:snapshot,done:false}
     await db.create('actions',savedRow)
-    record=savedRow;token=null;delete q.draftToken
+    record=savedRow;token=null;locked=true;root.trailTitle?.();delete q.draftToken
     if(db.demo)try{localStorage.removeItem(draftKey)}catch{}
    }catch{
     root.querySelector('[role=status]').textContent='Nie zapisano'
@@ -6682,7 +6718,7 @@ async function openQuote(root,db,c,x,record,back,esc,seed,resume){
     }
     for(const v of q.variants)for(const s of v.systems)delete s.tariff
     q.version=1+Math.max(...db.actions.filter(a=>a.quote?.series===q.series).map(a=>a.quote.version))
-    delete q.draftToken;baseline="";token=null;q.date=localDay();locked=false;preview=false
+    delete q.draftToken;baseline="";token=null;q.date=localDay();locked=false;preview=false;root.trailTitle?.()
   }
   if(op==='view'){if(!preview&&!await valid())return;preview=!preview}
   if(op==='jump'||op==='variant')index=i
@@ -6829,6 +6865,82 @@ function caseWorkspace(root,db){
  let fromInvestments=false
  const desk=typeof CrmDashboard==='undefined'?null:CrmDashboard.initial(db)
  let dailyFilter='day',dailyLimit=db.settings?.notifications.limit||5,dailyTimer
+ // Tylko bieżący widok przechowuje funkcje. W historii pozostają identyfikatory i stan filtrów.
+ const screens={'Klienci':directory,'Inwestycje':investmentState,'Oferty':offerState,'Lejek sprzedaży':pipeline,
+  'Kalendarz':planner.calendar,'Zadania':planner.tasks,'Pulpit':desk}
+ const trail=typeof CrmTrail!=='undefined'?CrmTrail.attach(root,{path:routePath,open:restoreView,busy:()=>busy}):null
+ root.crmTrail=trail
+ function routePath(route,sub){
+  const home={label:'Pulpit',to:{page:'Pulpit'}},name=route.page
+  if(name==='Karta'||name==='Oferta'){
+   const c=db.clients.find(c=>c.id===route.id),x=db.investments.find(x=>x.id===route.job&&x.client_id===route.id)
+   const result=[{label:'Klienci',to:{page:'Klienci'}}]
+   const card=(job='')=>({page:'Karta',id:route.id,job,tab:'Przegląd'})
+   if(c)result.push({label:c.name,to:card()})
+   if(x)result.push({label:x.title,to:card(x.id)})
+   if(name==='Oferta')result.push({label:sub?.title||'Oferta'})
+   else if(route.tab!=='Przegląd')result.push({label:route.tab})
+   return result
+  }
+  if(name==='Pulpit')return [home]
+  const top={label:name,to:{page:name}}
+  if(name==='Poczta'&&sub){
+   const list={...sub,uid:null,validity:null,subject:'',bound:null,wide:false,plain:false}
+   const rootBox={box:sub.box,folder:'inbox'}
+   const result=[{...top,sub:rootBox},{label:sub.folderLabel||'Odebrane',to:top.to,sub:list}]
+   if(sub.uid)result.push({label:sub.subject||'Wiadomość'})
+   return result
+  }
+  if(sub?.caption){
+   const result=[{...top,sub:sub.parent||null}]
+   result.push({label:sub.caption})
+   return result
+  }
+  return [home,top]
+ }
+ function rememberPage(target){
+  if(!trail)return
+  const p=page,route=p==='Karta'?{page:p,id:client?.id,job:selected||'',tab}:{page:p}
+  trail.enter(route,()=>({
+   filters:screens[p]||null,day:p==='Kalendarz'?db.calendarDay:null,
+   fromInvestments:p==='Karta'&&fromInvestments,returnId:p==='Karta'?desk?.returnId:null
+  }),!!target)
+ }
+ function restoreView(item){
+  const {route:r,screen:s={},sub}=item
+  const c=r.id&&db.clients.find(c=>c.id===r.id&&!c.merged_into)
+  const x=c&&r.job&&db.investments.find(x=>x.id===r.job&&x.client_id===c.id)
+  const target=screens[r.page]
+  if(target&&s.filters){
+   if(r.page==='Klienci')delete target.owner
+   const weights=pipeline.weights
+   Object.assign(target,structuredClone(s.filters))
+   if(r.page==='Lejek sprzedaży')pipeline.weights=weights
+  }
+  if(s.day)db.calendarDay=s.day
+  error='';catalogSeed=null
+  if(desk)desk.returnId=s.returnId||null
+  fromInvestments=!!s.fromInvestments
+  if(r.page==='Karta'||r.page==='Oferta'){
+   if(!c||r.job&&!x){
+    navigate('Klienci')
+    if(typeof notice!=='undefined')notice.textContent='Ta karta nie jest już dostępna.'
+    return
+   }
+   if(r.page==='Oferta'){
+    const id=sub?.series?null:sub?.record||r.record
+    const a=id&&db.actions.find(a=>a.id===id&&a.client_id===c.id&&a.investment_id===x.id&&a.quote)
+    if(!id||a){
+     page=r.directory?'Oferty':'Karta'
+     return startQuote(x,a||null)
+    }
+   }
+   return open(c.id,x?.id||'',r.tab||'Oferty')
+  }
+  if(typeof active!=='undefined')active=r.page
+  page=r.page;tab='Przegląd';selected='';client=null
+  render(page==='Poczta'&&sub?{...sub,restore:true,mail:!!sub.uid}:undefined)
+ }
  function refreshAgenda(agenda,now){
   // Przelicz terminy lokalnie. Odświeżenie nie może zamknąć okna ani kreatora.
   let at=+new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
@@ -6997,6 +7109,7 @@ function caseWorkspace(root,db){
  }
  function render(productKey){
   clearTimeout(dailyTimer)
+  rememberPage(productKey)
   if(typeof crmNavigation!=='undefined')crmNavigation.assigned(taskCount(db))
   let timedAgenda
   if(typeof crmNavigation!=='undefined')crmNavigation.select(page==='Karta'&&selected?'Karta inwestycji':page)
@@ -7149,10 +7262,16 @@ function caseWorkspace(root,db){
   if(!x)return
   const c=db.clients.find(c=>c.id===x.client_id)
   if(!c||record&&record.client_id!==c.id)return
+  clearTimeout(dailyTimer)
+  trail?.enter({page:'Oferta',id:c.id,job:x.id,record:record?.id||'',directory:page==='Oferty'},()=>({}))
   client=c;selected=x.id
   if(typeof crmNavigation!=='undefined')crmNavigation.select('Oferty')
   root.innerHTML='<div class="case-editor"></div>'
   const directory=page==='Oferty'
+  const editor=root.firstChild
+  editor.savedView=trail?.saved
+  editor.trailTitle=()=>{if(editor.isConnected)trail?.paint()}
+  trail?.part(()=>editor.quotePosition?.()||{record:record?.id||'',title:record?.title||'Nowa oferta'})
   quoteEditor(root.firstChild,db,c,x,record,()=>{
    if(directory){render();window.scrollTo(0,0);return}
    page='Karta';tab='Oferty';render();window.scrollTo(0,0)

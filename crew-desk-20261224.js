@@ -261,6 +261,9 @@ function validNip(nip){
   const can=!db.team||db.manageCrews
   const view=base(page,'<input type="search" aria-label="Szukaj podwykonawcy" placeholder="Firma, NIP, kontakt, adres lub usługi…">'+select('Wszystkie firmy',['Aktywne','Nieaktywne'])+(can?'<button class="cx-main" data-create>+ Dodaj firmę</button>':''))
   const query=root.querySelector('input'),active=root.querySelector('select')
+  const saved=root.crmTrail?.saved
+  if(saved){query.value=saved.query;active.value=saved.active}
+  root.crmTrail?.part(()=>({query:query.value,active:active.value}))
   let alerts={},unavailable=false,latestRead=0
   function alertsFor(c){
    const flags=alerts[c.id]

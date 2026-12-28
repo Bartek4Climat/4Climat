@@ -1,0 +1,59 @@
+/* Nawigacja CRM */
+body.ui-ready.online>header .tr-actions{
+ display:inline-flex;flex:0 0 auto;align-items:center;gap:2px;background:var(--ui-soft);
+ padding:2px;border-radius:11px;border:1px solid var(--ui-edge)
+}
+body.ui-ready.online>header .tr-actions button{
+ color:var(--ui-ink);padding:0;min-height:33px;width:34px;border-radius:8px
+}
+body.ui-ready.online>header .tr-actions button:disabled{opacity:.35;cursor:default}
+body.ui-ready.online>header .tr-actions button:enabled:hover{
+ background:var(--ui-paper);border-color:var(--ui-edge);color:var(--ui-green);box-shadow:0 1px 3px #08283f12
+}
+.tr-actions [data-travel="1"] svg{transform:rotate(180deg)}
+body.ui-ready.online>header .tr-crumbs{
+ display:flex;align-items:center;flex:1 1 0;gap:5px;min-width:0;font:500 14px/1.35 var(--ui-font)
+}
+body.ui-ready.online>header .tr-crumbs i{
+ flex:none;color:var(--ui-muted);font:400 18px/1 var(--ui-font);opacity:.68
+}
+body.ui-ready.online>header .tr-crumbs :is(button,b){
+ min-width:0;max-width:100%;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ border:0;background:transparent;font:inherit;color:var(--ui-muted);padding:7px 4px;min-height:0
+}
+body.ui-ready.online>header .tr-crumbs button:first-child{flex-shrink:0}
+body.ui-ready.online>header .tr-crumbs button:hover{background:var(--ui-tint);color:var(--ui-green)}
+body.ui-ready.online>header .tr-crumbs b{flex:0 0 auto;max-width:38%;font-weight:680;color:var(--ui-ink)}
+body.ui-ready.online>header :is(.tr-actions,.tr-crumbs) button:focus-visible{outline:2px solid var(--ui-green);outline-offset:1px}
+@media(min-width:851px) and (max-width:1220px){
+ body.ui-ready.online>header:has(.tr-actions) #ui-global{flex:0 1 155px}
+ body.ui-ready.online>header:has(.tr-actions) #ui-global kbd{display:none}
+ body.ui-ready.online>header .tr-crumbs{font-size:13px;gap:1px}
+}
+@media(min-width:851px) and (max-width:1050px){
+ body.ui-ready.online>header:has(.tr-actions) #ui-account b{display:none}
+ body.ui-ready.online>header:has(.tr-actions) #ui-global{flex:0 0 42px;justify-content:center}
+ body.ui-ready.online>header:has(.tr-actions) #ui-global span{display:none}
+}
+@media(max-width:850px){
+ body.ui-ready.online>header .tr-crumbs{order:5;flex:1 0 100%;font-size:13px;gap:3px;overflow-x:auto;scrollbar-width:thin}
+ body.ui-ready.online>header .tr-crumbs :is(button,b){padding:5px 3px;min-width:48px}
+ body.ui-ready.online>header .tr-crumbs b:only-child{padding-left:0;max-width:100%}
+ body.ui-ready.online>header #notice{order:6}
+}
+@media(max-width:490px){
+ body.ui-ready.online>header:has(.tr-actions) #ui-global{flex:0 0 40px;justify-content:center;margin-right:auto}
+ body.ui-ready.online>header:has(.tr-actions) #ui-global span{display:none}
+ body.ui-ready.online>header:has(.tr-actions){gap:4px;padding-inline:10px}
+ body.ui-ready.online>header .tr-actions button{width:32px}
+}
+@media(max-width:380px){
+ body.ui-ready.online>header .tr-crumbs{gap:1px;font-size:12px}
+ body.ui-ready.online>header:has(.tr-actions) #ui-account{padding-left:3px}
+}
+
+body.ui-ready.online>header .tr-crumbs button:nth-last-child(3){flex-shrink:2}
+body.ui-ready.online>header .tr-crumbs b:nth-child(3){max-width:68%}
+@media(min-width:851px) and (max-width:1180px){
+ body.ui-ready.online>header .tr-crumbs button:not(:first-child){min-width:40px}
+}

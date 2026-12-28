@@ -503,6 +503,11 @@ const CrmSettings=(()=>{
   let k='profile',busy=false,dirty=false,mode='offer',stale=false
   const q=sel=>root.querySelector(sel)
   const role=()=>s.state?.role||s.role
+  const saved=root.crmTrail?.saved
+  if(saved&&Object.hasOwn(sections,saved.k)&&(saved.k!=='staff'||role()!=='advisor')){
+   k=saved.k;mode=saved.mode
+  }
+  root.crmTrail?.part(()=>({k,mode,caption:sections[k][0]}))
   const editable=()=>personal.includes(k)||(k==='staff'?role()==='owner':s.state?.edit)
   const guard=async()=>!busy&&(!dirty||await CrmDialog.ask('Odrzucić niezapisane zmiany?'))
   const leave=async()=>{if(await q('[data-team-host]')?.mayLeave?.()===false||!await guard())return false;appearance(s.look);dirty=false;return true}
@@ -662,7 +667,8 @@ const CrmSettings=(()=>{
    const t=b.dataset.section,a=b.dataset.st
    if(t){
     if(t===k||!await leave())return
-    k=t;stale=false;mode='offer';draw()
+    root.crmTrail?.step()
+    k=t;stale=false;mode='offer';draw();root.crmTrail?.paint()
     q('[data-section="'+k+'"]').focus({preventScroll:true})
     if(window.innerWidth<=900)q('.st-layout article').scrollIntoView({block:'start'})
     return

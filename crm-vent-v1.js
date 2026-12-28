@@ -96,6 +96,8 @@ const CrmVent=(()=>{
   }catch{box.textContent='Nie udało się odczytać stawek. Ponów próbę.'}
  }
  async function panel(root,db,esc,pick,system=null,parts=false){
+  const route=system?null:root.closest('main')?.crmTrail
+  const saved=route?.saved?.extra
   root.classList.add('vn')
   root.innerHTML='<p role="status">Pobieranie katalogu rekuperacji…</p>'
   let all
@@ -232,6 +234,7 @@ const CrmVent=(()=>{
    const b=e.target.closest('button')
    if(!b)return
    if(b.hasAttribute('data-more')){more+=24;render(true);return}
+   if(chosen?.id!==b.dataset.product)route?.step()
    show(byId.get(b.dataset.product))
    if(matchMedia('(max-width:900px)').matches)card.scrollIntoView({block:'start'})
   }
@@ -241,7 +244,13 @@ const CrmVent=(()=>{
   brand.onchange=()=>{if(brand.value&&brand.value!==byId.get(fit.value)?.brand)fit.value='';render()}
   fit.onchange=()=>{brand.value=byId.get(fit.value)?.brand||'';render()}
   search.oninput=section.onchange=recovery.onchange=()=>render()
-  await render()
+  root.filterState=()=>({parts,more,chosen:chosen?.id,values:[brand,section,fit,search,recovery].map(el=>el.value)})
+  if(saved?.values){
+   parts=saved.parts;more=saved.more;chosen=byId.get(saved.chosen)
+   const inputs=[brand,section,fit,search,recovery]
+   inputs.forEach((el,i)=>{el.value=saved.values[i];if(el.selectedIndex===-1)el.value=''})
+  }
+  await render(!!saved?.values)
  }
  function picker(db,esc,s,parts,changed){
   const dlg=document.createElement('dialog')
