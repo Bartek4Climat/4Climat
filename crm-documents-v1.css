@@ -106,3 +106,15 @@
 .cx .ctdoc-dialog .ctdoc-files span{overflow-wrap:anywhere;min-width:0}
 .cx .ctdoc-dialog .ctdoc-files b{white-space:nowrap;flex:none;font:700 10px/1.3 "Segoe UI",Arial,sans-serif;padding:4px 5px;border-radius:5px;color:#8f4331;background:#fff0eb;margin-right:10px}
 @media(max-width:800px){.cx .ctdoc-dialog .ctdoc-letter{padding:10px 4px 18px}}
+.cx [data-crm-documents] .ctdoc-record .ctdoc-sent{color:#145f99;font-weight:600}
+.cx [data-crm-documents] .ctdoc-record .ctdoc-good{font-weight:600}
+.cx .ctdoc-dialog [data-mail-detail] button.ctdoc-btn,.cx .ctdoc-dialog .ctdoc-form>button.ctdoc-btn{margin:0 6px 8px 0}
+.cx .ctdoc-dialog .ctdoc-form input:read-only:not([type=checkbox]){background:#edf4f8;color:#284f65}
+.cx .ctdoc-dialog .ctdoc-form [hidden]{display:none}
+.cx dialog.ctdoc-assign[open]{margin:auto;padding:22px;max-width:94vw;width:520px;max-height:86vh;border:0;border-radius:16px;background:#fff;color:#143651;overflow:auto;overflow-wrap:anywhere;box-shadow:0 12px 58px #11284038}
+.cx dialog.ctdoc-assign::backdrop{background:#0d2a426b}
+.cx dialog.ctdoc-assign h2{margin:0;font:650 19px/1.35 "Segoe UI",Arial,sans-serif}
+.cx dialog.ctdoc-assign p{font-size:13px;color:#476374}
+.cx dialog.ctdoc-assign button{display:block;width:100%;margin:12px 0 0;padding:13px;text-align:left;background:#fff;border:1px solid #cdddE6;color:#153a51;white-space:normal;border-radius:10px;font:14px/1.4 "Segoe UI",Arial,sans-serif}
+.cx dialog.ctdoc-assign button small{display:block;margin-top:3px;color:#476374}
+.cx dialog.ctdoc-assign button:hover{background:#edf9f7;border-color:#10837b}

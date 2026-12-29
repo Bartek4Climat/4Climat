@@ -4,7 +4,7 @@ const CrmDocuments=(()=>{
  const names=['Oświadczenie RODO','Protokół zakończenia etapu','Protokół zakończenia prac','Umowa montażowa','Umowa serwisowa','Aneks do umowy','Ogólne warunki sprzedaży']
  const slugs=['RODO','Etap','Zakonczenie','Umowa','Serwis','Aneks','OWS']
  const order=[3,5,1,2,4,0,6],methods={paper:'Podpis na papierze',email:'Zgoda e-mailem',scan:'Podpisany skan'}
- const errors={doc_ows:'Nie udało się pobrać pliku OWS. Sprawdź połączenie i spróbuj ponownie. Wiadomość nie została przekazana.',doc_account:'Brak aktywnej skrzynki. Sprawdź połączenie z pocztą CRM lub pobierz szkic .eml.',doc_editor:'Edytor poczty jest niedostępny. Odśwież CRM lub pobierz szkic .eml.',doc_mail:'Uzupełnij temat, wstęp i dalsze kroki w wiadomości.',doc_deposit:'Sprawdź kwotę zaliczki i wartość oferty.',doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
+ const errors={doc_reply:'Nie można powiązać tej wiadomości. Sprawdź klienta, kierunek korespondencji, inwestycję oraz dostęp do skrzynki.',doc_timing:'Wiadomość otrzymano przed wysłaniem tej wersji umowy. Sprawdź daty.',doc_thread:'Ta odpowiedź dotyczy innej wysyłki lub wersji umowy. Sprawdź wybrany dokument.',doc_recipient:'Sprawdź adres odbiorcy i przypisanie do klienta z umowy.',doc_attachment:'Sprawdź załącznik. Wyślij oryginalny PDF jednej umowy z jej karty.',doc_ows:'Nie udało się pobrać pliku OWS. Sprawdź połączenie i spróbuj ponownie. Wiadomość nie została przekazana.',doc_account:'Brak aktywnej skrzynki. Sprawdź połączenie z pocztą CRM lub pobierz szkic .eml.',doc_editor:'Edytor poczty jest niedostępny. Odśwież CRM lub pobierz szkic .eml.',doc_mail:'Uzupełnij temat, wstęp i dalsze kroki w wiadomości.',doc_deposit:'Sprawdź kwotę zaliczki i wartość oferty.',doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
  const explain=e=>errors[e.message]||(e.message.startsWith('glyph:')?'Czcionka PDF nie obsługuje znaku „'+e.message.slice(6)+'”. Zmień ten znak.':'Nie udało się dokończyć operacji. Sprawdź połączenie i odśwież rejestr przed ponowieniem zapisu.')
  const date=s=>s?String(s).slice(0,10).split('-').reverse().join('.'):''
  const money=n=>(n/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')
@@ -373,6 +373,44 @@ function zip(files){
   if([1,2].includes(k)&&a&&f.base==='offer'&&f.end&&f.end<a.quote.date)errors.push('Data prac poprzedza ofertę.')
   return errors
  }
+ const dayInPoland=stamp=>stamp?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(stamp)):''
+ const when=stamp=>stamp?new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(stamp)):''
+ const agreementFile=name=>/^4Climat-(Umowa|Serwis)-\d{2,}-\d{2}-\d{4}-[a-z-]+-.{6}-v\d+\.pdf$/i.test(name)
+ function fileName(r){
+  return '4Climat-'+slugs[r.kind]+'-'+String(r.number||r.issued).replace(/[^a-z0-9._-]/gi,'-')+(r.id?'-'+r.id.slice(0,6)+'-v'+r.revision:'')
+ }
+ // Link only the exact registered document. A saved mailbox draft no longer has the original packet.
+ async function prepareDelivery(db,packet,files,targets,to,box,delivery){
+  const tracked=packet?.contract
+  const attached=files.filter(f=>agreementFile(f.name)||tracked&&f.name===tracked.name)
+  if(!attached.length&&!tracked)return null
+  const norm=s=>String(s||'').trim().toLowerCase()
+  const t=targets[0],client=t&&db.clients.find(c=>c.id===t.id)
+  if(!client||targets.length!==1||!norm(client.email)||norm(t.recipient)!==norm(client.email)||!to.some(a=>norm(a)===norm(client.email))||
+    (tracked&&packet.clientId!==client.id))throw Error('doc_recipient')
+  const call=(op,input={})=>request('/rest/v1/rpc/crm_client_documents','POST',{p_op:op,p_client:t.id,p_input:input})
+  if(attached.length!==1)throw Error('doc_attachment')
+  const file=attached[0]
+  let ref=tracked
+  if(!ref){
+   const list=await call('list')
+   ref=list.records.find(r=>[3,4].includes(r.kind)&&!r.superseded&&fileName(r)+'.pdf'===file.name)
+   if(!ref)throw Error('doc_attachment')
+  }
+  const doc=await call('get',{id:ref.id})
+  if(![3,4].includes(doc.kind)||doc.superseded||doc.revision!==ref.revision||fileName(doc)+'.pdf'!==file.name||
+    (tracked&&packet.investment!==doc.job))throw Error('doc_locked')
+  if(!tracked||!packet.files.some(f=>f.file===file.blob&&f.name===file.name)){
+   const [template]=await Promise.all([call('template',{kind:doc.kind,edition:doc.edition}),crmScript(crmFiles.extra.fonts)])
+   const bytes=makePdf(content(template,doc.payload),doc,quoteAssets['logo.jpg'])
+   if(b64(bytes)!==file.data)throw Error('doc_attachment')
+  }
+  t.investment=doc.job
+  const info={id:doc.id,revision:doc.revision,job:doc.job,box,delivery,recipient:t.recipient}
+  const out=await call('prepare_mail',info)
+  if(!out?.ok)throw Error('doc_locked')
+  return {number:doc.number,recipient:norm(t.recipient),existing:out.existing,check:async()=>(await call('check_mail',info)).sent}
+ }
  function mount(slot,ctx,job){
   const {db,client:c,esc,root}=ctx,archived=!!c.archived_at
   const jobs=db.investments.filter(x=>x.client_id===c.id&&(!job||x.id===job.id))
@@ -392,11 +430,11 @@ function zip(files){
   }
   const action=(act,label,value='',primary=false)=>'<button type="button" class="ctdoc-btn'+(primary?' ctdoc-main':'')+'" data-doc="'+act+'" data-value="'+esc(value)+'">'+esc(label)+'</button>'
   const opt=(items,value)=>items.map(([v,label])=>'<option value="'+esc(v)+'" '+(String(value)===String(v)?'selected':'')+'>'+esc(label)+'</option>').join('')
-  const status=r=>r.superseded?'Poprzednia wersja':r.method?methods[r.method]+' • '+date(r.received):[3,4].includes(r.kind)?'Oczekuje na potwierdzenie':'Zapisano'
+  const status=r=>r.superseded?'Poprzednia wersja':r.method?'Zawarta • '+methods[r.method]+' • '+date(r.received):[3,4].includes(r.kind)?(r.sent?'Wysłana • '+when(r.sent):'Przygotowana'):'Zapisano'
   function render(){
    const list=all.filter(r=>jobs.some(x=>x.id===r.job))
    slot.innerHTML='<div class="ctdoc-top"><div><h2>Umowy i dokumenty</h2><p>'+esc(c.name)+' • '+(job?esc(job.title):'Wszystkie inwestycje')+'</p></div><div class="ctdoc-buttons">'+action('reload','Odśwież')+(archived?'':action('add','+ Nowy dokument','',true))+'</div></div>'+
-    (list.length?list.map(r=>'<div class="ctdoc-record"><div><b>'+esc(names[r.kind]+' '+(r.number||''))+'</b><small>'+esc([date(r.issued),'Wersja '+r.revision,!job&&jobs.find(x=>x.id===r.job)?.title,r.label].filter(Boolean).join(' • '))+'</small><small class="'+(r.method?'ctdoc-good':'')+'">'+esc(status(r))+'</small></div>'+action('read','Podgląd',r.id)+'</div>').join(''):'<p class="ctdoc-empty">Tu znajdziesz umowy, aneksy, protokoły i oświadczenia powiązane z tą kartą.</p>')+
+    (list.length?list.map(r=>'<div class="ctdoc-record"><div><b>'+esc(names[r.kind]+' '+(r.number||''))+'</b><small>'+esc([date(r.issued),'Wersja '+r.revision,!job&&jobs.find(x=>x.id===r.job)?.title,r.label].filter(Boolean).join(' • '))+'</small><small class="'+(r.method?'ctdoc-good':r.sent?'ctdoc-sent':'')+'">'+esc(status(r))+'</small></div>'+action('read','Podgląd',r.id)+'</div>').join(''):'<p class="ctdoc-empty">Tu znajdziesz umowy, aneksy, protokoły i oświadczenia powiązane z tą kartą.</p>')+
     '<div class="ctdoc-buttons">'+action('ows','OWS • '+date(ows.issued))+'</div>'
   }
   async function load(){
@@ -407,7 +445,7 @@ function zip(files){
    }catch(e){if(live())slot.innerHTML='<p role="alert">'+esc(explain(e))+'</p>'+action('reload','Ponów');throw e}
   }
   function reload(){loading=load();loading.catch(()=>{})}
-  async function open(id,kind,jobId,offerId){
+  async function open(id,kind,jobId,offerId,incoming){
    try{
     await loading
     if(!live()||root.querySelector('dialog[open]'))return
@@ -641,6 +679,9 @@ function zip(files){
      panel.innerHTML='<h3>'+esc(names[k])+'</h3>'+hint(x.title)+hint([date(record.issued),'Wersja '+record.revision,record.payload.label].join(' • '))+
       '<div class="ctdoc-info"><b>'+esc(status({...record,...record.proof}))+'</b>'+esc(record.proof?.reference||'')+'</div>'+
       (k===3&&Number.isSafeInteger(record.payload.depositCents)?hint('Zaliczka '+record.payload.v.advance+' zł • po montażu '+record.payload.v.balance+' zł'):'')+
+      (record.sent?hint('Ostatnia wysyłka • '+when(record.sent)):'')+
+      (db.mailActivity&&record.deliveries?.[0]?.activity?action('viewReply','Otwórz wysłaną umowę',record.deliveries[0].activity):'')+
+      (db.mailActivity&&record.proof?.activity?action('viewReply','Otwórz potwierdzenie',record.proof.activity,true):'')+
       (record.superseded?hint('To poprzednia wersja. Otwórz aktualny dokument w rejestrze.'):'')+
       (record.proof?hint('Potwierdzenie dotyczy tej treści. Zmiany umowy montażowej udokumentuj aneksem.'):'')+
       (record.payload.v.client!==c.name||record.payload.v.site!==x.address||record.payload.v.mail!==(c.email||dash)?'<div class="ctdoc-warn">Dane na karcie różnią się od zapisanego dokumentu. Przed przekazaniem sprawdź odbiorcę, adres i treść.</div>':'')+
@@ -662,9 +703,6 @@ function zip(files){
      if(!keep)f=x?defaults():{}
      formPanel()
     }
-    function fileName(r){
-     return '4Climat-'+slugs[r.kind]+'-'+String(r.number||r.issued).replace(/[^a-z0-9._-]/gi,'-')+(r.id?'-'+r.id.slice(0,6)+'-v'+r.revision:'')
-    }
     async function save(){
      const fail=validate(c,x,a,src,k,f,f.issued,parent)
      if(fail.length){warn.textContent=fail.join(' ');return}
@@ -683,23 +721,76 @@ function zip(files){
      record=d;prior=null;reset();savedPanel();reload()
      warn.textContent='Zapisano na karcie klienta.'
     }
-    function proofPanel(){
+    let replies=[],linkedReply=null
+    function proofPanel(incoming=null){
+     if(!record||record.proof||record.superseded)throw Error('doc_locked')
      mode='proof';warn.textContent=''
-     panel.innerHTML='<h3>Potwierdzenie umowy</h3>'+hint(record.number+' • wersja '+record.revision)+hint('Wpisz dane otrzymanego potwierdzenia. W polu dowodu wskaż temat wiadomości i skrzynkę lub oznaczenie podpisanego egzemplarza.')+
-      '<label>Forma<select data-proof="method">'+opt(Object.entries(methods),record.payload.channel==='paper'?'paper':'email')+'</select></label>'+
+     const recent=record.deliveries||[]
+     const method=incoming||recent.length?'email':record.payload.channel==='paper'?'paper':'email'
+     panel.innerHTML='<h3>Potwierdzenie zawarcia umowy</h3>'+hint(record.number+' • wersja '+record.revision+' • '+x.title)+
+      '<label>Forma<select data-proof="method">'+opt(Object.entries(methods),method)+'</select></label>'+
+      '<div data-reply-section><label>Odpowiedź klienta<select data-reply></select></label><div data-mail-detail></div></div>'+
       '<label data-dispatch>Data wysyłki<input type="date" data-proof="dispatched" max="'+today+'" min="'+record.issued+'"></label>'+
-      '<label>Data otrzymania<input type="date" data-proof="received" min="'+record.issued+'" max="'+today+'" value="'+today+'"></label>'+
-      '<label>Oznaczenie dowodu<input maxlength="300" data-proof="reference"></label>'+hint('Według wzoru termin odpowiedzi e-mail to '+(k===3?'14':'3')+' dni. Oryginał zachowaj w skrzynce lub archiwum.')
-     q('[data-dispatch]').hidden=record.payload.channel==='paper'
-     actions.innerHTML=action('back','Wróć')+action('confirm','Zapisz potwierdzenie','',true)
+      '<label>Data otrzymania<input type="date" data-proof="received" min="'+record.issued+'" max="'+today+'"></label>'+
+      '<label data-ref>Oznaczenie dowodu<input maxlength="300" data-proof="reference"></label>'+
+      hint('Termin odpowiedzi według wzoru wynosi '+(k===3?'14':'3')+' dni. Oryginał zachowaj w skrzynce lub archiwum.')
+     const choice=q('[data-reply]'),methodsEl=q('[data-proof=method]'),out=q('[data-proof=dispatched]'),received=q('[data-proof=received]'),detail=q('[data-mail-detail]')
+     const matchJob=row=>row.client_id===c.id&&row.direction==='received'&&(!row.investment_ids?.length||row.investment_ids.includes(x.id))
+     const display=r=>when(r.occurred_at)+' • '+(r.subject||'(bez tematu)')
+     const renderOptions=key=>{
+      choice.innerHTML=opt([['','Wpis ręczny'],...replies.map(r=>[r.id,display(r)])],key)
+      choice.value=key
+     }
+     function adjust(){
+      const paper=methodsEl.value==='paper'
+      linkedReply=paper?null:replies.find(r=>r.id===choice.value)||null
+      q('[data-dispatch]').hidden=paper;q('[data-reply-section]').hidden=paper
+      q('[data-ref]').hidden=!!linkedReply;received.readOnly=!!linkedReply
+      out.readOnly=!!linkedReply&&recent.length>0
+      warn.textContent=''
+      const last=linkedReply?recent.find(t=>t.mid&&t.mid===linkedReply.thread)||recent.find(t=>Date.parse(t.at)<=Date.parse(linkedReply.occurred_at)):recent[0]
+      out.value=last?.day||''
+      received.value=linkedReply?dayInPoland(linkedReply.occurred_at):today
+      detail.innerHTML=linkedReply?'<div class="ctdoc-info"><b>'+esc(linkedReply.subject||'(bez tematu)')+'</b>'+esc(when(linkedReply.occurred_at)+' • '+(linkedReply.box==='personal'?'Skrzynka imienna':'Skrzynka zespołowa'))+'</div>'+
+       action('viewReply','Otwórz wiadomość',linkedReply.id)+hint('Sprawdź, czy odpowiedź zawiera zgodę na tę wersję umowy lub podpisany skan.')+
+       (recent.length?'':hint('Brak zarejestrowanej wysyłki tej wersji. Podaj datę wysłania umowy.')):
+       hint(replies.length?'Wybierz wiadomość lub opisz dowód ręcznie.':'Jeśli brakuje odpowiedzi, powiąż ją z klientem w Poczcie.')
+      if(linkedReply&&recent.length&&!last)warn.textContent=errors.doc_timing
+     }
+     replies=incoming&&matchJob(incoming)?[incoming]:[]
+     if(incoming&&!replies.length)throw Error('doc_reply')
+     renderOptions(incoming?.id||'');adjust()
+     choice.onchange=adjust;methodsEl.onchange=adjust
+     if(db.replyOptions){
+      const since=new Date(Date.parse(record.issued)-86400000).toISOString()
+      db.replyOptions(c.id,since).then(rows=>{
+       if(!valid()||!choice.isConnected)return
+       const keep=choice.value
+       replies=Array.from(new Map([...rows.filter(r=>matchJob(r)&&dayInPoland(r.occurred_at)>=record.issued),...replies].map(r=>[r.id,r])).values())
+       renderOptions(keep)
+       if(!keep&&replies.length)detail.innerHTML=hint('Wybierz odpowiedź klienta lub opisz dowód ręcznie.')
+      }).catch(()=>{if(valid()&&choice.isConnected&&!incoming)detail.innerHTML=hint('Nie udało się odczytać korespondencji. Otwórz ponownie potwierdzenie lub wpisz dowód ręcznie.')})
+     }
+     actions.innerHTML=action('back','Wróć')+action('confirm','Potwierdź zawarcie','',true)
+     showPaper();panel.scrollTop=0;view.scrollTop=0;q('.ctdoc-body').scrollTop=0
     }
     async function confirmProof(){
      const p=Object.fromEntries(Array.from(dlg.querySelectorAll('[data-proof]'),el=>[el.dataset.proof,el.value.trim()]))
-     if(!p.reference||!p.received||p.received>today||p.received<record.issued||p.method!=='paper'&&(!p.dispatched||p.dispatched<record.issued||p.dispatched>p.received||Date.parse(p.received)-Date.parse(p.dispatched)>(k===3?14:3)*86400000))throw Error('doc_proof')
-     if(!await CrmDialog.ask('Potwierdzasz otrzymanie zgody lub podpisu dla tej wersji? Po zapisie treść będzie zablokowana.')||!valid())return
+     if(linkedReply){p.activity=linkedReply.id;p.thread=linkedReply.thread||'';delete p.reference}
+     if(!p.activity&&!p.reference||!p.received||p.received>today||p.received<record.issued||p.method!=='paper'&&(!p.dispatched||p.dispatched<record.issued||p.dispatched>p.received||Date.parse(p.received)-Date.parse(p.dispatched)>(k===3?14:3)*86400000))throw Error('doc_proof')
+     const summary=[c.name,names[k]+' nr '+record.number+' • wersja '+record.revision,methods[p.method]+' • '+date(p.received),linkedReply?.subject].filter(Boolean).join('\n')
+     if(!await CrmDialog.ask('Potwierdzasz zawarcie umowy na podstawie tego dowodu?\n\n'+summary+'\n\nPo zatwierdzeniu treść umowy zostanie zablokowana.')||!valid())return
      await call('proof',{id:record.id,...p})
      record=await call('get',{id:record.id});if(!valid())return
      savedPanel();reload()
+     warn.textContent='Zapisano potwierdzenie zawarcia umowy.'
+    }
+    async function readEvidence(id){
+     const rows=await db.mailActivity(c.id,id)
+     if(!valid())return
+     const row=rows.find(m=>m.id===id&&m.client_id===c.id)
+     if(!row)throw Error('doc_reply')
+     close();ctx.readMail(row)
     }
     let packetFiles,mailFields,senders
     const hasOws=()=>!!q('[data-ows]')?.checked
@@ -789,11 +880,12 @@ function zip(files){
       download(msg,fileName(preview)+'.eml','message/rfc822')
      }else{
       const packet={clientId:c.id,investment:x.id,to,subject,html:content.html,files}
+      if([3,4].includes(k))packet.contract={id:record.id,number:record.number,revision:record.revision,name:files[0].name}
       const box=q('[data-from]').value
       reset();close();ctx.mail(packet,box)
      }
     }
-    async function dispatch(cmd){
+    async function dispatch(cmd,value){
      if(cmd==='close'){await exit();return}
      if(locked)return
      locked=true;warn.textContent='';dlg.setAttribute('aria-busy','true');panel.inert=true;view.inert=true
@@ -819,6 +911,7 @@ function zip(files){
       }
       if(cmd==='proof'){proofPanel();q('.ctdoc-body').scrollTop=0;panel.scrollTop=0}
       if(cmd==='confirm')await confirmProof()
+      if(cmd==='viewReply')await readEvidence(value)
       if(cmd==='mail'){await mailPanel();if(valid()){q('.ctdoc-body').scrollTop=0;panel.scrollTop=0}}
       if(cmd==='focusMail'){
        const el=q('.ctdoc-letter').shadowRoot.querySelector('[data-part="intro"]')
@@ -836,7 +929,7 @@ function zip(files){
     dlg.onclick=e=>{
      const unit=e.target.closest('button[data-unit]')
      if(unit){changeDeposit(unit);return}
-     const b=e.target.closest('button[data-doc]');if(b)dispatch(b.dataset.doc)
+     const b=e.target.closest('button[data-doc]');if(b)dispatch(b.dataset.doc,b.dataset.value)
     }
     view.addEventListener('keydown',e=>{
      const el=e.target.closest('[data-inline]')
@@ -876,7 +969,7 @@ function zip(files){
       }else{f[key]=el.value;flag();formPanel()}
      }catch(err){warn.textContent=explain(err)}
     }
-    try{await init()}catch(e){if(valid())warn.textContent=explain(e)}
+    try{await init();if(incoming&&valid())proofPanel(incoming)}catch(e){if(valid())warn.textContent=explain(e)}
    }catch(e){if(live())CrmDialog.notice(explain(e))}
   }
   slot.onclick=e=>{
@@ -886,6 +979,31 @@ function zip(files){
    if(b.dataset.doc==='read')open(b.dataset.value)
    if(b.dataset.doc==='ows')open(null,6,jobs.length===1?jobs[0].id:'')
   }
+  slot.assignReply=async row=>{
+   try{
+    await loading
+    if(!live()||archived||row.client_id!==c.id||row.direction!=='received'||!row.id)return
+    const eligible=all.filter(r=>[3,4].includes(r.kind)&&!r.superseded&&!r.method&&jobs.some(x=>x.id===r.job)&&
+     (!row.investment_ids?.length||row.investment_ids.includes(r.job))&&r.issued<=dayInPoland(row.occurred_at))
+    if(!eligible.length){CrmDialog.notice('Brak niepotwierdzonej umowy z datą odpowiednią dla tej wiadomości. Sprawdź klienta, inwestycję i daty.');return}
+    const show=r=>open(r.id,r.kind,r.job,r.offer,row)
+    if(eligible.length===1)return show(eligible[0])
+    const picker=document.createElement('dialog')
+    picker.className='ctdoc-assign';picker.setAttribute('aria-label','Przypisz odpowiedź do umowy')
+    picker.innerHTML='<h2>Wybierz umowę</h2><p>'+esc(c.name+' • '+when(row.occurred_at))+'</p><strong>'+esc(row.subject||'(bez tematu)')+'</strong>'+
+     eligible.map(r=>'<button type="button" data-contract="'+esc(r.id)+'"><b>'+esc(names[r.kind]+' nr '+r.number)+'</b><small>'+esc([jobs.find(x=>x.id===r.job)?.title,'Wersja '+r.revision,status(r)].join(' • '))+'</small></button>').join('')+'<button type="button">Anuluj</button>'
+    root.querySelector('.cx').append(picker)
+    picker.onclose=()=>picker.remove()
+    picker.onclick=e=>{
+     const b=e.target.closest('button')
+     if(!b)return
+     const selected=eligible.find(r=>r.id===b.dataset.contract)
+     picker.close();picker.remove()
+     if(selected)show(selected)
+    }
+    picker.showModal()
+   }catch(e){if(live())CrmDialog.notice(explain(e))}
+  }
   slot.openContract=async(jobId,offerId)=>{
    try{await loading;if(!live())return
     const existing=all.find(r=>!r.superseded&&r.kind===3&&r.job===jobId&&r.offer===offerId&&r.variant===db.actions.find(a=>a.id===offerId)?.accepted_variant)
@@ -894,5 +1012,6 @@ function zip(files){
   }
   reload()
  }
- return {mount}
+ const deliveryError=e=>errors[e.message]||'Nie udało się sprawdzić umowy. Wiadomość nie została wysłana. Sprawdź połączenie i spróbuj ponownie.'
+ return {mount,agreementFile,prepareDelivery,deliveryError}
 })()

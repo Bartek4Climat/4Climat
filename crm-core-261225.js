@@ -7118,7 +7118,8 @@ function caseWorkspace(root,db){
   const offers=(m.offer_ids||[]).map(id=>db.actions.find(a=>a.id===id)?.title).filter(Boolean)
   const kind=offers.length?'Oferta wysłana':m.direction==='sent'?'E-mail wysłany':'E-mail odebrany'
   return '<div class="cx-line crm-mail-event"><div><small>'+esc(kind+' · '+sender)+'</small><b>'+esc(m.subject||'(bez tematu)')+'</b>'+
-   (offers.length?'<small>'+esc(offers.join(' · '))+'</small>':'')+'<span>'+esc(date(m.occurred_at))+' · '+(m.origin==='imap'?'Dopasowano po adresie e-mail':(m.automatic?'Nadawca · ':'Powiązanie · ')+esc(m.actor_name))+'</span></div>'+button('Otwórz e-mail','mailEvent',String(index))+'</div>'
+   (offers.length?'<small>'+esc(offers.join(' · '))+'</small>':'')+'<span>'+esc(date(m.occurred_at))+' · '+(m.origin==='imap'?'Dopasowano po adresie e-mail':(m.automatic?'Nadawca · ':'Powiązanie · ')+esc(m.actor_name))+'</span></div>'+'<div class="cx-buttons">'+button('Otwórz e-mail','mailEvent',String(index))+
+   (db.team&&m.direction==='received'&&!client.archived_at&&tab==='Korespondencja'&&cases().length ? button('Przypisz do umowy','mailAgreement',String(index)):'')+'</div></div>'
  }
  async function populateMail(slot,other,refresh=false){
   if(slot.mailBusy)return
@@ -7221,7 +7222,10 @@ function caseWorkspace(root,db){
    return
   }
   if(page==='Poczta'){
-   if(typeof CrmMailbox!=='undefined'&&db.mailbox)return CrmMailbox.show(root,db,esc,(id,section)=>open(id,'',section),productKey||'',source=>form('newClient',null,false,source))
+   if(typeof CrmMailbox!=='undefined'&&db.mailbox)return CrmMailbox.show(root,db,esc,(id,section,reply)=>{
+    if(reply)return assignAgreement(id,reply)
+    open(id,'',section)
+   },productKey||'',source=>form('newClient',null,false,source))
    root.innerHTML='<div class="cx"><article>Nie wczytano poczty. Odśwież CRM po zapisaniu pracy.</article></div>';return
   }
   if(page==='Ustawienia'){
@@ -7346,8 +7350,16 @@ function caseWorkspace(root,db){
   if(page==='Klienci')bindCustomerList(root,db,stages,esc,button,directory)
  }
  const followFor=a=>db.actions.find(t=>!t.done&&t.investment_id===a.investment_id&&t.kind==='Kontakt'&&t.source_key?.startsWith('follow:'+a.id+':'))
+ function assignAgreement(id,reply){
+  if(reply.client_id!==id||reply.direction!=='received'||!reply.id)return
+  active='Klienci';open(id,'','Dokumenty')
+  const slot=root.querySelector('[data-crm-documents]')
+  if(slot)slot.assignReply?.(reply)
+  else CrmDialog.notice('Najpierw dodaj inwestycję i umowę na karcie klienta.')
+ }
  function documentContext(customer){
   return {db,client:customer,esc,root,request,alive:()=>workspace===instance&&session?.user?.id===db.calendarOwner,
+   readMail:trail=>{active='Poczta';navigate('Poczta',{box:trail.box,trail})},
    mail:(packet,box)=>{active='Poczta';navigate('Poczta',{packet,box})}
   }
  }
@@ -7806,6 +7818,11 @@ function caseWorkspace(root,db){
   if(cmd==='old')return db.old(client.id)
   if(cmd==='collaboration'&&db.share&&client)return CrmCollaboration.open(root.querySelector('dialog'),db,client,esc,button,render)
   if(cmd==='allClientMail'&&page==='Karta'&&tab==='Korespondencja'){selected='';return render()}
+  if(cmd==='mailAgreement'&&page==='Karta'&&client){
+   const row=visibleMail[Number(key)]
+   if(row?.client_id===client.id)assignAgreement(client.id,row)
+   return
+  }
   if(cmd==='mailEvent'&&page==='Karta'){
    const trail=visibleMail[Number(key)]
    if(trail&&trail.client_id===client?.id){active='Poczta';return navigate('Poczta',{box:trail.box,trail})}
@@ -7989,12 +8006,15 @@ async function loadTeam(target=null){
   })
   db.addFromMail=(id,card)=>request('/rest/v1/rpc/crm_client_from_mail','POST',{p_id:id,p_card:card})
   db.importStatus=id=>request('/rest/v1/crm_mail_imports?select=state&client_id=eq.'+encodeURIComponent(id)+'&state=neq.done')
+  const mailMeta='id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,occurred_at,investment_ids'
+  db.replyOptions=(id,since)=>pages('crm_mail_activity?select='+mailMeta+'&client_id=eq.'+encodeURIComponent(id)+'&direction=eq.received&occurred_at=gte.'+encodeURIComponent(since)+'&order=occurred_at.desc,id')
+  db.mailActivity=(id,link)=>request('/rest/v1/crm_mail_activity?select='+mailMeta+'&client_id=eq.'+encodeURIComponent(id)+'&id=eq.'+encodeURIComponent(link))
   db.mailLinks=(box,folder,ref,mid)=>{
    const key=mid?'id:'+mid:'uid:'+JSON.stringify([folder,ref.validity,ref.uid])
-   return request('/rest/v1/crm_mail_activity?select=client_id&box=eq.'+encodeURIComponent(box)+'&message_key=eq.'+encodeURIComponent(key))
+   return request('/rest/v1/crm_mail_activity?select='+mailMeta+'&box=eq.'+encodeURIComponent(box)+'&message_key=eq.'+encodeURIComponent(key))
   }
   db.mailTrail=(id,investment,short)=>{
-   const path='crm_mail_activity?select=id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,actor_name,offer_ids,occurred_at,automatic,origin&client_id=eq.'+encodeURIComponent(id)+
+   const path='crm_mail_activity?select=id,client_id,box,folder,message_id,imap_uid,validity,direction,subject,actor_name,offer_ids,investment_ids,occurred_at,automatic,origin&client_id=eq.'+encodeURIComponent(id)+
     (investment?'&investment_ids=cs.'+encodeURIComponent('{'+investment+'}'):'')+'&order=occurred_at.desc,id'
    return short?request('/rest/v1/'+path+'&limit=8'):pages(path)
   }

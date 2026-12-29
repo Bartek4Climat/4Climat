@@ -540,6 +540,11 @@ const CrmMailbox=(()=>{
    if(selection.links.length)reader.querySelector('[data-mb=createClient]')?.remove()
    area.hidden=!rows.length
    area.innerHTML='Zapisano w aktywności '+rows.map(c=>btn('linked',esc(c.name),'person','','data-card="'+esc(c.id)+'"')).join('')
+   for(const link of selection.activities||[]){
+    const owner=rows.find(c=>c.id===link.client_id&&!c.archived_at)
+    if(!db.team||!owner||link.direction!=='received'||!link.id)continue
+    area.insertAdjacentHTML('beforeend',btn('confirmAgreement','Przypisz do umowy'+(rows.length>1?' · '+esc(owner.name):''),'pen','','data-activity="'+esc(link.id)+'"'))
+   }
    const auto=reader.querySelector('[data-mb=client]')
    if(auto&&rows.length)auto.hidden=!rows.some(c=>c.id===selection.client)||rows.length>1
    const binder=reader.querySelector('[data-mb=bind]')
@@ -565,6 +570,7 @@ const CrmMailbox=(()=>{
     if(db.mailLinks&&folder!=='drafts'){
      db.mailLinks(box,folder,ref,msg.messageId).then(rows=>{
       if(!live(n)||!selection)return
+      selection.activities=rows
       selection.links=[...new Set([...selection.links,...rows.map(row=>row.client_id)])]
       drawLinked()
      }).catch(()=>{})
@@ -650,7 +656,7 @@ const CrmMailbox=(()=>{
    const err=form.querySelector('[role=alert]'),note=form.querySelector('.mb-actions small')
    const sender=()=>accounts.find(a=>a.box===fields.sender.value)
    const matchNote=form.querySelector('.mb-link-note')
-   const fixed=!!packet?.files?.some(f=>f.offer)
+   const fixed=!!packet?.contract||!!packet?.files?.some(f=>f.offer)
    const association=form.querySelector('.mb-association')
    const select=wireClient(association,id=>{
     const c=clients.find(c=>c.id===id)
@@ -765,7 +771,7 @@ const CrmMailbox=(()=>{
      if(form.isConnected&&!sending)format('insertHTML','<img alt="Zdjęcie" style="max-width:100%;height:auto" src="data:'+f.type+';base64,'+data+'"><br>')
     }catch{err.textContent='Wybierz zdjęcie PNG, JPG, WebP lub GIF do 7 MB.'}
    }
-   const close=()=>{composer.close();dirty=false;composer.replaceChildren();if(refreshDue)silentRefresh()}
+   const close=()=>{composer.close();dirty=false;composer.textContent='';if(refreshDue)silentRefresh()}
    async function cancel(){if(await el.prepareLeave())close()}
    composer.oncancel=e=>{e.preventDefault();cancel()}
    async function submit(draft){
@@ -778,11 +784,15 @@ const CrmMailbox=(()=>{
     check.querySelectorAll('.mc-signature,blockquote').forEach(t=>t.remove())
     if(!draft&&(!subject||(!check.textContent.trim()&&!check.querySelector('img')&&!files.length&&!forward))){err.textContent='Wpisz temat i treść wiadomości.';return}
     const {targets}=match(),offers=offerLinks(files)
+    if(!draft&&packet?.contract){
+     if(!files.some(f=>f.name===packet.contract.name&&f.blob===packet.files[0].file)){err.textContent='Brak oryginalnego PDF umowy. Otwórz ponownie dokument na karcie klienta.';return}
+     if(targets[0]?.id!==packet.clientId||to[0]?.toLowerCase()!==packet.to.toLowerCase()){err.textContent='Pierwszym odbiorcą umowy musi być klient z karty.';return}
+    }
     if(!draft&&fixed&&(offers.length!==packet.files.filter(f=>f.offer).length||targets[0]?.id!==packet.clientId)){
      err.textContent='Brakuje PDF oferty lub jej karty. Otwórz ponownie ofertę przed wysyłką.';return
     }
     const crm={targets,offers}
-    const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length,matchNote.textContent,offers.length?'Oznacz oferty jako wysłane: '+offers.length:''].filter(Boolean).join('\n')
+    const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length,packet?.contract?'Umowa '+packet.contract.number+' · wersja '+packet.contract.revision:'',matchNote.textContent,offers.length?'Oznacz oferty jako wysłane: '+offers.length:''].filter(Boolean).join('\n')
     if(!draft&&!await CrmDialog.ask('Wysłać wiadomość?\n\n'+summary))return
     if(draft&&from.box==='shared'&&!await CrmDialog.ask('Zapisać w Szkicach konta kontakt@4climat.pl? Treść, załączniki oraz adresaci będą dostępni dla całego zespołu.'))return
     let submitted=false
@@ -793,21 +803,40 @@ const CrmMailbox=(()=>{
      const attachments=[]
      for(const f of files)attachments.push({name:f.name,data:f.preview||await dataOf(await sourceFile(f))})
      if(!el.isConnected||!composer.open)return
+     let agreement=null
+     if(!draft&&db.team&&typeof CrmDocuments!=='undefined'&&(packet?.contract||mode!=='forward'&&targets.length&&files.some(f=>CrmDocuments.agreementFile(f.name)))){
+      err.textContent='Sprawdzam wersję umowy…'
+      try{
+       agreement=await CrmDocuments.prepareDelivery(db,packet,attachments.map((f,i)=>({...f,blob:files[i].blob})),targets,to,from.box,id)
+      }catch(e){err.textContent=CrmDocuments.deliveryError(e);return}
+      if(!el.isConnected||!composer.open)return
+     }
      if(!draft)err.textContent='Wysyłam…'
      const payload={op:draft?'draft':'deliver',box:from.box,folder:m?baseFolder:'inbox',mode,subject,text,to,cc,bcc,
       html,files:[...attachments,...outgoing],crm,id:draft?draftId:id,...(m?{...src,messageId:m.messageId||'',thread:m.thread||''}:{})}
      submitted=true
-     const r=await db.mailbox(payload)
+     const r=agreement?.existing?{sent:true,existing:true,copy:true,recorded:1}:await db.mailbox(payload)
      if(!el.isConnected)return
      if(draft?!r.saved:!r.sent)throw Error(draft?'draft':'uncertain')
      close()
-     let status=draft?'Zapisano w Szkicach · '+from.user:r.existing?'Wiadomość jest już w Wysłanych. Nie wysłano ponownie.':
+     let status=draft?'Zapisano w Szkicach · '+from.user:agreement?.existing?'Wysyłka jest już zarejestrowana. Nie wysłano ponownie.':r.existing?'Wiadomość jest już w Wysłanych. Nie wysłano ponownie.':
       r.copy?'Wysłano z '+from.user+'. Kopia jest w Wysłanych.':'Wysłano, ale nie potwierdzono zapisu kopii. Nie wysyłaj ponownie.'
      if(!draft)status+=resultNote(db,r,crm)
+     let unconfirmed=false
+     if(agreement){
+      if(r.rejected?.some(addr=>String(addr).toLowerCase()===agreement.recipient)){
+       status+=' Adres klienta odrzucony. Status umowy bez zmian.'
+      }else if(await agreement.check().catch(()=>false)){
+       status+=' Zarejestrowano wysyłkę umowy '+agreement.number+'.'
+      }else{
+       unconfirmed=true
+       status+=' Nie potwierdzono aktualizacji statusu umowy. Sprawdź kartę klienta i Wysłane. Nie wysyłaj ponownie.'
+      }
+     }
      if(r.rejected?.length)status+=' Serwer odrzucił adresy: '+r.rejected.join(', ')
      if(r.retired===false)status+=' Poprzedni szkic pozostał w folderze.'
      if(folder==='drafts'||folder==='sent'||resume){await load()}
-     tell(status,!!r.recordError||!!r.stepError||!!r.rejected?.length||r.retired===false||!draft&&!r.copy)
+     tell(status,unconfirmed||!!r.recordError||!!r.stepError||!!r.rejected?.length||r.retired===false||!draft&&!r.copy)
     }catch(e){
      err.textContent=submitted&&(!Object.hasOwn(explanations,e.message)||e.message==='unavailable')?(draft?explanations.draft:explanations.uncertain):explain(e)
     }finally{sending=false;form.inert=false;if(el.isConnected)busy(false)}
@@ -827,6 +856,7 @@ const CrmMailbox=(()=>{
     }
     if(mb==='cc'){const node=get('.mb-cc');node.hidden=!node.hidden;return}
     if(mb==='addFile')return fields.attachments.click()
+    if(mb==='remove'&&packet?.contract&&files[+i]?.blob===packet.files[0].file){err.textContent='PDF należy do umowy. Zmień go na karcie klienta.';return}
     if(mb==='remove'&&files[+i]?.offer){err.textContent='PDF należy do oferty. Zmień go w kreatorze ofert.';return}
     if(mb==='remove'){files.splice(Number(i),1);changed();renderFiles();return}
     if(mb==='attached'){
@@ -1018,6 +1048,11 @@ const CrmMailbox=(()=>{
    }
    if(cmd==='createClient')return fromMessage()
    if(cmd==='linked'&&selection?.links?.includes(b.dataset.card))return openClient(b.dataset.card,'Korespondencja')
+   if(cmd==='confirmAgreement'&&selection){
+    const row=selection.activities?.find(r=>r.id===b.dataset.activity&&r.direction==='received')
+    if(row)return openClient(row.client_id,'Dokumenty',{...row,thread:mail.thread||''})
+    return
+   }
    if(cmd==='bind'&&selection){
     const area=get('.mb-binding')
     if(!area.hidden){area.hidden=true;return}
@@ -1037,6 +1072,9 @@ const CrmMailbox=(()=>{
      if(live(n)){
       selection.bound=id;selection.links=[...new Set([...selection.links,id])]
       get('.mb-binding').hidden=true;drawLinked();tell('Zapisano powiązanie · '+c.name)
+      if(db.mailLinks)db.mailLinks(box,folder,selection.ref,mail.messageId).then(rows=>{
+       if(live(n)&&selection){selection.activities=rows;drawLinked()}
+      }).catch(()=>{})
      }
     }catch(e){if(live(n))tell(explain(e),true)}finally{if(live(n))busy(false)}
     return
