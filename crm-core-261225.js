@@ -5395,6 +5395,7 @@ function offerMail(a,note,esc,contact={},options={}){
     'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
   const html=layout.frame(
    body+
+   (options.owsDate?block('W załączniku znajdą Państwo również <b>Ogólne Warunki Sprzedaży 4Climat</b> z '+esc(options.owsDate)+' r.','padding:5px 12px 14px;font-size:13px;line-height:20px;color:#496478','data-section="terms"'):'')+
    (options.sign?block(options.sign,'padding:0 12px 16px','data-section="signature"'):block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card)
   )
   return {html,images,sender:signature.name,missing,pending,needs,warnings}
@@ -5715,7 +5716,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  <label>Adres autora oferty<input name="authorEmail" type="email" required maxlength="120" value="${esc(person.email)}" ${person.fallback?'':'readonly'}></label>
  <p>${esc(person.phone)}</p></details>
  ${materials?'<fieldset><legend>Karty i broszury</legend><div data-mail-materials></div></fieldset>':''}
- <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><label>Dodaj PDF, OWS lub kartę produktu<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
+ <fieldset><legend>Załączniki</legend><p role="status" data-pdf></p><div data-files aria-live="polite"></div><div role="status" data-terms hidden></div><label>Dodaj kartę produktu lub inny plik<input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx,.txt,.csv,.webp,.odt,.ods" data-group="Plik"></label></fieldset>
  </div><div class="mail-preview"><h3>Podgląd wiadomości</h3><p data-preview-help></p>
  <div class="cx-buttons"><button type="button" data-format="bold"><b>Pogrub</b></button><button type="button" data-format="italic"><i>Kursywa</i></button><button type="button" data-format="undo">Cofnij</button><button type="button" data-restore>Przywróć wstęp</button><button type="button" aria-pressed="false" data-phone>Widok telefonu</button></div>
  <div data-mail></div></div></div>
@@ -5752,7 +5753,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  }
  if(warnings.length)form.querySelector('.mail-grid').insertAdjacentHTML('beforebegin','<div class="of-warning">'+esc(warnings.join(' '))+'</div>')
  const editor=form.querySelector('[data-mail]'),full=form.querySelector('[data-full-mail]')
- const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,crops,catalog,picks,segments,second,full:full.checked,sign:extras.sign?.(job.value.trim())})
+ const generate=()=>offerMail(a,introText(),esc,{...person,email:authorEmail.value.trim(),role:job.value.trim()},{photos,overrides,crops,catalog,picks,segments,second,full:full.checked,owsDate:CrmDocuments.terms.stamp,sign:extras.sign?.(job.value.trim())})
  const chooser=form.querySelector('[data-second]'),variants=form.querySelector('[data-variants]')
  const firstSubject=fields.subject.value,info=form.querySelector('[data-pair-info]'),singleHint=info.textContent
  const subjectText=()=>second?(mailComparison(records()).title+' · 4Climat · '+a.title+' / '+second.title).slice(0,399):firstSubject
@@ -5838,6 +5839,32 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
  const inlineBytes=images=>images.reduce((n,img)=>n+Math.ceil(img.src.split(',')[1].length*0.75),0)
  const pdfStatus=form.querySelector('[data-pdf]')
  const pdfNotes=new Map()
+ const terms=CrmDocuments.terms,termsStatus=form.querySelector('[data-terms]')
+ let loadingTerms
+ const hasTerms=()=>files.some(x=>x.ows)
+ function attachTerms(){
+  if(hasTerms())return Promise.resolve(true)
+  if(loadingTerms)return loadingTerms
+  termsStatus.hidden=false
+  termsStatus.textContent='Dołączam Ogólne Warunki Sprzedaży…'
+  loadingTerms=terms.load(a.client_id).then(file=>{
+   if(!alive())return false
+   files.push({group:'OWS · '+terms.stamp+' · dołączane automatycznie',file,ows:true})
+   termsStatus.hidden=true
+   termsStatus.textContent=''
+   return true
+  }).catch(()=>{
+   if(alive()){
+    termsStatus.innerHTML='Brakuje wymaganych OWS. Sprawdź połączenie. <button type="button" data-retry-ows>Pobierz ponownie</button>'
+    termsStatus.querySelector('button').onclick=async()=>{
+     if(form.inert||generating)return
+     if(await attachTerms()){error.textContent='';renderFiles()}
+    }
+   }
+   return false
+  }).finally(()=>{loadingTerms=null})
+  return loadingTerms
+ }
  const missingOffers=()=>records().filter(r=>!files.some(x=>x.offer===r))
  function renderFiles(){
   const total=files.reduce((n,x)=>n+x.file.size,0)+inlineBytes(generate().images)
@@ -5848,11 +5875,11 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    pdfStatus.textContent=missing.length?'Brakuje PDF dla '+missing.map(r=>r.title).join(', ')+'. '+notes.join(' ')+' Dodaj właściwy PDF i przypisz go do oferty.':
     (second?'Dołączono obie oferty. Sprawdź oba pliki PDF.':'Oferta dołączona. Przed wysłaniem sprawdź podgląd.')+' '+notes.join(' ')
   }
-  list.innerHTML=files.map(({group,file,offer,manual,doc},i)=>{
+  list.innerHTML=files.map(({group,file,offer,manual,doc,ows},i)=>{
    const label=offer?(manual?'Oferta PDF · ręcznie':'Oferta PDF')+(second?' · '+offer.title:''):group
    const assign=group==='PDF'&&!offer&&!generating?missing.map(r=>'<button type="button" data-primary="'+i+'" data-for-offer="'+records().indexOf(r)+'">'+(second?'Przypisz do '+esc(r.title):'Ustaw jako ofertę')+'</button>').join(''):''
    return '<div class="mail-file"><div style="flex:1;overflow-wrap:anywhere"><b>'+esc(label)+'</b><br>'+esc(file.name)+' · '+Math.ceil(file.size/1024)+' KB</div>'+assign+
-    (doc||offer||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+'<button type="button" data-remove="'+i+'">Usuń</button></div>'
+    (ows||doc||offer||group==='PDF'?'<button type="button" data-openpdf="'+i+'">Podgląd PDF</button>':'')+(ows?'':'<button type="button" data-remove="'+i+'">Usuń</button>')+'</div>'
   }).join('')+'<p>Załączniki i zdjęcia w treści · '+(total/1048576).toFixed(2)+' / 15 MB</p>'
   list.querySelectorAll('[data-primary]').forEach(btn=>btn.onclick=async()=>{
    const selected=files[+btn.dataset.primary],record=records()[+btn.dataset.forOffer]
@@ -5878,6 +5905,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   const next=files.slice()
   for(const file of added){
    if(!file.size||!file.name.match(/\.(pdf|jpg|jpeg|png|docx|xlsx|pptx|txt|csv|webp|odt|ods)$/i)||/[\x00-\x1f\u202e]/.test(file.name)){error.textContent='Niedozwolony format lub pusty plik. '+file.name;return}
+   if(terms.matches(file.name)){error.textContent='OWS są dołączane automatycznie. Nie dodawaj drugiego egzemplarza.';return}
    if(next.some(x=>x.file.name.toLowerCase()===file.name.toLowerCase())){error.textContent='Plik o tej nazwie jest już na liście. '+file.name;return}
    next.push({group:file.name.split('.').pop().toUpperCase(),file})
   }
@@ -5896,8 +5924,18 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   form.inert=true
   error.textContent=''
   try{
+   if(!hasTerms()){
+    if(!await attachTerms()){error.textContent='Nie można przygotować oferty bez pliku OWS.';return}
+    if(!alive())return
+    renderFiles()
+   }
    content=edited()
    const snapshot=files.slice(),attachments=[]
+   const required=snapshot.find(x=>x.ows)
+   if(!required||snapshot.filter(x=>x.ows||terms.matches(x.file.name)).length!==1){error.textContent='Sprawdź, czy oferta zawiera jeden plik OWS.';return}
+   for(const x of snapshot)if(x!==required&&await terms.duplicate(required.file,x.file)){
+    error.textContent='Plik „'+x.file.name+'” jest kopią OWS. Usuń go i spróbuj ponownie.';return
+   }
    const size=snapshot.reduce((n,x)=>n+x.file.size,0)+inlineBytes(content.images)
    if(size>limit){error.textContent='Załączniki i zdjęcia przekraczają łącznie 15 MB. Usuń dodatkowe pliki lub zmniejsz załączony PDF.';return}
    const direct=extras.direct&&e.submitter?.hasAttribute('data-direct'),incrm=extras.openMail&&e.submitter?.hasAttribute('data-incrm')
@@ -5918,7 +5956,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
    const anchor=document.createElement('a')
    if(incrm||direct){
     const from=senders.find(t=>t.box===fields.namedItem('mailboxSender')?.value)
-    const packet={to,subject,clientId:a.client_id,html:content.html,text:editor.innerText,files:snapshot.map(x=>({name:x.file.name,file:x.file,offer:x.offer?.id}))}
+    const packet={to,subject,clientId:a.client_id,html:content.html,text:editor.innerText,files:snapshot.map(x=>({name:x.file.name,file:x.file,offer:x.offer?.id,ows:x.ows}))}
     if(incrm){dlg.close();extras.openMail(packet,from?.box);return}
     if(!from){error.textContent='Wybierz aktywną skrzynkę nadawczą.';return}
     const note=['Wysłać ofertę?', 'Od: '+from.user,'Do: '+to,'Klient: '+extras.clientName,
@@ -5976,6 +6014,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
   refreshDocs=CrmMaterials.panel(target,materials,esc,{
    offer:second?{variants:records().flatMap(r=>r.quote.variants)}:q,busy:()=>generating,has,allowed,
    attach(d,file){
+    if(terms.matches(file.name)){error.textContent='OWS są już dołączane automatycznie.';return}
     if(files.some(x=>x.file.name.toLowerCase()===file.name.toLowerCase())){error.textContent='Plik o tej nazwie jest już na liście.';return}
     files.push({group:CrmMaterials.names[d.kind],doc:d.id,file})
     renderFiles()
@@ -6094,7 +6133,7 @@ function composeQuote(dlg,a,esc,components=[],advisor=a.quote.author,differences
     photos.set(url,data)
    }catch{photos.set(url,'')}
   }))
-  await Promise.all([photoTask,record&&attachOffer(record)])
+  await Promise.all([photoTask,record&&attachOffer(record),attachTerms()])
   if(!alive())return
   if(pending.size)generate()
   const imagesToTrim=[...crops].filter(([,v])=>!v).map(([src])=>src)

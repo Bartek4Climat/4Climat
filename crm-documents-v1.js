@@ -38,11 +38,43 @@ function zip(files){
  return result;
 }
 
+ function brandWord(files,m){
+  const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+  const rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const drawing='http://schemas.openxmlformats.org/drawingml/2006/'
+  const types='application/vnd.openxmlformats-officedocument.wordprocessingml.'
+  const doc='word/document.xml',rels='word/_rels/document.xml.rels'
+  const margins=files[doc].match(/<w:pgMar [^>]+>/)?.[0]
+  if(!margins||!files[rels]||!files['word/footer1.xml']||!files[doc].includes('<w:sectPr>'))return
+  const side=k=>Number(margins.match(new RegExp('w:'+k+'="(\\d+)"'))?.[1]||1130)
+  const width=11906-side('left')-side('right')
+  files[doc]=files[doc].replace('<w:sectPr>','<w:sectPr><w:headerReference w:type="default" r:id="rIdBrand"/>')
+   .replace(margins,margins.replace(/w:top="\d+"/,'w:top="1470"').replace(/w:header="\d+"/,'w:header="175"'))
+   .replace(/w:val="(?:116E70|0D6669)"/g,'w:val="007C78"').replace(/w:val="(?:182D43|1C2C41|152C42|193047)"/g,'w:val="12334A"')
+  files['[Content_Types].xml']=files['[Content_Types].xml'].replace('</Types>','<Override PartName="/word/header1.xml" ContentType="'+types+'header+xml"/><Override PartName="/word/media/brand.jpg" ContentType="image/jpeg"/></Types>')
+  files[rels]=files[rels].replace('</Relationships>','<Relationship Id="rIdBrand" Type="'+rel+'/header" Target="header1.xml"/></Relationships>')
+  files['word/_rels/header1.xml.rels']='<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdLogo" Type="'+rel+'/image" Target="media/brand.jpg"/></Relationships>'
+  files['word/media/brand.jpg']=bin(quoteAssets['logo.jpg'].split(',')[1])
+  const run=(s,size,color)=>'<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:b/><w:color w:val="'+color+'"/><w:sz w:val="'+size+'"/></w:rPr><w:t xml:space="preserve">'+escapeXML(s)+'</w:t></w:r>'
+  const p=(s,right=false)=>'<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>'+(right?'<w:jc w:val="right"/>':'')+'</w:pPr>'+s+'</w:p>'
+  const cell=(n,s)=>'<w:tc><w:tcPr><w:tcW w:w="'+n+'" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>'+s+'</w:tc>'
+  const logo='<w:r><w:drawing><wp:inline><wp:extent cx="1104900" cy="618744"/><wp:docPr id="952" name="4Climat"/><a:graphic><a:graphicData uri="'+drawing+'picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="brand.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1104900" cy="618744"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+  const info=p(run(names[m.kind],25,'112E46'),true)+p(run((m.number||date(m.issued))+'   /   wersja '+m.revision,18,'007C78'),true)
+  files['word/header1.xml']='<w:hdr xmlns:w="'+w+'" xmlns:r="'+rel+'" xmlns:wp="'+drawing+'wordprocessingDrawing" xmlns:a="'+drawing+'main" xmlns:pic="'+drawing+'picture">'+
+   '<w:tbl><w:tblPr><w:tblW w:w="'+width+'" w:type="dxa"/><w:tblBorders><w:top w:val="single" w:sz="18" w:color="007C78"/><w:bottom w:val="single" w:sz="6" w:color="D4E1E9"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>'+
+   '<w:tblGrid><w:gridCol w:w="2200"/><w:gridCol w:w="'+(width-2200)+'"/></w:tblGrid><w:tr>'+cell(2200,p(logo))+cell(width-2200,info)+'</w:tr></w:tbl>'+
+   '<w:p><w:pPr><w:spacing w:after="0" w:line="30" w:lineRule="exact"/></w:pPr></w:p></w:hdr>'
+  const foot=s=>run(s,16,'496478')
+  const field=s=>'<w:fldSimple w:instr="'+s+'">'+foot('1')+'</w:fldSimple>'
+  files['word/footer1.xml']='<w:ftr xmlns:w="'+w+'"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="6" w:space="6" w:color="D4E1E9"/></w:pBdr><w:tabs><w:tab w:val="right" w:pos="'+width+'"/></w:tabs><w:spacing w:before="0" w:after="0"/></w:pPr>'+
+   foot('4Climat    /    kontakt@4climat.pl    /    www.4climat.pl')+'<w:r><w:tab/></w:r>'+foot('Strona ')+field('PAGE')+foot(' z ')+field('NUMPAGES')+'</w:p></w:ftr>'
+ }
  async function word(template,m){
   const data=new Blob([bin(template.word)]).stream().pipeThrough(new DecompressionStream('gzip'))
   const files=await new Response(data).json(),key='word/document.xml'
   const {v,rows}=m.payload
   files[key]=files[key].replace(/<!--BEGIN_ROWS-->([\s\S]*?)<!--END_ROWS-->|{{(\w+)}}/g,(_,row,k)=>row?rows.map(r=>fill(row,r,escapeXML)).join(''):escapeXML(v[k]))
+  brandWord(files,m)
   return zip(files)
  }
  function makePdf(blocks,m,logo){
@@ -134,15 +166,22 @@ function zip(files){
    }
    const title=kind==='title',h=kind==='head',detail=kind==='detail',sub=kind==='sub'
    const b=title||h?1:0,sz=title?14:h?11.2:detail?10.3:m.kind===0?9.25:9.75,left=sub?17:0,step=sz+(m.kind===0?2.15:3.1)
-   const lines=wrap(value,A-left,sz,b),height=step*lines.length
+   const label=detail&&value.match(/^([^:\n]{1,125}:)\s+/)
+   const lines=wrap(label?value.slice(label[0].length):value,A-left,sz,b),height=step*lines.length+(label?15:0)
+   if(label){
+    const labels=wrap(label[1],A,10.3,1)
+    need(labels.length*14+Math.min(height,94)+(blocks[i+1]?.[0]==='sign'&&height<105?72:0))
+    for(const line of labels){text(line,L,y,10.3,1,accent);y+=14}
+    y+=1
+   }
    if(title||h){need(height+53);if(y>80)y+=5}
-   if(height<105)need(height+(blocks[i+1]?.[0]==='sign'?72:0))
+   if(height<105)need(height-(label?15:0)+(blocks[i+1]?.[0]==='sign'?72:0))
    else need(step*2)
    for(let j=0;j<lines.length;j++){
     need(step*(j===lines.length-2?2:1))
     text(lines[j],L+left,y,sz,b,h?accent:ink);y+=step
    }
-   y+=detail?11:title?10:h?6:m.kind===0?2.6:3.8
+   y+=detail?9:title?10:h?6:m.kind===0?2.6:3.8
   }
   pages.forEach((ops,i)=>{
    commands=ops
@@ -246,15 +285,41 @@ function zip(files){
   }
   return {rows,gross:total.gross,variant:variant.name||'Wariant '+(a.accepted_variant+1),types:variant.systems.map(s=>s.type),devices:devices.join('\n'),service:[...new Set(service)].join('\n'),travel:travel.join('\n')}
  }
+ function paperLine(kind,html){
+  if(kind==='detail')html=html.replace(/^([^:<\n]{1,125}:)(?=\s)/,'<strong>$1</strong>')
+  return '<div class="ctdoc-'+kind+'">'+html+'</div>'
+ }
  function renderPaper(blocks,esc){
   return blocks.map(([kind,s])=>{
    if(kind==='table')return '<table><thead><tr><th>Lp.</th><th>Zakres dostawy i prac</th><th>Ilość</th><th>J.m.</th></tr></thead><tbody>'+s.map(r=>'<tr>'+[r.idx,r.name,r.qty,r.unit].map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'
    if(kind==='sign')return '<div class="ctdoc-sign">'+s.split('|').map(v=>'<span>'+esc(v)+'</span>').join('')+'</div>'
-   return '<div class="ctdoc-'+kind+'">'+esc(s)+'</div>'
+   return paperLine(kind,esc(s))
   }).join('')
  }
  // A document's editor edition does not identify the OWS file sent with it.
- const ows={kind:6,edition:1,issued:'2026-12-09',file:'4Climat-OWS-2026-12-09.pdf'}
+ // The edition identifies the private PDF layout. The issue date identifies the terms.
+ const ows={kind:6,edition:2,issued:'2026-12-09',file:'4Climat-OWS-2026-12-09.pdf'}
+ const terms={
+  name:ows.file,stamp:date(ows.issued),
+  matches:name=>/(?:^|[\s._(-])(?:ows|og[oó]lne[\s._-]+warunki[\s._-]+sprzeda[zż]y)(?=[\s._)-]|$).*\.pdf$/i.test(name),
+  offer:name=>/^Oferta-4Climat-.+\.pdf$/i.test(name),
+  bytes(data){
+   const pdf=bin(data.pdf)
+   if(pdf.length!==80360||String.fromCharCode(...pdf.slice(0,5))!=='%PDF-'||!String.fromCharCode(...pdf.slice(-20)).includes('%%EOF'))throw Error('doc_ows')
+   return pdf
+  },
+  async load(id){
+   if(!id)throw Error('doc_ows')
+   const data=await request('/rest/v1/rpc/crm_client_documents','POST',{p_op:'template',p_client:id,p_input:{kind:ows.kind,edition:ows.edition}})
+   return new File([terms.bytes(data)],ows.file,{type:'application/pdf'})
+  },
+  async duplicate(file,other){
+   if(!file||!other||file.size!==other.size)return false
+   const a=new Uint8Array(await file.arrayBuffer()),b=new Uint8Array(await other.arrayBuffer())
+   return a.every((v,i)=>v===b[i])
+  }
+ }
+
  function letter(m,withOws){
   const {kind:k,payload:{v},number:n}=m
   const contract=k===3||k===4,stamp=date(m.issued)
@@ -514,7 +579,7 @@ function zip(files){
      parent=getParent()
      let h=prior?hint('Korekta • wersja '+(prior.revision+1)):select('_type','Rodzaj dokumentu',order.map(i=>[i,names[i]]),k)+chooseJob()
      if(!x)return h+hint('Wybierz inwestycję przypisaną do tej karty.')
-     if(k===6)return h+hint('Oryginalny plik OWS. Sprawdź wersję dołączoną do oferty.')
+     if(k===6)return h+hint('OWS z '+terms.stamp+' r. Ten PDF jest automatycznie dołączany do każdej oferty.')
      h+=sourceFields()
      if(k===3||k===4)h+=hint('Data umowy • '+date(f.issued)+'  /  '+(prior?'Numer zostaje bez zmian.':'Numer z inicjałami doradcy zostanie nadany przy zapisie.'))+select('channel','Potwierdzenie',[['email','E-mail ze zgodą lub skanem'],['paper','Podpis na papierze']])
      else h+=field('issued','Data dokumentu','date')
@@ -546,7 +611,7 @@ function zip(files){
      if(!x||!template){preview=null;view.innerHTML=hint('Wybierz inwestycję, aby zobaczyć dokument.');actions.innerHTML='';return}
      if(k===6){
       preview={kind:ows.kind,issued:ows.issued,edition:ows.edition,revision:1,payload:{v:{}}}
-      pdfData=bin(template.pdf);buttons();showPdf();return
+      pdfData=terms.bytes(template);buttons();showPdf();return
      }
      refreshData()
      buttons();showPaper()
@@ -629,13 +694,16 @@ function zip(files){
       const html=str.split(/{{(\w+)}}/g).map((part,i)=>i%2?fragment(part):esc(part)).join('')
       if(!html)return ''
       const payment=a&&k===3&&str.includes('{{payment3}}')?depositControl(true):''
-      return payment+'<div class="ctdoc-'+kind+'">'+html+'</div>'
+      return payment+paperLine(kind,html)
      }).join('')
     }
     function showPaper(){
      const top=record?'WERSJA '+record.revision:'EDYCJA NA ŻYWO'
      const note=record?'':'<div class="ctdoc-tools"><span>'+(k===3?'Kliknij pole, pozycję w tabeli lub akapit, żeby zmienić treść.':'Kliknij wyróżnione pole lub akapit, żeby zmienić treść.')+'</span>'+(k===3||Object.keys(template.editable).length?action('resetText','Przywróć treść'):'')+'</div>'
-     view.innerHTML='<div class="ctdoc-sheet"><div class="ctdoc-cap">4CLIMAT &nbsp; / &nbsp; '+top+'</div>'+note+(record?renderPaper(blocks,esc):editablePaper())+'</div>'
+     const meta=[preview.number||date(preview.issued),top].filter(Boolean).join('   /   ')
+     const brand='<div class="ctdoc-cap"><img alt="4Climat" src="'+quoteAssets['logo.jpg']+'"><div><strong>'+esc(names[k])+'</strong><span>'+esc(meta)+'</span></div></div>'
+     view.innerHTML='<div class="ctdoc-sheet">'+brand+note+(record?renderPaper(blocks,esc):editablePaper())+
+      '<div class="ctdoc-sheet-foot">4Climat &nbsp; / &nbsp; kontakt@4climat.pl &nbsp; / &nbsp; www.4climat.pl</div></div>'
      syncDeposit()
     }
     function editText(el){
@@ -848,8 +916,7 @@ function zip(files){
     async function owsAttachment(){
      try{
       const data=await tpl(ows.kind,ows.edition)
-      const pdf=bin(data.pdf)
-      if(String.fromCharCode(...pdf.slice(0,5))!=='%PDF-')throw Error('doc_ows')
+      const pdf=terms.bytes(data)
       return {name:ows.file,file:new Blob([pdf],{type:'application/pdf'})}
      }catch(e){
       if(e.message==='doc_access')throw e
@@ -1013,5 +1080,5 @@ function zip(files){
   reload()
  }
  const deliveryError=e=>errors[e.message]||'Nie udało się sprawdzić umowy. Wiadomość nie została wysłana. Sprawdź połączenie i spróbuj ponownie.'
- return {mount,agreementFile,prepareDelivery,deliveryError}
+ return {mount,agreementFile,prepareDelivery,deliveryError,terms}
 })()

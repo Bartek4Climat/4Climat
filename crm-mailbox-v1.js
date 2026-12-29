@@ -212,6 +212,8 @@ const CrmMailbox=(()=>{
  async function sendOffer(db,packet,account,id){
   const {html,outgoing,text}=prepareHtml(packet.html)
   const {to,subject,clientId,files}=packet
+  const attached=files.filter(f=>CrmDocuments.terms.matches(f.name))
+  if(attached.length!==1||!attached[0].ows||!attached[0].file?.size)throw Error('file')
   const crm={targets:[{id:clientId,recipient:to,manual:true}],offers:offerLinks(files)}
   const data=await Promise.all(files.map(async f=>({name:f.name,data:await dataOf(f.file)})))
   const r=await db.mailbox({op:'deliver',mode:'new',box:account.box,folder:'inbox',to:[to],subject,text:packet.text?.trim()||text,html,files:[...data,...outgoing],id,crm})
@@ -625,7 +627,7 @@ const CrmMailbox=(()=>{
    const text=esc(m?.text||'').replaceAll('\n','<br>')
    const blankBody='<div><br></div>'
    const quoted=respond||forward?`${blankBody}${signature}<div><br></div><blockquote><b>${esc(stamp(m.date,true))} · ${esc(addresses(m.from))}</b><br>${esc(m.subject)}<br><br>${sanitized?.html||text}</blockquote>`:mode==='new'&&!packet?.html?blankBody+signature:sanitized?.html||text||blankBody
-   const files=packet?.files?.map(x=>({name:x.name,size:x.file.size,blob:x.file,offer:x.offer}))||
+   const files=packet?.files?.map(x=>({name:x.name,size:x.file.size,blob:x.file,offer:x.offer,ows:x.ows}))||
     (original?m.attachments.filter(f=>!f.inline||!sanitized?.embedded.has(f.file)).map(f=>({...f,size:f.bytes})):[])
    composer.innerHTML=`<form class="mb-compose-form" autocomplete="off">
     <div class="mb-preview-head"><b>${title}</b>${tool('max','Zmień rozmiar','expand')}${tool('cancel','Zamknij edytor','close')}</div>
@@ -691,13 +693,20 @@ const CrmMailbox=(()=>{
    fields.to.oninput=displayMatch;displayMatch()
    let ready=false,id=crypto.randomUUID(),draftId=crypto.randomUUID(),revision=0
    const changed=()=>{dirty=true;revision++;id=crypto.randomUUID();draftId=crypto.randomUUID()}
+   const terms=CrmDocuments.terms
+   const needsTerms=()=>files.some(f=>f.offer||terms.offer(f.name))
+   const lockedTerms=f=>needsTerms()&&f?.name===terms.name&&files.filter(row=>row.name===terms.name).length===1
    const renderFiles=()=>{
-    form.querySelector('.mb-added').innerHTML=files.map((f,i)=>`<div class="mb-chip">${btn('attached',esc(f.name),typeOf(f)==='pdf'?'pdf':'file','','data-i="'+i+'"')}${tool('remove','Usuń załącznik','close','data-i="'+i+'"')}</div>`).join('')
-    note.textContent=(sender()?.box==='shared'?'Szkic widoczny dla zespołu':'Szkic prywatny')+' · '+bytes(files.reduce((n,f)=>n+f.size,0))+' / 15 MB'
+    form.querySelector('.mb-added').innerHTML=files.map((f,i)=>`<div class="mb-chip">${btn('attached',esc(f.name),typeOf(f)==='pdf'?'pdf':'file','','data-i="'+i+'"')}${lockedTerms(f)?'':tool('remove','Usuń załącznik','close','data-i="'+i+'"')}</div>`).join('')
+    note.textContent=(sender()?.box==='shared'?'Szkic widoczny dla zespołu':'Szkic prywatny')+' · '+bytes(files.reduce((n,f)=>n+f.size,0))+' / 15 MB'+
+     (needsTerms()?(files.some(lockedTerms)?' · OWS z '+terms.stamp:' · OWS zostaną dołączone automatycznie'):'')
    }
    const sourceFile=async f=>f.blob||(f.preview?new Blob([rawBytes(f.preview)],{type:'application/pdf'}):null)||db.mailbox({op:'attachment',box:baseBox,folder:baseFolder,...src,file:f.file})
    const addFiles=list=>{
     const added=Array.from(list).map(f=>({name:f.name,size:f.size,blob:f}))
+    if((needsTerms()||added.some(f=>terms.offer(f.name)))&&added.some(f=>terms.matches(f.name))){
+     err.textContent='Do oferty CRM dołącza OWS automatycznie. Pomiń ten plik.';return
+    }
     if(added.some(f=>!f.size||!/\.(pdf|jpg|jpeg|png|gif|webp|docx|xlsx|pptx|odt|ods|zip|txt|csv|ics)$/i.test(f.name))||
      [...files,...added].reduce((n,f)=>n+f.size,0)>15728640){err.textContent=explanations.file;return}
     files.push(...added);changed();renderFiles();err.textContent=''
@@ -791,8 +800,28 @@ const CrmMailbox=(()=>{
     if(!draft&&fixed&&(offers.length!==packet.files.filter(f=>f.offer).length||targets[0]?.id!==packet.clientId)){
      err.textContent='Brakuje PDF oferty lub jej karty. Otwórz ponownie ofertę przed wysyłką.';return
     }
+    if(needsTerms()){
+     const existing=files.filter(f=>terms.matches(f.name))
+     if(existing.length>1||existing.some(f=>f.name!==terms.name)){
+      err.textContent='Usuń dodatkowy plik OWS. CRM dołączy właściwą wersję do oferty.';return
+     }
+     if(!existing[0]?.ows){
+      const clientId=packet?.clientId||targets[0]?.id
+      if(!clientId){err.textContent='Wybierz kartę klienta, aby dołączyć OWS do oferty.';return}
+      sending=true;form.inert=true;err.textContent='Dołączam OWS do oferty…'
+      try{
+       const file=await terms.load(clientId)
+       if(!el.isConnected||!composer.open)return
+       const item={name:file.name,size:file.size,blob:file,ows:true}
+       if(existing.length)files[files.indexOf(existing[0])]=item
+       else files.push(item)
+       changed();renderFiles();err.textContent=''
+      }catch{err.textContent='Nie udało się dołączyć OWS. Sprawdź połączenie i spróbuj ponownie.';return}
+      finally{sending=false;form.inert=false}
+     }
+    }
     const crm={targets,offers}
-    const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length,packet?.contract?'Umowa '+packet.contract.number+' · wersja '+packet.contract.revision:'',matchNote.textContent,offers.length?'Oznacz oferty jako wysłane: '+offers.length:''].filter(Boolean).join('\n')
+    const summary=['Od: '+from.user,'Do: '+to.join(', '),cc.length?'DW: '+cc.join(', '):'',bcc.length?'UDW: '+bcc.join(', '):'','Temat: '+subject,'Załączniki: '+files.length+(needsTerms()?' (w tym OWS z '+terms.stamp+')':''),packet?.contract?'Umowa '+packet.contract.number+' · wersja '+packet.contract.revision:'',matchNote.textContent,offers.length?'Oznacz oferty jako wysłane: '+offers.length:''].filter(Boolean).join('\n')
     if(!draft&&!await CrmDialog.ask('Wysłać wiadomość?\n\n'+summary))return
     if(draft&&from.box==='shared'&&!await CrmDialog.ask('Zapisać w Szkicach konta kontakt@4climat.pl? Treść, załączniki oraz adresaci będą dostępni dla całego zespołu.'))return
     let submitted=false
@@ -803,6 +832,12 @@ const CrmMailbox=(()=>{
      const attachments=[]
      for(const f of files)attachments.push({name:f.name,data:f.preview||await dataOf(await sourceFile(f))})
      if(!el.isConnected||!composer.open)return
+     if(needsTerms()){
+      const required=attachments.find(f=>f.name===terms.name)
+      if(!required||attachments.some(f=>f!==required&&f.data===required.data)){
+       err.textContent='Do oferty wymagany jest jeden plik OWS. Usuń dodatkową kopię.';return
+      }
+     }
      let agreement=null
      if(!draft&&db.team&&typeof CrmDocuments!=='undefined'&&(packet?.contract||mode!=='forward'&&targets.length&&files.some(f=>CrmDocuments.agreementFile(f.name)))){
       err.textContent='Sprawdzam wersję umowy…'
@@ -857,6 +892,7 @@ const CrmMailbox=(()=>{
     if(mb==='cc'){const node=get('.mb-cc');node.hidden=!node.hidden;return}
     if(mb==='addFile')return fields.attachments.click()
     if(mb==='remove'&&packet?.contract&&files[+i]?.blob===packet.files[0].file){err.textContent='PDF należy do umowy. Zmień go na karcie klienta.';return}
+    if(mb==='remove'&&lockedTerms(files[+i])){err.textContent='OWS są wymagane przy wysyłaniu oferty.';return}
     if(mb==='remove'&&files[+i]?.offer){err.textContent='PDF należy do oferty. Zmień go w kreatorze ofert.';return}
     if(mb==='remove'){files.splice(Number(i),1);changed();renderFiles();return}
     if(mb==='attached'){
