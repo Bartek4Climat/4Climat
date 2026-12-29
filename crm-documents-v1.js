@@ -225,7 +225,8 @@ function zip(files){
  }
 
  function selected(db,c,x){
-  return db.actions.filter(a=>a.client_id===c.id&&a.investment_id===x.id&&Number.isInteger(a.accepted_variant)&&a.quote?.variants?.[a.accepted_variant]&&!a.quote.demo)
+  return db.actions.filter(a=>a.client_id===c.id&&a.investment_id===x.id&&Number.isInteger(a.accepted_variant)&&a.quote?.variants?.[a.accepted_variant]&&!a.quote.demo&&
+   (typeof readableVariant!=='function'||readableVariant(a.quote.variants[a.accepted_variant])))
  }
  function lineDescription(base,code,location){
   const tidy=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
@@ -272,6 +273,8 @@ function zip(files){
   const variant=a.quote.variants[a.accepted_variant],total=Quote.total(variant,a.quote.vat)
   const rows=[],devices=[],service=[],travel=[]
   for(const s of variant.systems){
+   const multiService=s.multiService??s.items.find(t=>t.multi?.out)?.multi?.service
+   if(multiService?.trim())service.push(multiService.trim())
    for(const r of Quote.rows(s)){
     const base=Quote.lineName(r),code=r.multi?.kod||r.pump?.kod||r.vent?.code||r.code||r.card?.specs?.kit_code||r.card?.kod
     const name=lineDescription(base,code,r.multi?.room||s.label)
@@ -279,7 +282,8 @@ function zip(files){
     if(!base||!Number.isFinite(r.amount)||!Number.isFinite(+r.qty))throw Error('doc_offer')
     rows.push({idx:String(rows.length+1),name,qty,unit})
     if(r.device||r.component)devices.push(name+' · '+qty+' '+unit)
-    if(r.card?.service)service.push(r.card.service)
+    const term=r.card?.service||r.pump?.service
+    if(term?.trim())service.push(term.trim())
     if(/(^|\s)(dojazd|przejazd)\w*/i.test(name)&&r.amount)travel.push(name+' — '+money(r.amount+Math.round(r.amount*a.quote.vat/100))+' zł brutto w cenie łącznej')
    }
   }
@@ -557,12 +561,21 @@ function zip(files){
        representative:db.advisor,mode:'regular',fee:'',months:'',anr:String(count+1),devices:devices||src.devices,
        end:k===2&&installed.length===1?installed[0]:'',scope:src.rows.map(r=>r.name+' • '+r.qty+' '+r.unit).join('\n'),maintenance:src.service||''}
     }
+    function scopeNotice(){
+     if(k!==3||!a)return ''
+     const systems=a.quote.variants[a.accepted_variant].systems
+     if(!systems.some(s=>s.rate===7))return ''
+     return systems.every(s=>s.rate===7)?
+      'Oferta obejmuje wyłącznie dostawę bez montażu. Przed zapisem sprawdź, czy umowa montażowa jest właściwa.':
+      'Część systemów wyceniono bez montażu. Sprawdź, czy treść umowy określa zakres prac dla każdego systemu.'
+    }
     function sourceFields(){
      const available=selected(db,c,x)
      let html=''
      if(available.length>1&&[1,2,3].includes(k))html+=select('_offer','Zaakceptowana oferta',[['','Wybierz ofertę'],...available.map(a=>[a.id,a.title])],offerKey)
      if(a&&[1,2,3].includes(k)){
       html+=hint(a.title+' • '+src.variant+' • '+money(src.gross)+' zł brutto')
+      if(scopeNotice())html+='<div class="ctdoc-warn">'+esc(scopeNotice())+'</div>'
       const diff=offerDifferences(a.quote,c,x)
       if(diff.length)html+='<div class="ctdoc-warn">Od wystawienia oferty zmieniły się dane. Sprawdź pola przed zapisem. '+esc(diff.map(d=>d.label).join(', '))+'</div>'
      }
@@ -578,8 +591,8 @@ function zip(files){
     function inputs(){
      parent=getParent()
      let h=prior?hint('Korekta • wersja '+(prior.revision+1)):select('_type','Rodzaj dokumentu',order.map(i=>[i,names[i]]),k)+chooseJob()
-     if(!x)return h+hint('Wybierz inwestycję przypisaną do tej karty.')
      if(k===6)return h+hint('OWS z '+terms.stamp+' r. Ten PDF jest automatycznie dołączany do każdej oferty.')
+     if(!x)return h+hint('Wybierz inwestycję przypisaną do tej karty.')
      h+=sourceFields()
      if(k===3||k===4)h+=hint('Data umowy • '+date(f.issued)+'  /  '+(prior?'Numer zostaje bez zmian.':'Numer z inicjałami doradcy zostanie nadany przy zapisie.'))+select('channel','Potwierdzenie',[['email','E-mail ze zgodą lub skanem'],['paper','Podpis na papierze']])
      else h+=field('issued','Data dokumentu','date')
@@ -608,7 +621,7 @@ function zip(files){
     }
     function previewDoc(){
      cleanPdf();warn.textContent=''
-     if(!x||!template){preview=null;view.innerHTML=hint('Wybierz inwestycję, aby zobaczyć dokument.');actions.innerHTML='';return}
+     if((k!==6&&!x)||!template){preview=null;view.innerHTML=hint('Wybierz inwestycję, aby zobaczyć dokument.');actions.innerHTML='';return}
      if(k===6){
       preview={kind:ows.kind,issued:ows.issued,edition:ows.edition,revision:1,payload:{v:{}}}
       pdfData=terms.bytes(template);buttons();showPdf();return
@@ -768,7 +781,7 @@ function zip(files){
      if(!valid()||n!==token)return
      template=t
      if(record){savedPanel();return}
-     if(!keep)f=x?defaults():{}
+     if(!keep)f=x&&k!==6?defaults():{}
      formPanel()
     }
     async function save(){
@@ -777,7 +790,7 @@ function zip(files){
      bytes()
      const contract=[3,4].includes(k)
      const changed=k===3&&Object.keys(f.rowEdits||{}).length
-     const remind=changed?'Zmiany w tabeli nie zmieniają ceny z oferty. ':''
+     const remind=(scopeNotice()?scopeNotice()+' ':'')+(changed?'Zmiany w tabeli nie zmieniają ceny z oferty. ':'')
      if(!await CrmDialog.ask(remind+(prior?'Zapisać nową wersję? Poprzednia pozostanie w rejestrze.':contract?'Zapisać umowę i nadać kolejny numer w tym miesiącu? Sprawdź dane, zakres i kwoty przed zatwierdzeniem.':'Zapisać ten dokument na karcie klienta?'))||!valid())return
      const linked=useQuote()?a:null
      const input={id:intent,kind:k,edition:2,job:x.id,clientRevision:c.revision,jobRevision:x.revision,issued:f.issued,
@@ -809,16 +822,20 @@ function zip(files){
       choice.innerHTML=opt([['','Wpis ręczny'],...replies.map(r=>[r.id,display(r)])],key)
       choice.value=key
      }
+     const manual={email:{},paper:{}}
+     let previous=''
      function adjust(){
+      if(previous&&!linkedReply)manual[previous]={received:received.value,out:out.value}
       const paper=methodsEl.value==='paper'
+      previous=paper?'paper':'email'
       linkedReply=paper?null:replies.find(r=>r.id===choice.value)||null
       q('[data-dispatch]').hidden=paper;q('[data-reply-section]').hidden=paper
       q('[data-ref]').hidden=!!linkedReply;received.readOnly=!!linkedReply
       out.readOnly=!!linkedReply&&recent.length>0
       warn.textContent=''
       const last=linkedReply?recent.find(t=>t.mid&&t.mid===linkedReply.thread)||recent.find(t=>Date.parse(t.at)<=Date.parse(linkedReply.occurred_at)):recent[0]
-      out.value=last?.day||''
-      received.value=linkedReply?dayInPoland(linkedReply.occurred_at):today
+      out.value=linkedReply?(last?.day||''):(manual[previous].out??last?.day??'')
+      received.value=linkedReply?dayInPoland(linkedReply.occurred_at):(manual[previous].received??today)
       detail.innerHTML=linkedReply?'<div class="ctdoc-info"><b>'+esc(linkedReply.subject||'(bez tematu)')+'</b>'+esc(when(linkedReply.occurred_at)+' • '+(linkedReply.box==='personal'?'Skrzynka imienna':'Skrzynka zespołowa'))+'</div>'+
        action('viewReply','Otwórz wiadomość',linkedReply.id)+hint('Sprawdź, czy odpowiedź zawiera zgodę na tę wersję umowy lub podpisany skan.')+
        (recent.length?'':hint('Brak zarejestrowanej wysyłki tej wersji. Podaj datę wysłania umowy.')):
@@ -946,7 +963,7 @@ function zip(files){
       const msg=mailFile(to,subject,{...content,html:mailDocument(content.html)},docs)
       download(msg,fileName(preview)+'.eml','message/rfc822')
      }else{
-      const packet={clientId:c.id,investment:x.id,to,subject,html:content.html,files}
+      const packet={clientId:c.id,investment:x?.id,to,subject,html:content.html,files}
       if([3,4].includes(k))packet.contract={id:record.id,number:record.number,revision:record.revision,name:files[0].name}
       const box=q('[data-from]').value
       reset();close();ctx.mail(packet,box)
@@ -988,6 +1005,7 @@ function zip(files){
        mailFields=letter(preview,hasOws());q('[data-subject]').value=mailFields.subject;mailPreview();reset()
       }
       if(cmd==='compose'||cmd==='eml')await compose(cmd==='eml')
+      if(cmd==='back'&&mode==='proof'&&dirty&&!await CrmDialog.ask('Wrócić do dokumentu i pominąć niezapisane potwierdzenie?'))return
       if(cmd==='back'&&mode==='mail'&&dirty&&!await CrmDialog.ask('Wrócić do dokumentu i pominąć zmiany w wiadomości?'))return
       if(cmd==='back'){reset();if(record)savedPanel();else formPanel()}
      }catch(e){if(valid())warn.textContent=explain(e)}
@@ -1014,6 +1032,7 @@ function zip(files){
 
     dlg.oninput=e=>{
      const el=e.target,key=el.dataset.f
+     if(mode==='proof'&&!locked&&el.matches('[data-proof],[data-reply]'))flag()
      if(locked||record)return
      if(el.dataset.inline){editText(el);return}
      if(el.hasAttribute('data-advance')){changeDeposit(el);return}
@@ -1024,6 +1043,7 @@ function zip(files){
     }
     dlg.onchange=async e=>{
      const el=e.target,key=el.dataset.f
+     if(mode==='proof'&&!locked&&el.matches('[data-proof],[data-reply]'))flag()
      if(el.dataset.proof==='method')q('[data-dispatch]').hidden=el.value==='paper'
      if(!key||el.tagName!=='SELECT'||locked)return
      try{

@@ -1490,7 +1490,7 @@ function caseStore(data,write){
  db.update=async(table,row,patch)=>{
    const saved=await write(table,row,patch)
    const task=row.kind==='Zadanie'||patch.kind==='Zadanie'
-   Object.assign(row,patch,(table==='investments'||table==='actions')&&saved?.id===row.id?saved:{})
+   Object.assign(row,patch,(table==='investments'||table==='actions'||table==='events')&&saved?.id===row.id?saved:{})
    if(task)window.dispatchEvent(new Event('crm-work-changed'))
  }
  return db
@@ -1537,12 +1537,18 @@ function caseLegacy(data,tasks){
  return items
 }
 
+function readableVariant(v){
+ return Array.isArray(v?.systems)&&v.systems.length>0&&v.systems.every(s=>
+  Array.isArray(s?.items)&&s.items.every(t=>t&&typeof t==='object')&&
+  (s.tariff?Array.isArray(s.tariff)&&s.tariff.length>=3:Array.isArray(Quote.rates[s.rate])))
+}
 function installationData(db,x){
  const a=db.actions.find(t=>t.investment_id===x.id&&t.client_id===x.client_id&&t.accepted_variant!=null&&t.quote)
- if(!a)return
- const v=a.quote.variants[a.accepted_variant]
+ const v=a?.quote?.variants?.[a.accepted_variant]
+ if(!readableVariant(v))return
  const plan=(db.plans||[]).find(p=>p.id===x.id&&p.offer_id===a.id&&p.variant===a.accepted_variant)
  const gross=Quote.total(v,a.quote.vat).gross
+ if(!Number.isSafeInteger(gross)||gross<0)return
  const units=v.systems.flatMap((s,i)=>s.items.map((t,j)=>({t,key:i+'-'+j,room:t.multi?.room||s.label||s.type})).filter(({t})=>t.device||t.component))
  return {a,v,plan,gross,units}
 }
@@ -1555,13 +1561,13 @@ function installationAgenda(db){
 }
 async function contractDeposit(db,x,data){
  const {a,gross}=data
- const standard={amount:Math.round(gross/2),title:'Zaliczka 50%'}
+ const standard={amount:Math.round(gross/2),title:'Domyślna zaliczka 50% · brak powiązanej umowy'}
  if(!db.team)return standard
  const res=await request('/rest/v1/rpc/crm_client_documents','POST',{p_op:'list',p_client:x.client_id,p_input:{}})
  const doc=res.records.find(r=>!r.superseded&&r.kind===3&&r.job===x.id&&r.offer===a.id&&r.variant===a.accepted_variant)
  if(!doc)return standard
  if(doc.gross!==gross||!Number.isSafeInteger(doc.deposit)||doc.deposit<0||doc.deposit>gross)throw Error('doc_deposit')
- return {amount:doc.deposit,title:'Zaliczka wg umowy '+doc.number}
+ return {amount:doc.deposit,title:'Zaliczka wg umowy '+doc.number+(doc.method?'':' · brak potwierdzenia zawarcia')}
 }
 async function renderInstallment(slot,db,x,esc){
  const data=installationData(db,x)
@@ -1570,7 +1576,7 @@ async function renderInstallment(slot,db,x,esc){
  try{
   const {amount,title}=await contractDeposit(db,x,data)
   if(!slot.isConnected)return
-  const info=[paid?'Wpłacono '+M(paid)+' · '+data.plan.paid_on:'',paid<amount?'Brakuje '+M(amount-paid):''].filter(Boolean).join(' · ')
+  const info=[paid?'Wpłacono '+M(paid)+(data.plan.paid_on?' · '+data.plan.paid_on.split('-').reverse().join('.'):''):'',paid<amount?'Brakuje '+M(amount-paid):''].filter(Boolean).join(' · ')
   slot.innerHTML='<small>'+esc(title)+' · '+M(amount)+'</small><b>'+(amount===0?'Bez zaliczki':paid>=amount?'Opłacona':paid?'Częściowa wpłata':'Brak wpłaty')+'</b>'+esc(info)
  }catch{slot.textContent='Sprawdź zaliczkę w umowie. Nie udało się potwierdzić kwoty.'}
 }
@@ -1578,15 +1584,17 @@ function installationPanel(db,x,esc,date,button){
  const data=installationData(db,x)
  if(!data)return ''
  const {plan:p,units,gross,v}=data,M=Quote.money,paid=p?.paid_cents||0
- const arrived=units.filter(u=>p?.orders[u.key]==='Dostarczono').length
- const ordered=units.filter(u=>['Zamówiono','Dostarczono'].includes(p?.orders[u.key])).length
+ const count=list=>list.reduce((n,{t})=>n+(Number.isInteger(+t.qty)&&+t.qty>0?+t.qty:1),0)
+ const total=count(units)
+ const arrived=count(units.filter(u=>p?.orders?.[u.key]==='Dostarczono'))
+ const ordered=count(units.filter(u=>['Zamówiono','Dostarczono'].includes(p?.orders?.[u.key])))
  const cell=(title,value,sub='')=>'<div><small>'+title+'</small><b>'+esc(value)+'</b>'+esc(sub)+'</div>'
  return '<section class="ip"><div class="cx-row"><h2>Realizacja inwestycji</h2>'+button(p?'Edytuj realizację':'Zaplanuj realizację','installation',x.id,'cx-main')+'</div><p>'+esc(v.name)+' · '+M(gross)+' brutto</p><div class="ip-grid">'+
  cell('Podwykonawca',db.contractors?.find(c=>c.id===p?.contractor_id)?.name||p?.contractor||'Nie wybrano')+
  cell('Termin montażu',p?.scheduled_at?date(p.scheduled_at):'Do ustalenia',p?.finished?'Montaż zakończony':p?.confirmed?'Potwierdzony przez klienta':p?.scheduled_at?'Czeka na zgodę klienta':'')+
- cell('Zamówienie urządzeń',units.length?'Zamówiono '+ordered+' z '+units.length:'Brak pozycji sprzętowych',units.length?'Dostarczono '+arrived+' z '+units.length:'')+
+ cell('Zamówienie urządzeń',units.length?'Zamówiono '+ordered+' z '+total:'Brak pozycji sprzętowych',units.length?'Dostarczono '+arrived+' z '+total:'')+
  cell('Podstawa sprzedaży',p?.basis||'Do ustalenia',p?.document_ref||'')+
- '<div data-ip-deposit>Wczytuję zaliczkę…</div>'+cell('Do zapłaty łącznie',M(gross-paid))+'</div></section>'
+ '<div data-ip-deposit>Wczytuję zaliczkę…</div>'+cell('Kwota po odjęciu zaliczki',M(gross-paid),'Nie uwzględnia wpłat zarejestrowanych ręcznie w Rozliczeniach.')+'</div></section>'
 }
 function editInstallation(db,x,dlg,esc,render){
  const data=installationData(db,x),{a,v,plan,units,gross}=data,p=plan||{},M=Quote.money
@@ -1613,8 +1621,16 @@ function editInstallation(db,x,dlg,esc,render){
  contractDeposit(db,x,data).then(({title,amount})=>{
   if(!form.isConnected)return
   heading.textContent=title+' · '+M(amount)
-  pay.disabled=amount<=0
-  pay.onclick=()=>{fields.paid.value=(amount/100).toFixed(2);fields.day.value||=today}
+  const paid=()=>Math.round(Number(fields.paid.value)*100)
+  const refresh=()=>{pay.disabled=amount<=0||paid()>=amount}
+  fields.paid.addEventListener('input',refresh)
+  refresh()
+  pay.onclick=async()=>{
+   if(paid()>=amount)return
+   if(paid()>0&&!await CrmDialog.ask('Ustawić łączną wpłatę na '+M(amount)+' i dzisiejszą datę ostatniej wpłaty?'))return
+   if(!form.isConnected)return
+   fields.paid.value=(amount/100).toFixed(2);fields.day.value=today;refresh()
+  }
  }).catch(()=>{heading.textContent='Sprawdź kwotę zaliczki w umowie.'})
  fields.basis.onchange=()=>{fields.ref.value=fields.basis.value===p.basis?p.document_ref||'':''}
  fields.slot.onchange=()=>{fields.status.selectedIndex=0}
@@ -1624,6 +1640,7 @@ function editInstallation(db,x,dlg,esc,render){
   const fail=msg=>form.querySelector('[role=alert]').textContent=msg
   const confirmed=fields.status.selectedIndex>0,finished=fields.status.selectedIndex===2
   const contractor=fields.contractor.value.trim(),slot=fields.slot.value,paid=Math.round(Number(fields.paid.value)*100)
+  if(slot&&!validPlanTime(slot))return fail('Podaj prawidłową datę i godzinę montażu. Sprawdź zmianę czasu.')
   if(confirmed&&(!contractor||!slot))return fail('Podaj podwykonawcę i termin montażu.')
   if(finished&&new Date(slot)>new Date())return fail('Termin montażu jest w przyszłości.')
   if(paid&&!fields.day.value)return fail('Podaj datę wpłaty.')
@@ -1753,7 +1770,7 @@ const JobResult=(()=>{
    get('[data-free]').hidden=withCrew
    const t=calc(x.id,values(),data.bills)
    const cell=(title,n,margin)=>'<div><small>'+title+'</small><b class="'+(n<0?'fin-negative':'')+'">'+M(n)+'</b>'+(margin==null?'':'Marża '+margin.toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2})+'%')+'</div>'
-   get('[data-balance]').innerHTML='<div class="fin-grid">'+cell('Sprzedaż końcowa',t.sale)+cell('Podwykonawcy łącznie',t.crew)+cell('Wynik planowany',t.plan?.value,t.plan?.margin)+cell('Wynik wg wpisanych kosztów',t.actual?.value,t.actual?.margin)+cell('Odchylenie od planu',t.delta)+'</div>'+
+   get('[data-balance]').innerHTML='<div class="fin-grid">'+cell(f.sale_actual.value===''?'Sprzedaż wg planu':'Sprzedaż końcowa',t.sale)+cell('Podwykonawcy łącznie',t.crew)+cell('Wynik planowany',t.plan?.value,t.plan?.margin)+cell('Wynik wg wpisanych kosztów',t.actual?.value,t.actual?.margin)+cell('Odchylenie od planu',t.delta)+'</div>'+
     (t.crew==null?'<p>Dodaj fakturę podwykonawcy. Przy fakturze zbiorczej liczymy tylko część tej inwestycji.</p>':'')+
     (f.gear_actual.value===''?'<p>Potwierdź zakup sprzętu lub wpisz faktyczny koszt.</p>':'')
    get('[data-saved]').textContent=dirty?'Niezapisane zmiany':data.result?'Zapisano rozliczenie':'Plan do zatwierdzenia'
@@ -2342,9 +2359,14 @@ function operationsPage(page,ctx){
  return planPage(page,ctx,base)
 }
 
+function validPlanTime(value){
+ const d=new Date(value)
+ return Number.isFinite(+d)&&planDay(d)+'T'+d.toTimeString().slice(0,5)===value
+}
 function planDefaultTime(day){
  const min=new Date(Math.ceil((Date.now()+600000)/900000)*900000)
- return day===planDay(new Date())&&day===planDay(min)&&min.getHours()>=10?day+'T'+min.toTimeString().slice(0,5):day+'T10:00'
+ if(day!==planDay(new Date()))return day+'T10:00'
+ return planDay(min)+'T'+(min.getHours()>=10?min.toTimeString().slice(0,5):'10:00')
 }
 function planDay(d){
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
@@ -2719,7 +2741,7 @@ function dailyModel(db,agenda,stages,now){
     (Date.parse(a.sent_at)===Date.parse(prev.sent_at)&&Date.parse(a.created_at)>Date.parse(prev.created_at)))sent.set(id,a)
  }
  for(const x of db.investments){
-  if(!stages.slice(0,5).includes(x.stage)||x.won_at||accepted.has(x.id)||!clients.has(x.client_id))continue
+  if(!stages.slice(0,5).includes(x.stage)||x.won_at||accepted.has(x.id)||!clients.has(x.client_id)||clients.get(x.client_id).archived_at||clients.get(x.client_id).merged_into)continue
   const offer=sent.get(x.id),next=byProject.get(x.id),contact=contacts.get(x.id)
   const item={x,c:clients.get(x.client_id),offer,contact,next}
   if(offer)lists.waiting.push(item)
@@ -2809,6 +2831,7 @@ function clientOwner(c,db){
  return db.links?.get(c.id)?.[0]?.owner||c.handlerName||c.handler_email||(db.calendarOwner&&c.owner_id===db.calendarOwner?db.advisor:'')
 }
 function customerRows(db,stages,now){
+ const duplicates=duplicateCounts(db.clients)
  const norm=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('ł','l').replace(/[^a-z0-9]/g,'')
  const rows=new Map(db.clients.map(c=>[c.id,{c,owner:clientOwner(c,db),projects:[],terms:[],unassigned:pendingOwner(c),missing:0}]))
  for(const x of db.investments)rows.get(x.client_id)?.projects.push(x)
@@ -2826,7 +2849,7 @@ function customerRows(db,stages,now){
   r.archived=!!c.archived_at
   r.people=db.links?.get(c.id)||[]
   r.shared=r.people.length>0
-  r.duplicates=cardMatches(db,c).length
+  r.duplicates=duplicates.get(c.id)||0
   r.index=[c.name,c.phone,c.email,c.nip,c.address,c.contact_person,c.lead_source,r.owner,...r.people.map(p=>p.name),...r.terms,...r.projects.flatMap(x=>[x.title,x.address,x.stage,...x.scope])].map(norm).join(' ')
  }
  return {rows:[...rows.values()],norm}
@@ -2920,21 +2943,51 @@ function chosenSource(read){
  const channel=read('lead_source')
  return channel==='Inne'&&read('source_note')?'Inne · '+read('source_note'):channel||null
 }
-function matchingClients(clients,data){
+function clientMatchKeys(data,includeName=false){
  const phone=v=>String(v||'').replace(/[ ().-]/g,'').replace(/^(?:\+48|0048|48)(?=\d{9}$)/,'')
  const email=v=>String(v||'').trim().toLowerCase()
  const tax=v=>String(v||'').replace(/^PL/i,'').replace(/[\s-]/g,'')
  const n=phone(data.phone),mail=email(data.email),nip=tax(data.nip)
- const found=[]
- for(const c of clients){
+ const keys={}
+ if(/^\+?\d{6,15}$/.test(n))keys.telefon=n
+ if(mail)keys['e-mail']=mail
+ if(/^\d{10}$/.test(nip))keys.NIP=nip
+ const name=includeName&&String(data.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('pl')
+ if(name)keys.nazwa=name
+ return keys
+}
+function matchingClients(clients,data,includeName=false){
+ const target=Object.entries(clientMatchKeys(data,includeName)),found=[]
+ if(target.length)for(const c of clients){
   if(c.merged_into)continue
-  const keys=[]
-  if(/^\+?\d{6,15}$/.test(n)&&n===phone(c.phone))keys.push('telefon')
-  if(mail&&mail===email(c.email))keys.push('e-mail')
-  if(/^\d{10}$/.test(nip)&&nip===tax(c.nip))keys.push('NIP')
+  const fields=clientMatchKeys(c,includeName)
+  const keys=target.filter(([k,v])=>fields[k]===v).map(([k])=>k)
   if(keys.length)found.push({c,keys})
  }
  return found
+}
+function duplicateCounts(clients){
+ const index=new Map(),groups=new Map(),counts=new Map()
+ for(const c of clients){
+  if(c.archived_at||c.merged_into)continue
+  const buckets=Object.entries(clientMatchKeys(c,true)).map(([k,v])=>{
+   const key=k+':'+v
+   if(!index.has(key))index.set(key,new Set())
+   const ids=index.get(key)
+   ids.add(c.id)
+   return ids
+  })
+  groups.set(c.id,buckets)
+ }
+ for(const [id,buckets] of groups){
+  const shared=buckets.filter(ids=>ids.size>1)
+  if(!shared.length)continue
+  if(shared.length===1){counts.set(id,shared[0].size-1);continue}
+  const ids=new Set()
+  for(const group of shared)for(const other of group)ids.add(other)
+  counts.set(id,ids.size-1)
+ }
+ return counts
 }
 function clientWarning(f,db,button,editing){
  const candidates=editing?db.clients.filter(c=>c.id!==editing.id):db.clients
@@ -3042,16 +3095,8 @@ function clientEditor(root,db,c,assign,esc,button,render){
 }
 
 function cardMatches(db,c){
- if(c.archived_at)return []
- const others=db.clients.filter(x=>x.id!==c.id&&!x.archived_at)
- const matches=matchingClients(others,c)
- const names=new Map(matches.map(m=>[m.c.id,m]))
- const norm=s=>s.trim().replace(/\s+/g,' ').toLocaleLowerCase('pl')
- for(const x of others)if(norm(x.name)===norm(c.name)){
-  if(!names.has(x.id))names.set(x.id,{c:x,keys:[]})
-  names.get(x.id).keys.push('nazwa')
- }
- return [...names.values()]
+ if(c.archived_at||c.merged_into)return []
+ return matchingClients(db.clients.filter(x=>x.id!==c.id&&!x.archived_at),c,true)
 }
 function lifeTools(db,c,button){
  const matches=cardMatches(db,c)
@@ -3176,7 +3221,12 @@ function investmentOffer(actions){
 }
 function investmentPrices(a){
  if(!a?.quote)return a?.amount_cents!=null?[a.amount_cents]:[]
- return a.quote.variants.filter((v,i)=>a.accepted_variant==null||a.accepted_variant===i).map(v=>Quote.total(v,a.quote.vat).gross)
+ const variants=a.quote.variants
+ if(!Array.isArray(variants))return []
+ const selected=variants.filter((v,i)=>a.accepted_variant==null||a.accepted_variant===i)
+ if(!selected.every(readableVariant))return []
+ const prices=selected.map(v=>Quote.total(v,a.quote.vat).gross)
+ return prices.every(Number.isSafeInteger)?prices:[]
 }
 function investmentTotal(rows){
  const priced=rows.filter(r=>r.prices.length)
@@ -3382,7 +3432,7 @@ function investmentRows(db,stages){
   const pending=items.filter(t=>!t.done&&Number.isFinite(Date.parse(t.due_at)))
   if(plans.has(x.id))pending.push(plans.get(x.id))
   const next=pending.sort((a,b)=>Date.parse(a.due_at)-Date.parse(b.due_at))[0]
-  const active=stages.slice(0,5).includes(x.stage)&&!x.won_at&&a?.accepted_variant==null
+  const active=!!c&&!c.archived_at&&!c.merged_into&&stages.slice(0,5).includes(x.stage)&&!x.won_at&&a?.accepted_variant==null
   const terms=[c?.name,c?.phone,c?.email,c?.nip,c?.contact_person,c&&clientOwner(c,db),x.title,x.address,x.stage,...x.scope,...items.filter(t=>t.kind==='Oferta').map(t=>t.title)]
   for(const s of x.work_steps||[])terms.push(s.name,s.window)
   return {x,c,a,prices,next,active,missing:active&&!next,at:next?Date.parse(next.due_at):Infinity,index:terms.map(investmentNorm).join(' ')}
@@ -3485,7 +3535,7 @@ function salesRows(db,stages,now){
   if(a.done&&Number.isFinite(Date.parse(a.contacted_at))&&(!prev||Date.parse(a.contacted_at)>Date.parse(prev.contacted_at)))last.set(a.investment_id,a)
   if(!a.done&&Number.isFinite(Date.parse(a.due_at))&&(!next||Date.parse(a.due_at)<Date.parse(next.due_at)))future.set(a.investment_id,a)
  }
- return investmentRows(db,stages).map(r=>{
+ return investmentRows(db,stages).filter(r=>r.c&&!r.c.archived_at&&!r.c.merged_into).map(r=>{
   const {x,c,active}=r,next=future.get(x.id),previous=last.get(x.id)
   const contactDays=salesDays(previous?.contacted_at,now),stageDays=salesDays(x.stage_started_at,now)
   const trackedDays=stageDays??salesDays(x.tracked_since,now)
@@ -3942,8 +3992,9 @@ function salesBoard(ctx,base,select,empty){
 function offerExpiry(q,now=new Date()){
  if(!q||!q.date||!Number.isInteger(+q.validity)||+q.validity<1)return null
  const end=new Date(q.date+'T12:00:00')
+ if(!Number.isFinite(+end)||planDay(end)!==q.date)return null
  end.setDate(end.getDate()+Number(q.validity))
- if(!Number.isFinite(+end))return null
+ if(!Number.isFinite(+end)||end.getFullYear()>9999)return null
  const day=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())
  const left=(day(end)-day(now))/86400000
  return {left,date:end.toLocaleDateString('pl-PL'),description:left<0?'Ważność minęła':left===0?'Ważna do dziś':left===1?'Ważna do jutra':'Ważna do'}
@@ -3977,7 +4028,7 @@ function offerGroups(db,now=new Date()){
   versions.sort((a,b)=>(b.quote?.version||0)-(a.quote?.version||0)||Date.parse(b.created_at)-Date.parse(a.created_at))
   const a=versions.find(t=>t.accepted_variant!=null)||versions[0]
   const expires=offerExpiry(a.quote,now),contact=contacts.get(x.id)
-  const status=a.accepted_variant!=null?'accepted':won.has(x.id)||x.won_at||x.stage==='Utracona'?'closed':!a.quote?'legacy':a.sent_at?'sent':'ready'
+  const status=a.accepted_variant!=null?'accepted':c.archived_at||c.merged_into||won.has(x.id)||x.won_at||x.stage==='Utracona'?'closed':!a.quote?'legacy':a.sent_at?'sent':'ready'
   const active=status==='ready'||status==='sent'
   const sent=versions.find(t=>t.sent_at)
   const terms=[c.name,c.phone,c.email,x.title,x.address,clientOwner(c,db),...versions.flatMap(t=>[t.title,t.quote?.author,t.quote?.title,t.quote?.client?.name,...(t.quote?.variants||[]).flatMap(v=>(v.systems||[]).flatMap(s=>(s.items||[]).map(i=>[i.name,i.brand,i.kod].join(' '))))])]
@@ -4009,7 +4060,7 @@ function offerDirectory(root,db,esc,button,actions,state,resume){
    '<div><em class="of-'+status+'">'+label+'</em>'+(expires?'<small class="'+(r.expired?'cx-late':'')+'">'+expires.description+' · '+expires.date+'</small>':'')+
    (sent&&sent!==a?'<small>Wysłano inną wersję · '+esc(sent.title)+'</small>':'')+
    (follow?'<small class="'+(r.waiting||Date.parse(contact?.due_at)<Date.now()?'cx-late':'')+'">'+follow+'</small>':'')+'</div>'+
-   '<div class="of-value"><small>Wartość brutto</small><strong>'+esc(Quote.price(a))+'</strong><small>'+(a.quote?'Liczba wariantów · '+a.quote.variants.length:'Bez dokumentu CRM')+'</small></div></div>'+
+   '<div class="of-value"><small>Wartość brutto</small><strong>'+esc(Quote.price(a))+'</strong><small>'+(a.quote?'Liczba wariantów · '+(a.quote.variants?.length||0):'Bez dokumentu CRM')+'</small></div></div>'+
    '<div class="of-actions">'+button('Karta inwestycji','pick',x.id)+(a.quote?actions(a):'')+'</div>'+history+'</article>'
  }
  function draw(){
@@ -4143,8 +4194,8 @@ const Quote = (()=>{
  }
  function price(a){
   if(!a?.quote)return a?.amount_cents!=null?money(a.amount_cents):'Bez wyceny'
-  const prices=a.quote.variants.map(v=>total(v,a.quote.vat).gross)
-  if(a.accepted_variant!=null)return money(prices[a.accepted_variant])
+  const prices=investmentPrices(a)
+  if(!prices.length)return 'Sprawdź wariant oferty'
   const lo=Math.min(...prices),hi=Math.max(...prices)
   return lo===hi?money(lo):money(lo)+' – '+money(hi)
  }
@@ -4224,11 +4275,15 @@ const Quote = (()=>{
   return stats
  }
  function validate(q){
-  if(!q.title.trim()||!q.date||!Number.isInteger(+q.validity)||+q.validity<1||!q.variants.length||!q.author.trim())return 'Uzupełnij tytuł, datę, ważność i doradcę.'
+  if(![8,23].includes(Number(q?.vat)))return 'Wybierz stawkę VAT 8% lub 23%.'
+  if(!offerExpiry(q))return 'Sprawdź datę wystawienia i liczbę dni ważności oferty.'
+  if(!q.title?.trim()||!Array.isArray(q.variants)||!q.variants.length||!q.author?.trim())return 'Uzupełnij tytuł, datę, ważność i doradcę.'
   for(const [idx,v] of q.variants.entries()){
-   if(!v.name.trim()||!v.systems.length)return 'Wariant '+(idx+1)+' wymaga nazwy i systemu.'
+   if(!v?.name?.trim()||!v.systems?.length)return 'Wariant '+(idx+1)+' wymaga nazwy i systemu.'
+   if(!readableVariant(v))return v.name+' · Sprawdź pozycje i wariant montażu.'
    for(const s of v.systems){
     const pre=v.name+' / '+s.type+' · '
+    if(!Number.isInteger(s.rate)||!rates[s.rate])return pre+'Wybierz prawidłowy wariant montażu.'
     const issue=systemIssue(s)
     if(issue)return pre+issue
     if(!s.items.length)return pre+'Dodaj urządzenie lub pozycję ręczną.'
@@ -5066,7 +5121,7 @@ function otherMailOffers(db,primary){
  // Wyłącznie oferty z tej samej karty klienta. Pomiń poprzednie wersje tej samej wyceny.
  const series=primary.quote.series||primary.id
  return offerGroups(db).filter(({a,c,x})=>c.id===primary.client_id&&x.client_id===c.id&&
-  a.id!==primary.id&&a.client_id===c.id&&a.quote?.variants?.length&&(a.quote.series||a.id)!==series)
+  a.id!==primary.id&&a.client_id===c.id&&a.quote?.variants?.length&&a.quote.variants.every(readableVariant)&&investmentPrices(a).length&&(a.quote.series||a.id)!==series)
   .map(({a,c,x,expires,status})=>({record:a,differences:offerDifferences(a.quote,c,x),expires,status,
    label:[mailTypes(a.quote.variants),a.title,x.address||x.title,expires?.left<0?'Po terminie ważności':'',status==='closed'?'Zamknięta':''].filter(Boolean).join(' · ')}))
 }
@@ -7404,7 +7459,15 @@ function caseWorkspace(root,db){
  }
  function quoteActions(a){
   const accepted=db.actions.some(b=>b.investment_id===a.investment_id&&b.accepted_variant!=null)
-  const contact=followFor(a),chosen=a.quote.variants[a.accepted_variant]
+  const owner=db.clients.find(c=>c.id===a.client_id)
+  const prices=investmentPrices(a)
+  if(!prices.length||!a.quote.variants.every(readableVariant)){
+   const canOpen=prices.length&&a.accepted_variant!=null&&db.team&&!owner?.archived_at&&!owner?.merged_into
+   return '<strong>'+esc(Quote.price(a))+'</strong><em>Brak pełnych danych jednego z wariantów. Sprawdź ofertę przed wysyłką.</em>'+
+    (canOpen?button('Umowa i dokumenty','contractDocs',a.id):'')
+  }
+  if(owner?.archived_at||owner?.merged_into)return '<strong>'+Quote.price(a)+'</strong><div class="cx-buttons">'+button('Podgląd i wersje','openQuote',a.id)+button('Pobierz PDF','offerPdf',a.id)+'</div><em>Klient w archiwum</em>'
+  const contact=followFor(a),chosen=a.quote.variants?.[a.accepted_variant]
   return '<strong>'+Quote.price(a)+'</strong><div class="cx-buttons">'+button('Podgląd i wersje','openQuote',a.id)+button('Pobierz PDF','offerPdf',a.id)+button(db.mailbox?'Wyślij ofertę':'Przygotuj e-mail','compose',a.id,db.mailbox?'cx-main':'')+
    (a.sent_at?'<em>Wysłana · '+date(a.sent_at)+'</em>':'')+
    (chosen&&db.team?button('Umowa i dokumenty','contractDocs',a.id):'')+(chosen?'<em>Zaakceptowano · '+esc(chosen.name)+'</em>':accepted?'':(a.sent_at?button(contact?'Zmień termin kontaktu':'Zaplanuj kontakt','follow',a.id):button('Oznacz jako wysłaną','sent',a.id,'cx-main'))+button('Akceptuj wariant','accept',a.id))+'</div>'
@@ -7496,7 +7559,7 @@ function caseWorkspace(root,db){
   dlg.querySelector('form').onsubmit=async e=>{
    e.preventDefault();if(busy)return
    const f=new FormData(e.target),due=f.get('follow')?new Date(f.get('follow')):null
-   if(due&&!(due>Date.now())){dlg.querySelector('[role=alert]').textContent='Wybierz przyszły termin kontaktu.';return}
+   if(due&&(!validPlanTime(f.get('follow'))||!(due>Date.now()))){dlg.querySelector('[role=alert]').textContent='Wybierz przyszły termin kontaktu.';return}
    const choice=accept?Number(f.get('choice')):null,deadline=due?.toISOString()||null
    busy=true
    try{
@@ -7611,6 +7674,7 @@ function caseWorkspace(root,db){
    if(busy)return
    const data=new FormData(f),read=k=>String(data.get(k)||'').trim(),id=source?.id||crypto.randomUUID()
    const fail=t=>f.querySelector('[role=alert]').textContent=t
+   if(read('due_at')&&!validPlanTime(read('due_at')))return fail('Podaj prawidłową datę i godzinę. Sprawdź zmianę czasu.')
    if(!record&&!read(isClient?'name':'title'))return fail('Uzupełnij nazwę lub opis.')
    if(isCase&&(!data.getAll('scope').length||!read('address')))return fail('Podaj adres i wybierz zakres prac.')
    busy=true
