@@ -1091,6 +1091,16 @@ function zip(files){
     picker.showModal()
    }catch(e){if(live())CrmDialog.notice(explain(e))}
   }
+  slot.openRecord=async(id,proof=false)=>{
+   try{
+    await loading
+    if(!live())return
+    const row=all.find(r=>r.id===id&&jobs.some(j=>j.id===r.job))
+    if(!row||row.superseded)return CrmDialog.notice('Wersja umowy zmieniła się. Wybierz aktualny dokument z karty klienta.')
+    await open(row.id)
+    if(proof&&live()&&!archived&&!row.method)root.querySelector('.ctdoc-dialog [data-doc="proof"]')?.click()
+   }catch{if(live())CrmDialog.notice('Nie udało się otworzyć dokumentu. Odśwież kartę klienta.')}
+  }
   slot.openContract=async(jobId,offerId)=>{
    try{await loading;if(!live())return
     const existing=all.find(r=>!r.superseded&&r.kind===3&&r.job===jobId&&r.offer===offerId&&r.variant===db.actions.find(a=>a.id===offerId)?.accepted_variant)

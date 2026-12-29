@@ -9,7 +9,7 @@ const CrmTrail=(()=>{
   const v=obj?.[k]
   return typeof v==='string'||typeof v==='boolean'||Number.isFinite(v)||v===null?[[k,v]]:[]
  }))
- const modules=new Set(['Pulpit','Klienci','Karta','Inwestycje','Oferty','Oferta','Lejek sprzedaży','Zadania','Kalendarz','Poczta','Ustawienia','Serwis','Podwykonawcy','Katalog produktów'])
+ const modules=new Set(['Pulpit','Klienci','Karta','Inwestycje','Oferty','Oferta','Lejek sprzedaży','Zadania','Kalendarz','Poczta','Ustawienia','Umowy i montaż','Serwis','Podwykonawcy','Katalog produktów'])
  function portable(item){
   if(!modules.has(item?.route?.page))return null
   const route=fields(item.route,'page id job tab directory record')

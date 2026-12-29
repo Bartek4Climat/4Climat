@@ -164,7 +164,7 @@ function unit(){
   const brand=document.createElement('div')
   brand.className='ui-brand';brand.append(nav.querySelector('img'))
   const buttons=new Map(links.map(b=>[b.textContent,b]))
-  const items=['Pulpit','Kalendarz','Zadania','Poczta','SPRZEDAŻ','Klienci','Inwestycje','Oferty','Lejek sprzedaży','REALIZACJA','Serwis','Podwykonawcy','Katalog produktów']
+  const items=['Pulpit','Kalendarz','Zadania','Poczta','SPRZEDAŻ','Klienci','Inwestycje','Oferty','Lejek sprzedaży','REALIZACJA','Umowy i montaż','Serwis','Podwykonawcy','Katalog produktów']
   nav.replaceChildren(brand)
   for(const name of items.concat('Ustawienia')){
    const b=buttons.get(name)
@@ -236,7 +236,7 @@ function unit(){
  }
  function select(name,area,changed){
   const card=name==='Karta',job=name==='Karta inwestycji'
-  const group=card?'Klienci':job?'Inwestycje':['Klienci','Inwestycje','Oferty','Lejek sprzedaży'].includes(name)?'Sprzedaż':['Serwis','Podwykonawcy','Katalog produktów'].includes(name)?'Realizacja':'CRM'
+  const group=card?'Klienci':job?'Inwestycje':['Klienci','Inwestycje','Oferty','Lejek sprzedaży'].includes(name)?'Sprzedaż':['Umowy i montaż','Serwis','Podwykonawcy','Katalog produktów'].includes(name)?'Realizacja':'CRM'
   if(!q('.tr-crumbs')){
    q('.ui-crumb span').textContent=group
    q('.ui-crumb b').textContent=card?'Karta klienta':name

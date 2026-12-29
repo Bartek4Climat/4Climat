@@ -1,7 +1,7 @@
 // Wspólny wybór terminów. Formularz zachowuje oryginalne pola, walidację i lokalną strefę czasu.
 ;(()=>{
  if(!window.HTMLDialogElement?.prototype.showModal)return
- const fields='input:is([type=date],[type=datetime-local],[type=time]):not(:disabled):not([readonly])'
+ const fields='input[type=date]:not(:disabled):not([readonly]),input[type=datetime-local]:not(:disabled):not([readonly]),input[type=time]:not(:disabled):not([readonly])'
  const pad=n=>String(n).padStart(2,'0')
  const day=d=>String(d.getFullYear()).padStart(4,'0')+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
  const noon=s=>new Date(s+'T12:00')

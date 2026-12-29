@@ -1594,7 +1594,7 @@ function installationPanel(db,x,esc,date,button){
  cell('Termin montażu',p?.scheduled_at?date(p.scheduled_at):'Do ustalenia',p?.finished?'Montaż zakończony':p?.confirmed?'Potwierdzony przez klienta':p?.scheduled_at?'Czeka na zgodę klienta':'')+
  cell('Zamówienie urządzeń',units.length?'Zamówiono '+ordered+' z '+total:'Brak pozycji sprzętowych',units.length?'Dostarczono '+arrived+' z '+total:'')+
  cell('Podstawa sprzedaży',p?.basis||'Do ustalenia',p?.document_ref||'')+
- '<div data-ip-deposit>Wczytuję zaliczkę…</div>'+cell('Kwota po odjęciu zaliczki',M(gross-paid),'Nie uwzględnia wpłat zarejestrowanych ręcznie w Rozliczeniach.')+'</div></section>'
+ (db.workflow?'</div><div data-ip-balance></div>':'<div data-ip-deposit>Wczytuję zaliczkę…</div>'+cell('Kwota po odjęciu zaliczki',M(gross-paid),'Nie uwzględnia wpłat zarejestrowanych ręcznie w Rozliczeniach.')+'</div>')+'</section>'
 }
 function editInstallation(db,x,dlg,esc,render){
  const data=installationData(db,x),{a,v,plan,units,gross}=data,p=plan||{},M=Quote.money
@@ -1618,7 +1618,12 @@ function editInstallation(db,x,dlg,esc,render){
  <p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Anuluj</button><button type="submit" class="cx-main">Zapisz realizację</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
  const pay=form.querySelector('[data-paid]'),heading=form.querySelector('[data-ip-title]')
- contractDeposit(db,x,data).then(({title,amount})=>{
+ if(db.workflow){
+  heading.textContent='Wpłaty i terminy płatności znajdziesz na karcie inwestycji w zakładce Rozliczenia.'
+  pay.hidden=true;pay.style.display='none'
+  fields.paid.closest('.ip-grid').style.display='none'
+  fields.paid.disabled=fields.day.disabled=true
+ }else contractDeposit(db,x,data).then(({title,amount})=>{
   if(!form.isConnected)return
   heading.textContent=title+' · '+M(amount)
   const paid=()=>Math.round(Number(fields.paid.value)*100)
@@ -1643,10 +1648,11 @@ function editInstallation(db,x,dlg,esc,render){
   if(slot&&!validPlanTime(slot))return fail('Podaj prawidłową datę i godzinę montażu. Sprawdź zmianę czasu.')
   if(confirmed&&(!contractor||!slot))return fail('Podaj podwykonawcę i termin montażu.')
   if(finished&&new Date(slot)>new Date())return fail('Termin montażu jest w przyszłości.')
-  if(paid&&!fields.day.value)return fail('Podaj datę wpłaty.')
+  if(!db.workflow&&paid&&!fields.day.value)return fail('Podaj datę wpłaty.')
   const crew=directory.find(c=>c.name.toLowerCase()===contractor.toLowerCase())
   if(crew&&!crew.active&&crew.id!==p.contractor_id)return fail('Wybierz aktywną firmę.')
   const changes={contractor_id:crew?.id||null,contractor,scheduled_at:slot?new Date(slot).toISOString():null,confirmed,finished,basis:fields.basis.value,document_ref:fields.ref.value.trim(),paid_cents:paid,paid_on:paid?fields.day.value:null,orders:Object.fromEntries(units.map(u=>[u.key,fields['item'+u.key].value])),revision:crypto.randomUUID()}
+  if(db.workflow&&plan){delete changes.paid_cents;delete changes.paid_on}
   const row={id:x.id,offer_id:a.id,variant:a.accepted_variant,...changes}
   form.inert=true
   try{
@@ -6981,6 +6987,7 @@ function setupCrmNavigation(){
   'Pulpit':'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
   'Klienci':'M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 4a3.5 3.5 0 0 1 0 7 M18 14a5 5 0 0 1 3.5 5v1',
   'Inwestycje':'M3 21h18 M5 21V4h10v17 M15 9h5v12 M8 8h1 M11 8h1 M8 12h1 M11 12h1 M9 21v-5h2v5',
+  'Umowy i montaż':'M5 3h10l4 4v14H5z M14 3v5h5 M8 11h7 M8 15l2 2 5-4',
   'Lejek sprzedaży':'M2 4h20l-8 9v6l-4 2v-8z',
   'Kalendarz':'M4 5h16a1 1 0 0 1 1 1v14H3V6a1 1 0 0 1 1-1z M7 3v4 M17 3v4 M3 10h18 M8 14h1 M12 14h1 M16 14h1 M8 17h1 M12 17h1',
   'Serwis':'M14 6a5 5 0 0 0-5.8 6.2L2.8 17.6a2.6 2.6 0 0 0 3.6 3.6l5.4-5.4A5 5 0 0 0 18 10l-3.5 3.5-4-4L14 6Z M16 3h5v5',
@@ -7051,12 +7058,13 @@ function caseWorkspace(root,db){
  const directory={query:'',type:'',sort:'name',group:'all',page:1,scroll:0}
  const offerState={q:'',owner:'',sort:'new',group:'all',limit:20}
  const pipeline=salesState(),planner=planState()
+ const flow=typeof CrmWorkflow==='undefined'?null:CrmWorkflow.initial()
  const investmentState={stage:'',scope:'',sort:'date',query:'',group:'all',page:1,scroll:0}
  let fromInvestments=false
  const desk=typeof CrmDashboard==='undefined'?null:CrmDashboard.initial(db)
  let dailyFilter='day',dailyLimit=db.settings?.notifications.limit||5,dailyTimer
  // Tylko bieżący widok przechowuje funkcje. W historii pozostają identyfikatory i stan filtrów.
- const screens={'Klienci':directory,'Inwestycje':investmentState,'Oferty':offerState,'Lejek sprzedaży':pipeline,
+ const screens={'Umowy i montaż':flow,'Klienci':directory,'Inwestycje':investmentState,'Oferty':offerState,'Lejek sprzedaży':pipeline,
   'Kalendarz':planner.calendar,'Zadania':planner.tasks,'Pulpit':desk}
  const trail=typeof CrmTrail!=='undefined'?CrmTrail.attach(root,{scope:db.viewScope,path:routePath,open:restoreView,busy:()=>busy}):null
  root.crmTrail=trail
@@ -7302,12 +7310,34 @@ function caseWorkspace(root,db){
    if(field)field.value=planDefaultTime(day)
   }
  }
+ function workflowGo(key,r,docId){
+  if(key==='urgent'){
+   active='Umowy i montaż'
+   Object.assign(flow,CrmWorkflow.initial(),{mode:r==='debt'?'payments':'docs',filter:r==='debt'?'late':r})
+   navigate(active);return
+  }
+  if(key==='install'){
+   if(!r.c.archived_at&&installationData(db,r.x))editInstallation(db,r.x,root.querySelector('dialog'),esc,render)
+   return
+  }
+  const section=({payments:'Rozliczenia',service:'Serwis',documents:'Dokumenty',read:'Dokumenty',proof:'Dokumenty'})[key]||'Przegląd'
+  active='Klienci'
+  open(r.c.id,r.x.id,section)
+  if(docId)root.querySelector('[data-crm-documents]')?.openRecord?.(docId,key==='proof')
+ }
  function render(productKey){
   clearTimeout(dailyTimer)
   rememberPage(productKey)
   if(typeof crmNavigation!=='undefined')crmNavigation.assigned(taskCount(db))
   let timedAgenda
   if(typeof crmNavigation!=='undefined')crmNavigation.select(page==='Karta'&&selected?'Karta inwestycji':page)
+  if(page==='Umowy i montaż'){
+   root.innerHTML='<div class="cx"><div data-operations></div><dialog></dialog></div>'
+   const slot=root.querySelector('[data-operations]')
+   if(!flow||!db.workflow){slot.textContent='Rejestr wymaga połączenia z bazą CRM. Odśwież dane.';return}
+   CrmWorkflow.mount(slot,{db,esc,go:workflowGo},flow,'page')
+   return
+  }
   if(['Lejek sprzedaży','Kalendarz','Zadania','Podwykonawcy','Serwis'].includes(page)){
    if(page==='Zadania'&&productKey?.task)Object.assign(planner.tasks,planState().tasks,{focus:productKey})
    operationsPage(page,{root,db,esc,button,stages,line,latest,update,render,schedule,pipeline,planner})
@@ -7387,9 +7417,9 @@ function caseWorkspace(root,db){
       const data=(tab==='Aktywność'?timeline:items).filter(a=>tabs[tab].includes(a.kind))
       if(tab==='Aktywność')otherEntries=data
       const shortcut={Notatki:'Notatka',Dokumenty:'Dokument',Rozliczenia:'Płatność'}
-      const add=shortcut[tab]
+      const add=tab==='Rozliczenia'&&db.workflow&&cards.some(i=>installationData(db,i))?null:shortcut[tab]
       const title=tab==='Rozliczenia'?'Ręcznie zarejestrowane wpłaty':tab==='Dokumenty'?'Ręczne wpisy o dokumentach':tab
-      const extra=tab==='Rozliczenia'?
+      const extra=tab==='Rozliczenia'&&db.workflow?'<div data-ledger></div>'+(linked.service?.charges()||''):tab==='Rozliczenia'?
        (linked.payments?'<h2>Zaliczki z realizacji</h2>'+linked.payments+'<p>Wpłaty wpisane ręcznie i zaliczki z realizacji są pokazane osobno. Mogą dotyczyć tej samej płatności.</p>':'')+(linked.service?.charges()||''):
        tab==='Dokumenty'?(linked.service?.documents?.()||'')+(linked.documents?'<h2>Umowy i OWS z realizacji</h2>'+linked.documents:''):''
       details=(['Aktywność','Rozliczenia','Dokumenty'].includes(tab)?linked.warning:'')+extra+
@@ -7432,12 +7462,19 @@ function caseWorkspace(root,db){
   if(page==='Karta'&&db.share&&client)CrmCollaboration.credits(root,db,client)
   const depositSlot=root.querySelector('[data-ip-deposit]')
   if(depositSlot&&page==='Karta'&&client&&current())renderInstallment(depositSlot,db,current(),esc)
+  const ledger=root.querySelector('[data-ledger],[data-ip-balance]')
+  if(ledger&&flow&&page==='Karta'&&client&&db.workflow)CrmWorkflow.mount(ledger,{db,esc,go:workflowGo},flow,ledger.hasAttribute('data-ledger')?'card':'summary',selected,client.id)
   const docs=root.querySelector('[data-crm-documents]')
   if(docs&&page==='Karta'&&client)CrmDocuments.mount(docs,documentContext(client),current())
   const slot=root.querySelector('[data-mail-trail]')
   if(page==='Karta'&&slot&&db.mailTrail)populateMail(slot,otherEntries)
   if(timedAgenda){
    if(desk)CrmDashboard.mount({root,db,esc,stages,state:desk,...timedAgenda})
+   if(flow&&db.workflow){
+    const reminder=document.createElement('div')
+    const top=root.querySelector('#d2 .d2-top,.dash-head')
+    if(top){top.after(reminder);CrmWorkflow.mount(reminder,{db,esc,go:workflowGo},flow,'home')}
+   }
    refreshAgenda(timedAgenda.all,timedAgenda.now)
   }
   if(page==='Inwestycje')bindInvestments(root,db,stages,esc,button,investmentState)
@@ -7711,6 +7748,7 @@ function caseWorkspace(root,db){
      const investment_id=read('investment_id')
      if(!cases().some(x=>x.id===investment_id))throw Error('Nieprawidłowa inwestycja.')
      const kind=record?.kind||read('kind')
+     if(kind==='Płatność'&&db.workflow&&!record&&db.investments.some(i=>i.id===investment_id&&installationData(db,i)))return fail('Otwórz zakładkę Rozliczenia na karcie klienta, aby dodać wpłatę do salda tej inwestycji.')
      if(!record&&!Object.hasOwn(actionLabels,kind))return fail('Dodaj system lub wizytę w zakładce Serwis.')
      const row={id,client_id:client.id,investment_id,kind,title:record?.title||read('title'),amount_cents:record?record.amount_cents??null:['Oferta','Płatność'].includes(kind)?Math.round(Number(read('amount'))*100):null,due_at:record?.due_at||(read('due_at')?new Date(read('due_at')).toISOString():null),created_at:record?.created_at||new Date().toISOString(),done:record?.done||false,source_key:record?.source_key||null}
      await db.create('actions',row);selected=investment_id
@@ -7967,6 +8005,9 @@ function caseWorkspace(root,db){
    return update('actions',a,a.kind==='Kontakt'?{done:true,contacted_at:new Date().toISOString()}:{done:true})
   }
   if(['activity','entry','link'].includes(cmd)&&!cases().length){error='Najpierw dodaj inwestycję.';render();error='';return form('newCase')}
+  if(cmd==='activity'&&key==='Płatność'&&db.workflow&&(current()?installationData(db,current()):cases().some(i=>installationData(db,i)))){
+   tab='Rozliczenia';render();root.querySelector('[data-ledger]')?.scrollIntoView({block:'center'});return
+  }
   if(cmd==='activity'&&db.launch&&current()&&!['Płatność','Notatka'].includes(key))return db.launch(key,current())
   if(cmd==='activity'&&key==='Zadanie'&&client){
    return eventForm(root,db,esc,schedule,planDay(new Date()),(day,projectId)=>{
@@ -8099,6 +8140,7 @@ async function loadTeam(target=null){
   if(staff!==null)db.clientStaff=staff
   else db.staffUnavailable=true
  }
+ db.workflow=(p_op,p_input={})=>request('/rest/v1/rpc/crm_workflow','POST',{p_op,p_input})
  db.team=true
  db.calendarOwner=user.id
  db.viewScope=JSON.stringify([user.id,role,user.app_metadata.crm_epoch||''])
