@@ -65,3 +65,36 @@
 .cx dialog.ctdoc-dialog[open]{font-family:"Segoe UI",Arial,sans-serif}
 .cx .ctdoc-dialog .ctdoc-shell>header small{font-family:"Segoe UI",Arial,sans-serif}
 .cx .ctdoc-dialog .ctdoc-form .ctdoc-info,.cx .ctdoc-dialog .ctdoc-form .ctdoc-warn{font-family:"Segoe UI",Arial,sans-serif}
+.cx .ctdoc-dialog .ctdoc-sheet>.ctdoc-cap{margin-bottom:10px}
+.cx .ctdoc-dialog .ctdoc-sheet>.ctdoc-tools{display:flex;align-items:center;gap:12px;justify-content:space-between;font:13px/1.45 "Segoe UI",sans-serif;color:#486075;border-bottom:1px solid #dce5ed;margin:0 0 20px;padding:0 0 12px}
+.cx .ctdoc-dialog .ctdoc-tools button.ctdoc-btn{min-height:32px;font-size:12px;padding:6px 9px;flex-shrink:0}
+.cx .ctdoc-dialog .ctdoc-sheet [data-inline]{cursor:text;outline:none;border-radius:3px;white-space:pre-wrap;overflow-wrap:anywhere;box-decoration-break:clone;-webkit-box-decoration-break:clone;background:#e8f6f3;box-shadow:0 1px 0 #65b4ac;color:#103e46}
+.cx .ctdoc-dialog .ctdoc-sheet [data-clause]{box-shadow:none;background:transparent;color:inherit;border-bottom:0}
+.cx .ctdoc-dialog .ctdoc-sheet [data-inline]:hover{background:#def4ef;box-shadow:0 1px 0 #12867c}
+.cx .ctdoc-dialog .ctdoc-sheet [data-inline]:focus{background:#ecfbf8;box-shadow:0 0 0 1.5px #087970}
+.cx .ctdoc-dialog .ctdoc-sheet [data-inline]:empty:before{content:attr(data-empty);font-style:italic;color:#406f71}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-live-table{table-layout:fixed;margin-bottom:8px}
+.cx .ctdoc-dialog .ctdoc-live-table [data-inline]{display:block;padding:1px 3px}
+.cx .ctdoc-dialog .ctdoc-live-table th:first-child{width:7%}
+.cx .ctdoc-dialog .ctdoc-live-table th:nth-child(3),.cx .ctdoc-dialog .ctdoc-live-table th:last-child{width:13%}
+.cx .ctdoc-dialog .ctdoc-sheet aside.ctdoc-note{display:block;color:#526c7c;margin:0 0 18px;font:12px/1.5 "Segoe UI",Arial,sans-serif;background:none;padding:0;border:0;width:auto;position:static}
+.cx .ctdoc-dialog .ctdoc-form>.ctdoc-payment,.cx .ctdoc-dialog .ctdoc-sheet>.ctdoc-payment{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;border:1px solid #b9ded8;border-radius:11px;background:#f1faf8;color:#164a50;white-space:normal;margin:14px 0}
+.cx .ctdoc-dialog .ctdoc-payment .ctdoc-payline{display:flex;align-items:flex-end;gap:8px;flex:1 0 188px;max-width:290px;min-width:0}
+.cx .ctdoc-dialog .ctdoc-payment .ctdoc-payline label{margin:0;font:600 13px/1.35 "Segoe UI",Arial,sans-serif;color:#12534e;min-width:0;flex:1}
+.cx .ctdoc-dialog .ctdoc-payment .ctdoc-payline input[data-advance]{width:100%;display:block;min-width:0;height:37px;min-height:37px;padding:7px 10px;margin:5px 0 0;font:600 15px/1.2 "Segoe UI",Arial,sans-serif;border:1px solid #b2d1d1;border-radius:7px;background:white;color:#113550;box-sizing:border-box}
+.cx .ctdoc-dialog .ctdoc-payline [role=group]{border:1px solid #bad6d3;background:white;display:flex;padding:2px;gap:2px;border-radius:9px}
+.cx .ctdoc-dialog .ctdoc-payline button[data-unit]{display:block;font:600 14px/1 "Segoe UI",Arial,sans-serif;width:40px;height:31px;min-height:31px;padding:0;border-radius:6px;background:white;color:#1b5857;box-shadow:none;border:0;cursor:pointer;margin:0}
+.cx .ctdoc-dialog .ctdoc-payline button[aria-pressed=true]{color:white;background:#007b75}
+.cx .ctdoc-dialog [data-payment-summary]{flex:1 0 191px;font:13px/1.7 "Segoe UI",Arial,sans-serif;min-width:0;color:#335767;font-variant-numeric:tabular-nums}
+.cx .ctdoc-dialog [data-payment-summary] span{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}
+.cx .ctdoc-dialog [data-payment-summary] b{color:#14374e}
+.cx .ctdoc-dialog [data-payment-summary] small{display:block;color:#70502b;font:12px/1.45 "Segoe UI",sans-serif;margin-top:6px}
+.cx .ctdoc-dialog [data-payment-summary].ctdoc-bad{color:#a03920}
+.cx .ctdoc-dialog .ctdoc-payline input[aria-invalid=true]{outline:1px solid #bd472d}
+.cx .ctdoc-dialog button.ctdoc-btn:disabled{opacity:.5;cursor:default}
+@media(max-width:600px){
+ .cx .ctdoc-dialog .ctdoc-sheet>.ctdoc-tools{flex-wrap:wrap;gap:6px}
+ .cx .ctdoc-dialog .ctdoc-live-table th:first-child{width:10%}
+ .cx .ctdoc-dialog .ctdoc-live-table th:nth-child(3),.cx .ctdoc-dialog .ctdoc-live-table th:last-child{width:16%}
+ .cx .ctdoc-dialog .ctdoc-payment .ctdoc-payline{max-width:none}
+}

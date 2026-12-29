@@ -4,7 +4,7 @@ const CrmDocuments=(()=>{
  const names=['Oświadczenie RODO','Protokół zakończenia etapu','Protokół zakończenia prac','Umowa montażowa','Umowa serwisowa','Aneks do umowy','Ogólne warunki sprzedaży']
  const slugs=['RODO','Etap','Zakonczenie','Umowa','Serwis','Aneks','OWS']
  const order=[3,5,1,2,4,0,6],methods={paper:'Podpis na papierze',email:'Zgoda e-mailem',scan:'Podpisany skan'}
- const errors={doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
+ const errors={doc_deposit:'Sprawdź kwotę zaliczki i wartość oferty.',doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
  const explain=e=>errors[e.message]||(e.message.startsWith('glyph:')?'Czcionka PDF nie obsługuje znaku „'+e.message.slice(6)+'”. Zmień ten znak.':'Nie udało się dokończyć operacji. Sprawdź połączenie i odśwież rejestr przed ponowieniem zapisu.')
  const date=s=>s?String(s).slice(0,10).split('-').reverse().join('.'):''
  const money=n=>(n/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')
@@ -188,6 +188,46 @@ function zip(files){
  function selected(db,c,x){
   return db.actions.filter(a=>a.client_id===c.id&&a.investment_id===x.id&&Number.isInteger(a.accepted_variant)&&a.quote?.variants?.[a.accepted_variant]&&!a.quote.demo)
  }
+ function lineDescription(base,code,location){
+  const tidy=s=>String(s??'').normalize('NFC').trim().replace(/\s+/g,' ')
+  const norm=s=>tidy(s).toLocaleLowerCase('pl-PL')
+  const room=tidy(location),model=tidy(code)
+  const parts=String(base||'').split(/[·•]/).map(tidy).filter(Boolean)
+  const result=parts.filter(s=>!room||norm(s)!==norm(room))
+  if(model&&!norm(result.join(' · ')).includes(norm(model))&&norm(model)!==norm(room))result.push(model)
+  if(room)result.push(room)
+  return result.join(' · ')
+ }
+ const decimal=n=>String(n/100).replace('.',',')
+ function installments(gross,f){
+  const amount=f.depositMode==='amount'
+  const raw=String(f.depositValue??'50').trim()
+  const pattern=/^(\d{1,12}|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,3})(?:[,.](\d{1,2}))?$/
+  const match=raw.match(pattern)
+  if(!Number.isSafeInteger(gross)||gross<=0)return {error:'Wybierz zaakceptowaną ofertę.'}
+  if(!match)return {error:'Podaj zaliczkę z dokładnością do dwóch miejsc po przecinku.'}
+  const value=Number(match[1].replace(/\s/g,'')+(match[2]||'').padEnd(2,'0'))
+  if(value>(amount?gross:10000))return {error:amount?'Zaliczka nie może przekraczać ceny brutto.':'Podaj procent od 0 do 100.'}
+  const cents=amount?value:Number((BigInt(gross)*BigInt(value)+5000n)/10000n)
+  if(!amount&&value>0&&value<10000&&(cents===0||cents===gross))return {error:'Podaj dokładną kwotę zaliczki w złotych.'}
+  return {cents,balance:gross-cents,pct:amount?'':decimal(value),restPct:amount?'':decimal(10000-value),type:cents===0?'none':cents===gross?'full':amount?'amount':'percent'}
+ }
+ function editedRows(src,f){
+  return src.rows.map((r,i)=>{
+   const changes=f.rowEdits?.[i]
+   return changes?{idx:r.idx,name:changes.name??r.name,qty:changes.qty??r.qty,unit:changes.unit??r.unit}:r
+  })
+ }
+ function documentTerms(template,v,fields,pay){
+  for(const [key,original] of Object.entries(template.editable))v[key]=fields.edits?.[key]??original
+  if(!pay)return
+  v.advance=pay.error?dash:money(pay.cents)
+  v.balance=pay.error?dash:money(pay.balance)
+  const [p3,p4]=template.payments[pay.type||'invalid']
+  const values={...v,pct:pay.pct,restPct:pay.restPct}
+  v.payment3=fill(p3,values)
+  v.payment4=fill(p4,values)
+ }
  function fromOffer(a){
   if(!a)return {rows:[],gross:0,types:[],variant:'',devices:'',service:''}
   const variant=a.quote.variants[a.accepted_variant],total=Quote.total(variant,a.quote.vat)
@@ -195,7 +235,7 @@ function zip(files){
   for(const s of variant.systems){
    for(const r of Quote.rows(s)){
     const base=Quote.lineName(r),code=r.multi?.kod||r.pump?.kod||r.vent?.code||r.code||r.card?.specs?.kit_code||r.card?.kod
-    const name=[base,code&&!base.includes(code)?code:'',r.multi?.room||s.label].filter(Boolean).join(' · ')
+    const name=lineDescription(base,code,r.multi?.room||s.label)
     const qty=String(r.qty).replace('.',','),unit=r.unit||'szt.'
     if(!base||!Number.isFinite(r.amount)||!Number.isFinite(+r.qty))throw Error('doc_offer')
     rows.push({idx:String(rows.length+1),name,qty,unit})
@@ -228,7 +268,7 @@ function zip(files){
   else body='W załączeniu przesyłam Ogólne Warunki Sprzedaży 4Climat z 9 grudnia 2026 r. Proszę o zapoznanie się z nimi. W razie pytań pozostaję do dyspozycji.'
   return {subject:('4Climat | '+names[k]+(n?' nr '+n:k===5?' nr '+v.anr+' do umowy '+v.nr:k===6?'':' • '+date(m.issued))).replace(/[\r\n]/g,' '),text:'Dzień dobry,\n\n'+body}
  }
- function model(c,x,a,src,k,fields,issued,parent){
+ function model(c,x,a,src,k,fields,issued,parent,template){
   const now=date(issued),ref=parent?.number||fields.external||'',refDate=date(parent?.issued||fields.externalDate)
   const useOffer=fields.base==='offer',linked=k===4&&fields.serviceBase==='linked',once=fields.mode==='once'
   const fee=String(fields.fee||'').trim().replace(',','.')
@@ -237,7 +277,7 @@ function zip(files){
    post:fields.post||c.address,nip:c.nip||dash,regon:fields.regon||dash,tax:c.nip||blank,city:fields.city||blank,
    data:k===3?now:refDate,docDate:now,nr:k===3?mark:ref,serviceNr:mark,serviceDate:now,
    building:fields.building||blank,offer:a?.title||'',offerDate:date(a?.quote.date),variant:src.variant,
-   gross:money(src.gross),advance:money(Math.round(src.gross/2)),special:[src.travel,fields.special].filter(Boolean).join('\n')||blank,
+   gross:money(src.gross),special:[src.travel,fields.special].filter(Boolean).join('\n')||blank,
    pc:check(src.types.includes('Pompa ciepła')),ac:check(src.types.some(t=>/Split|Multisplit|Klimatyzacja/i.test(t))),
    vent:check(src.types.includes('Rekuperacja')),other:check(src.types.includes('Inne')),
    basis:useOffer?'Oferta nr '+(a?.title||'')+' z dnia '+date(a?.quote.date):'Umowa nr '+ref+' z dnia '+refDate,
@@ -249,16 +289,22 @@ function zip(files){
    yes:check(false),no:check(false)}
   for(let i=0;i<5;i++)v['partner'+i]=fields['partner'+i]||blank
   const label=k===3?[v.offer,v.variant,v.gross+' zł brutto'].join(' • '):k===5?'Aneks '+v.anr+' • '+ref:k===1?v.phase:k===2?v.basis:k===4?(once?'Jednorazowa':'Okresowa')+' • '+fee+' zł netto':date(issued)
-  return {v,rows:k===3?src.rows:[],gross:k===3?src.gross:0,label,fields,channel:fields.channel||'email'}
+  const pay=k===3?installments(src.gross,fields):null
+  documentTerms(template,v,fields,pay)
+  return {v,rows:k===3?editedRows(src,fields):[],gross:k===3?src.gross:0,depositCents:pay?.cents,label,fields,channel:fields.channel||'email'}
  }
  function validate(c,x,a,src,k,f,issued,parent){
   const errors=[],has=(...keys)=>keys.every(k=>String(f[k]||'').trim())
   if(!c.name?.trim()||k!==0&&!c.address?.trim())errors.push('Uzupełnij dane i adres zamawiającego na karcie klienta.')
   if(k!==0&&!x.address?.trim())errors.push('Uzupełnij adres inwestycji.')
+  if(Object.values(f.edits||{}).some(s=>!s.trim()||s.length>8000))errors.push('Uzupełnij pusty akapit lub skróć go do 8000 znaków.')
   if(!issued)errors.push('Wpisz datę dokumentu.')
   if([1,2,4,5].includes(k)&&!has('city'))errors.push('Wpisz miejscowość.')
   if(k===3){
    if(!a||!src.rows.length||!Number.isSafeInteger(src.gross)||src.gross<=0)errors.push('Potrzebna jest zaakceptowana oferta z wyceną.')
+   const pay=installments(src.gross,f)
+   if(a&&pay.error)errors.push(pay.error)
+   if(editedRows(src,f).some(r=>!r.name.trim()||r.name.length>600||!r.unit.trim()||r.unit.length>30||!/^\d{1,8}([.,]\d{1,6})?$/.test(r.qty)||!(Number(r.qty.replace(',','.'))>0)))errors.push('Sprawdź nazwę, dodatnią ilość i jednostkę w tabeli zakresu prac.')
    if(!has('building'))errors.push('Uzupełnij opis budynku.')
    if(!c.email?.trim()&&f.channel==='email')errors.push('Uzupełnij e-mail klienta lub wybierz papier.')
   }
@@ -357,7 +403,7 @@ function zip(files){
      const contract=!!(p||plan?.document_ref)
      const installed=[...new Set(systems.map(s=>s.installed_on).filter(Boolean))]
      const count=all.filter(r=>r.job===x.id&&r.kind===5&&!r.superseded&&r.parent===(p?.id||null)).length
-     return {issued:today,city:'Wrocław',base:contract||!a?'contract':'offer',external:plan?.document_ref||'',externalDate:'',parent:p?.id||'',
+     return {issued:today,depositMode:'percent',depositValue:'50',edits:{},rowEdits:{},city:'Wrocław',base:contract||!a?'contract':'offer',external:plan?.document_ref||'',externalDate:'',parent:p?.id||'',
        channel:'email',serviceBase:contract?'linked':'custom',serviceSite:[x.address,devices||src.devices].filter(Boolean).join('\n'),
        representative:db.advisor,mode:'regular',fee:'',months:'',anr:String(count+1),devices:devices||src.devices,
        end:k===2&&installed.length===1?installed[0]:'',scope:src.rows.map(r=>r.name+' • '+r.qty+' '+r.unit).join('\n'),maintenance:src.service||''}
@@ -392,8 +438,8 @@ function zip(files){
      if([4,5].includes(k))h+=field('post','Adres do korespondencji','text',c.address||'')
      if(k===3){
       if(c.client_type==='company')h+=field('regon','REGON')
+      if(a)h+=depositControl(false)
       h+=area('building','Opis budynku','Rodzaj obiektu, metraż, liczba kondygnacji')+area('special','Postanowienia szczegółowe','Opcjonalnie')
-      if(a)h+=hint('Zaliczka 50% • '+money(Math.round(src.gross/2))+' zł. Pozostało • '+money(src.gross-Math.round(src.gross/2))+' zł.')
       if(a?.quote.date<'2026-12-09')h+='<div class="ctdoc-warn">Oferta jest wcześniejsza od OWS. Sprawdź wersję przed wysyłką.</div>'
      }
      if(k===1||k===2){
@@ -418,29 +464,129 @@ function zip(files){
       preview={kind:6,issued:'2026-12-09',edition:1,revision:1,payload:{v:{}}}
       pdfData=bin(template.pdf);buttons();showPdf();return
      }
+     refreshData()
+     buttons();showPaper()
+    }
+    function refreshData(){
+     cleanPdf();warn.textContent=''
      if(record)preview=record
      else{
-      const payload=model(c,x,a,src,k,f,f.issued,parent)
+      const payload=model(c,x,a,src,k,f,f.issued,parent,template)
       if(prior?.number)payload.v[k===3?'nr':'serviceNr']=prior.number
       preview={kind:k,revision:(prior?.revision||0)+1,issued:f.issued,payload,draft:true,number:prior?.number}
      }
      blocks=content(template,preview.payload)
-     showPaper();buttons()
+    }
+    function depositControl(inline){
+     const amount=f.depositMode==='amount'
+     return '<div class="ctdoc-payment'+(inline?' ctdoc-inpage':'')+'"><div class="ctdoc-payline"><label>Zaliczka<input type="text" inputmode="decimal" data-advance maxlength="19" autocomplete="off" aria-label="Zaliczka '+(amount?'w złotych':'w procentach')+'" value="'+esc(f.depositValue)+'"></label><div role="group" aria-label="Sposób ustalenia zaliczki">'+
+      ['percent','amount'].map((m,i)=>'<button type="button" aria-label="'+(i?'Kwota w złotych':'Procent ceny brutto')+'" data-unit="'+m+'" aria-pressed="'+(f.depositMode===m)+'">'+(i?'zł':'%')+'</button>').join('')+'</div></div><div data-payment-summary aria-live="'+(inline?'off':'polite')+'"></div></div>'
+    }
+    function syncDeposit(){
+     if(record||k!==3||!a)return
+     const pay=installments(src.gross,f),amount=f.depositMode==='amount'
+     for(const el of dlg.querySelectorAll('[data-advance]')){
+      if(el!==document.activeElement&&el.value!==f.depositValue)el.value=f.depositValue
+      el.setAttribute('aria-label','Zaliczka '+(amount?'w złotych':'w procentach'))
+      el.setAttribute('aria-invalid',String(!!pay.error))
+     }
+     for(const b of dlg.querySelectorAll('[data-unit]'))b.setAttribute('aria-pressed',String(b.dataset.unit===f.depositMode))
+     for(const box of dlg.querySelectorAll('[data-payment-summary]')){
+      box.classList.toggle('ctdoc-bad',!!pay.error)
+      box.innerHTML=pay.error?esc(pay.error):'<span>Zaliczka <b>'+money(pay.cents)+' zł</b></span><span>Po montażu <b>'+money(pay.balance)+' zł</b></span>'
+      if(!pay.error&&pay.cents!==Math.round(src.gross/2)&&panel.contains(box))box.innerHTML+='<small>Sprawdź, czy klient uzgodnił zmianę standardowej zaliczki 50% z oferty.</small>'
+     }
+     for(const b of view.querySelectorAll('[data-payment]'))b.textContent=preview.payload.v[b.dataset.payment]
+     for(const b of actions.querySelectorAll('[data-doc="save"],[data-doc="pdf"]'))b.disabled=!!pay.error
+    }
+    function changeDeposit(el){
+     if(!a||record||k!==3||locked)return
+     let exact=true
+     if(el.dataset.unit){
+      if(el.dataset.unit===f.depositMode)return
+      const old=installments(src.gross,f)
+      f.depositMode=el.dataset.unit
+      f.depositValue=old.error?'':f.depositMode==='amount'?decimal(old.cents):decimal(Math.round(old.cents*10000/src.gross))
+      if(f.depositMode==='percent'&&!old.error&&installments(src.gross,f).cents!==old.cents){
+       exact=false;f.depositValue=''
+      }
+      const input=el.closest('.ctdoc-payment').querySelector('[data-advance]')
+      input.value=f.depositValue;input.focus();input.select()
+     }else f.depositValue=el.value
+     flag()
+     const pdf=!!view.querySelector('iframe')
+     refreshData()
+     if(pdf)showPaper()
+     syncDeposit()
+     if(!exact)warn.textContent='Kwoty nie da się dokładnie przeliczyć na procent z dwoma miejscami po przecinku. Wpisz nowy procent.'
+    }
+    function inlineText(key,text,label,limit=4000,extra=''){
+     return '<span role="textbox" aria-label="'+esc(label)+'" contenteditable="plaintext-only" data-inline="'+esc(key)+'" data-limit="'+limit+'" data-empty="'+esc(label)+'" '+extra+'>'+esc(text)+'</span>'
+    }
+    function tableEditor(rows){
+     return '<table class="ctdoc-live-table"><thead><tr><th>Lp.</th><th>Zakres dostawy i prac</th><th>Ilość</th><th>J.m.</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+esc(r.idx)+'</td>'+['name','qty','unit'].map((key,j)=>'<td>'+inlineText(key,r[key],['Opis','Ilość','J.m.'][j]+' • '+r.idx,[600,16,30][j],'data-row="'+i+'"'+(j===1?' inputmode="decimal"':''))+'</td>').join('')+'</tr>').join('')+'</tbody></table><aside class="ctdoc-note">Zmiany w tabeli dotyczą tylko dokumentu. Cena brutto pozostaje zgodna z ofertą.</aside>'
+    }
+    function editablePaper(){
+     const {v,rows}=preview.payload
+     const fragment=key=>{
+      const s=v[key]
+      if(key==='payment3'||key==='payment4')return '<span data-payment="'+key+'">'+esc(s)+'</span>'
+      if(Object.hasOwn(template.editable,key))return inlineText(key,s,'Treść akapitu',8000,'data-clause')
+      const input=panel.querySelector('[data-f="'+key+'"]')
+      if(!input||!input.matches('textarea,input[type=text]'))return esc(s)
+      const label=input.parentElement.firstChild.textContent
+      const before=key==='special'&&src.travel?esc(src.travel)+'<br>':''
+      const value=key==='post'?v.post:f[key]||''
+      return before+inlineText(key,value,label,input.maxLength)
+     }
+     return template.blocks.map(([kind,str])=>{
+      if(kind==='table')return tableEditor(rows)
+      if(kind==='sign')return renderPaper([[kind,str]],esc)
+      const html=str.split(/{{(\w+)}}/g).map((part,i)=>i%2?fragment(part):esc(part)).join('')
+      if(!html)return ''
+      const payment=a&&k===3&&str.includes('{{payment3}}')?depositControl(true):''
+      return payment+'<div class="ctdoc-'+kind+'">'+html+'</div>'
+     }).join('')
     }
     function showPaper(){
-     view.innerHTML='<div class="ctdoc-sheet"><div class="ctdoc-cap">4CLIMAT &nbsp; / &nbsp; '+(record?'WERSJA '+record.revision:'PODGLĄD • PRZED ZAPISEM')+'</div>'+renderPaper(blocks,esc)+'</div>'
+     const top=record?'WERSJA '+record.revision:'EDYCJA NA ŻYWO'
+     const note=record?'':'<div class="ctdoc-tools"><span>'+(k===3?'Kliknij pole, pozycję w tabeli lub akapit, żeby zmienić treść.':'Kliknij wyróżnione pole lub akapit, żeby zmienić treść.')+'</span>'+(k===3||Object.keys(template.editable).length?action('resetText','Przywróć treść'):'')+'</div>'
+     view.innerHTML='<div class="ctdoc-sheet"><div class="ctdoc-cap">4CLIMAT &nbsp; / &nbsp; '+top+'</div>'+note+(record?renderPaper(blocks,esc):editablePaper())+'</div>'
+     syncDeposit()
+    }
+    function editText(el){
+     if(record||!view.contains(el))return
+     const key=el.dataset.inline,i=el.dataset.row
+     let value=el.innerText.replace(/\r/g,'').replace(/\u00a0/g,' ')
+     const left=panel.querySelector('[data-f="'+key+'"]')
+     if(i!==undefined||left?.tagName==='INPUT')value=value.replace(/\n+/g,' ')
+     const limit=Number(el.dataset.limit)
+     if(value.length>limit){value=value.slice(0,limit);el.textContent=value}
+     value=value.trim()
+     if(i!==undefined){
+      if(!['name','qty','unit'].includes(key)||!src.rows[i])return
+      f.rowEdits[i]={...f.rowEdits[i],[key]:value}
+     }else if(el.hasAttribute('data-clause'))f.edits[key]=value
+     else if(left){
+      left.value=value;f[key]=value
+      for(const field of view.querySelectorAll('[data-inline="'+key+'"]'))if(field!==el)field.textContent=value
+     }else return
+     flag();refreshData()
+     if(!value&&(i!==undefined||el.hasAttribute('data-clause')))warn.textContent='Wpisz treść lub przywróć pierwotny zapis.'
+     if(value.length>=limit)warn.textContent='Limit tego pola wynosi '+limit+' znaków.'
     }
     function bytes(){return pdfData||(pdfData=makePdf(blocks,preview,quoteAssets['logo.jpg']))}
     function showPdf(){
+     if(!record&&k===3&&installments(src.gross,f).error){warn.textContent=installments(src.gross,f).error;return}
      if(!pdfUrl)pdfUrl=URL.createObjectURL(new Blob([bytes()],{type:'application/pdf'}))
      view.innerHTML='<iframe title="Podgląd PDF" src="'+esc(pdfUrl)+'"></iframe>'
     }
     function buttons(){
      const ok=!!record||k===6,enabled=!archived&&!record?.superseded,contract=[3,4].includes(k)
      const lockedVersion=record&&(record.proof||all.some(r=>r.parent===record.id))
-     actions.innerHTML=(k===6?'':action('text','Treść')+action('pdf','Podgląd PDF'))+
+     actions.innerHTML=(k===6?'':action('text',record?'Treść':'Edytuj treść')+action('pdf','Podgląd PDF'))+
       (ok?action('get','Pobierz PDF')+(k!==6&&typeof DecompressionStream!=='undefined'?action('word','Word'):'')+
-       (enabled&&record&&!lockedVersion?action('edit','Nowa wersja'):'')+(enabled&&record&&contract&&!record.proof?action('proof','Potwierdzenie'):'')+
+       (enabled&&record&&!lockedVersion?action('edit','Edytuj jako nową wersję'):'')+(enabled&&record&&contract&&!record.proof?action('proof','Potwierdzenie'):'')+
        (enabled?action('mail','Przygotuj e-mail','',true):'')
       :action('save',prior?'Zapisz wersję':contract?'Zapisz i nadaj numer':'Zapisz dokument','',true))
     }
@@ -448,6 +594,7 @@ function zip(files){
      mode='saved';reset();heading()
      panel.innerHTML='<h3>'+esc(names[k])+'</h3>'+hint(x.title)+hint([date(record.issued),'Wersja '+record.revision,record.payload.label].join(' • '))+
       '<div class="ctdoc-info"><b>'+esc(status({...record,...record.proof}))+'</b>'+esc(record.proof?.reference||'')+'</div>'+
+      (k===3&&Number.isSafeInteger(record.payload.depositCents)?hint('Zaliczka '+record.payload.v.advance+' zł • po montażu '+record.payload.v.balance+' zł'):'')+
       (record.superseded?hint('To poprzednia wersja. Otwórz aktualny dokument w rejestrze.'):'')+
       (record.proof?hint('Potwierdzenie dotyczy tej treści. Zmiany umowy montażowej udokumentuj aneksem.'):'')+
       (record.payload.v.client!==c.name||record.payload.v.site!==x.address||record.payload.v.mail!==(c.email||dash)?'<div class="ctdoc-warn">Dane na karcie różnią się od zapisanego dokumentu. Przed przekazaniem sprawdź odbiorcę, adres i treść.</div>':'')+
@@ -462,7 +609,7 @@ function zip(files){
      panel.innerHTML=hint('Wczytuję wzór…');actions.innerHTML='';warn.textContent='';view.innerHTML=''
      x=jobs.find(j=>j.id===jobKey)
      if(!x&&k===6&&jobs.length===1){x=jobs[0];jobKey=x.id}
-     const [t]=await Promise.all([tpl(k,record?.edition||1),crmScript(crmFiles.extra.fonts)])
+     const [t]=await Promise.all([tpl(k,record?.edition||(k===6?1:2)),crmScript(crmFiles.extra.fonts)])
      if(!valid()||n!==token)return
      template=t
      if(record){savedPanel();return}
@@ -477,9 +624,11 @@ function zip(files){
      if(fail.length){warn.textContent=fail.join(' ');return}
      bytes()
      const contract=[3,4].includes(k)
-     if(!await CrmDialog.ask(prior?'Zapisać nową wersję? Poprzednia pozostanie w rejestrze.':contract?'Zapisać umowę i nadać kolejny numer w tym miesiącu? Sprawdź dane, zakres i kwoty przed zatwierdzeniem.':'Zapisać ten dokument na karcie klienta?')||!valid())return
+     const changed=k===3&&Object.keys(f.rowEdits||{}).length
+     const remind=changed?'Zmiany w tabeli nie zmieniają ceny z oferty. ':''
+     if(!await CrmDialog.ask(remind+(prior?'Zapisać nową wersję? Poprzednia pozostanie w rejestrze.':contract?'Zapisać umowę i nadać kolejny numer w tym miesiącu? Sprawdź dane, zakres i kwoty przed zatwierdzeniem.':'Zapisać ten dokument na karcie klienta?'))||!valid())return
      const linked=useQuote()?a:null
-     const input={id:intent,kind:k,edition:1,job:x.id,clientRevision:c.revision,jobRevision:x.revision,issued:f.issued,
+     const input={id:intent,kind:k,edition:2,job:x.id,clientRevision:c.revision,jobRevision:x.revision,issued:f.issued,
       prior:prior?.id,parent:parent?.id,offer:linked?.id,variant:linked?.accepted_variant,
       selection:linked?.quote.variants[linked.accepted_variant],vat:linked?.quote.vat,payload:preview.payload}
      const d=await call('create',input)
@@ -552,10 +701,13 @@ function zip(files){
     async function dispatch(cmd){
      if(cmd==='close'){await exit();return}
      if(locked)return
-     locked=true;warn.textContent='';dlg.setAttribute('aria-busy','true');panel.inert=true
+     locked=true;warn.textContent='';dlg.setAttribute('aria-busy','true');panel.inert=true;view.inert=true
      try{
       if(cmd==='save')await save()
-      if(cmd==='text'){showPaper();if(innerWidth<=800)view.scrollIntoView({block:'start'})}
+      if(cmd==='resetText'&&!record&&await CrmDialog.ask('Przywrócić oryginalne akapity i pozycje z oferty? Pola formularza i zaliczka pozostaną bez zmian.')){
+       f.edits={};f.rowEdits={};flag();previewDoc()
+      }
+      if(cmd==='text'){if(!view.querySelector('.ctdoc-sheet'))showPaper();if(innerWidth<=800)view.scrollIntoView({block:'start'})}
       if(cmd==='pdf'){showPdf();if(innerWidth<=800)view.scrollIntoView({block:'start'})}
       if(cmd==='get')download(bytes(),fileName(preview)+'.pdf','application/pdf')
       if(cmd==='word'){
@@ -563,8 +715,10 @@ function zip(files){
        if(valid())download(doc,fileName(record)+'.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
       }
       if(cmd==='edit'){
-       prior=record;record=null;intent=crypto.randomUUID();offerKey=prior.offer||''
-       f={...defaults(),...prior.payload.fields,issued:prior.issued}
+       const editor=record.edition===2?template:await tpl(k,2)
+       if(!valid())return
+       prior=record;record=null;template=editor;intent=crypto.randomUUID();offerKey=prior.offer||''
+       f={...defaults(),...JSON.parse(JSON.stringify(prior.payload.fields||{})),issued:prior.issued}
        if(prior.parent)f.parent=prior.parent
        flag();formPanel()
       }
@@ -574,12 +728,33 @@ function zip(files){
       if(cmd==='compose'||cmd==='eml')await compose(cmd==='eml')
       if(cmd==='back'){reset();if(record)savedPanel();else formPanel()}
      }catch(e){if(valid())warn.textContent=explain(e)}
-     finally{locked=false;panel.inert=false;dlg.removeAttribute('aria-busy')}
+     finally{locked=false;panel.inert=false;view.inert=false;dlg.removeAttribute('aria-busy')}
     }
-    dlg.onclick=e=>{const b=e.target.closest('button[data-doc]');if(b)dispatch(b.dataset.doc)}
+    dlg.onclick=e=>{
+     const unit=e.target.closest('button[data-unit]')
+     if(unit){changeDeposit(unit);return}
+     const b=e.target.closest('button[data-doc]');if(b)dispatch(b.dataset.doc)
+    }
+    view.addEventListener('keydown',e=>{
+     const el=e.target.closest('[data-inline]')
+     if(!el)return
+     if(e.key==='Enter'&&(el.dataset.row!==undefined||panel.querySelector('input[data-f="'+el.dataset.inline+'"]'))){e.preventDefault();el.blur()}
+    })
+    view.addEventListener('focusout',e=>{
+     const el=e.target.closest('[data-inline]')
+     if(!el||record)return
+     const key=el.dataset.inline
+     if(el.dataset.row!==undefined)el.textContent=preview.payload.rows[el.dataset.row][key]
+     else if(el.hasAttribute('data-clause')||key==='post')el.textContent=preview.payload.v[key]
+     else el.textContent=f[key]||''
+    })
+
     dlg.oninput=e=>{
      const el=e.target,key=el.dataset.f
-     if(!key||el.tagName==='SELECT'||locked)return
+     if(locked||record)return
+     if(el.dataset.inline){editText(el);return}
+     if(el.hasAttribute('data-advance')){changeDeposit(el);return}
+     if(!key||el.tagName==='SELECT')return
      f[key]=el.value.trim();flag()
      const scroll=view.scrollTop
      try{previewDoc();view.scrollTop=scroll}catch(e){warn.textContent=explain(e);actions.innerHTML=''}
@@ -610,7 +785,7 @@ function zip(files){
   }
   slot.openContract=async(jobId,offerId)=>{
    try{await loading;if(!live())return
-    const existing=all.find(r=>!r.superseded&&r.kind===3&&r.job===jobId&&r.offer===offerId)
+    const existing=all.find(r=>!r.superseded&&r.kind===3&&r.job===jobId&&r.offer===offerId&&r.variant===db.actions.find(a=>a.id===offerId)?.accepted_variant)
     open(existing?.id,3,jobId,offerId)
    }catch{}
   }

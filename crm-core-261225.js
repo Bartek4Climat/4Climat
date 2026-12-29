@@ -1542,9 +1542,9 @@ function installationData(db,x){
  if(!a)return
  const v=a.quote.variants[a.accepted_variant]
  const plan=(db.plans||[]).find(p=>p.id===x.id&&p.offer_id===a.id&&p.variant===a.accepted_variant)
- const gross=Quote.total(v,a.quote.vat).gross,deposit=Math.round(gross/2)
+ const gross=Quote.total(v,a.quote.vat).gross
  const units=v.systems.flatMap((s,i)=>s.items.map((t,j)=>({t,key:i+'-'+j,room:t.multi?.room||s.label||s.type})).filter(({t})=>t.device||t.component))
- return {a,v,plan,gross,deposit,units}
+ return {a,v,plan,gross,units}
 }
 function installationAgenda(db){
  return (db.plans||[]).filter(p=>p.confirmed&&!p.finished&&p.scheduled_at).flatMap(p=>{
@@ -1553,10 +1553,31 @@ function installationAgenda(db){
   return [{installation:true,id:p.id,kind:'Montaż',client_id:x.client_id,investment_id:p.id,title:p.contractor+' · '+x.address,due_at:p.scheduled_at}]
  })
 }
+async function contractDeposit(db,x,data){
+ const {a,gross}=data
+ const standard={amount:Math.round(gross/2),title:'Zaliczka 50%'}
+ if(!db.team)return standard
+ const res=await request('/rest/v1/rpc/crm_client_documents','POST',{p_op:'list',p_client:x.client_id,p_input:{}})
+ const doc=res.records.find(r=>!r.superseded&&r.kind===3&&r.job===x.id&&r.offer===a.id&&r.variant===a.accepted_variant)
+ if(!doc)return standard
+ if(doc.gross!==gross||!Number.isSafeInteger(doc.deposit)||doc.deposit<0||doc.deposit>gross)throw Error('doc_deposit')
+ return {amount:doc.deposit,title:'Zaliczka wg umowy '+doc.number}
+}
+async function renderInstallment(slot,db,x,esc){
+ const data=installationData(db,x)
+ if(!data)return
+ const paid=data.plan?.paid_cents||0,M=Quote.money
+ try{
+  const {amount,title}=await contractDeposit(db,x,data)
+  if(!slot.isConnected)return
+  const info=[paid?'Wpłacono '+M(paid)+' · '+data.plan.paid_on:'',paid<amount?'Brakuje '+M(amount-paid):''].filter(Boolean).join(' · ')
+  slot.innerHTML='<small>'+esc(title)+' · '+M(amount)+'</small><b>'+(amount===0?'Bez zaliczki':paid>=amount?'Opłacona':paid?'Częściowa wpłata':'Brak wpłaty')+'</b>'+esc(info)
+ }catch{slot.textContent='Sprawdź zaliczkę w umowie. Nie udało się potwierdzić kwoty.'}
+}
 function installationPanel(db,x,esc,date,button){
  const data=installationData(db,x)
  if(!data)return ''
- const {plan:p,units,gross,deposit,v}=data,M=Quote.money,paid=p?.paid_cents||0
+ const {plan:p,units,gross,v}=data,M=Quote.money,paid=p?.paid_cents||0
  const arrived=units.filter(u=>p?.orders[u.key]==='Dostarczono').length
  const ordered=units.filter(u=>['Zamówiono','Dostarczono'].includes(p?.orders[u.key])).length
  const cell=(title,value,sub='')=>'<div><small>'+title+'</small><b>'+esc(value)+'</b>'+esc(sub)+'</div>'
@@ -1565,11 +1586,10 @@ function installationPanel(db,x,esc,date,button){
  cell('Termin montażu',p?.scheduled_at?date(p.scheduled_at):'Do ustalenia',p?.finished?'Montaż zakończony':p?.confirmed?'Potwierdzony przez klienta':p?.scheduled_at?'Czeka na zgodę klienta':'')+
  cell('Zamówienie urządzeń',units.length?'Zamówiono '+ordered+' z '+units.length:'Brak pozycji sprzętowych',units.length?'Dostarczono '+arrived+' z '+units.length:'')+
  cell('Podstawa sprzedaży',p?.basis||'Do ustalenia',p?.document_ref||'')+
- cell('Zaliczka 50% · '+M(deposit),paid>=deposit?'Opłacona':paid?'Częściowa wpłata':'Brak wpłaty',paid?'Wpłacono '+M(paid)+' · '+p.paid_on:'')+
- cell('Do zapłaty łącznie',M(gross-paid),paid<deposit?'Brakuje do zaliczki '+M(deposit-paid):'')+'</div></section>'
+ '<div data-ip-deposit>Wczytuję zaliczkę…</div>'+cell('Do zapłaty łącznie',M(gross-paid))+'</div></section>'
 }
 function editInstallation(db,x,dlg,esc,render){
- const {a,v,plan,units,gross,deposit}=installationData(db,x),p=plan||{},M=Quote.money
+ const data=installationData(db,x),{a,v,plan,units,gross}=data,p=plan||{},M=Quote.money
  const local=d=>new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
  const opts=(arr,current)=>arr.map(t=>'<option value="'+esc(t)+'" '+(current===t?'selected':'')+'>'+esc(t||'Do ustalenia')+'</option>').join('')
  const directory=db.contractors||[]
@@ -1584,12 +1604,18 @@ function editInstallation(db,x,dlg,esc,render){
  <label>Podstawa sprzedaży<select name="basis">${opts(['','Umowa','OWS'],p.basis)}</select></label></div>
  <label>Numer umowy lub wersja OWS (opcjonalnie)<input name="ref" maxlength="150" value="${esc(p.document_ref||'')}"></label>
  <h3>Urządzenia i akcesoria</h3>${units.map(({t,key,room})=>'<label class="ip-unit"><span>'+esc(Quote.lineName(t))+'<small>'+esc([room,t.code||t.card?.kod||t.multi?.kod||t.pump?.kod,t.qty+' '+t.unit].filter(Boolean).join(' · '))+'</small></span><select name="item'+key+'">'+opts(['Do zamówienia','Zamówiono','Dostarczono'],p.orders?.[key])+'</select></label>').join('')||'Brak urządzeń w wariancie.'}
- <h3>Zaliczka 50% · ${M(deposit)}</h3><button type="button" data-paid>Wpisz pełną zaliczkę</button>
+ <h3 data-ip-title>Wczytuję zaliczkę…</h3><button type="button" disabled data-paid>Wpisz pełną zaliczkę</button>
  <div class="ip-grid"><label>Łączna wpłacona zaliczka (zł)<input name="paid" type="number" step="0.01" min="0" max="${gross/100}" required value="${(p.paid_cents||0)/100}"></label>
  <label>Data ostatniej wpłaty<input name="day" type="date" max="${today}" value="${esc(p.paid_on||'')}"></label></div>
  <p role="alert"></p><div class="cx-buttons"><button type="button" data-cmd="cancel">Anuluj</button><button type="submit" class="cx-main">Zapisz realizację</button></div></form>`
  const form=dlg.querySelector('form'),fields=form.elements
- form.querySelector('[data-paid]').onclick=()=>{fields.paid.value=(deposit/100).toFixed(2);fields.day.value||=today}
+ const pay=form.querySelector('[data-paid]'),heading=form.querySelector('[data-ip-title]')
+ contractDeposit(db,x,data).then(({title,amount})=>{
+  if(!form.isConnected)return
+  heading.textContent=title+' · '+M(amount)
+  pay.disabled=amount<=0
+  pay.onclick=()=>{fields.paid.value=(amount/100).toFixed(2);fields.day.value||=today}
+ }).catch(()=>{heading.textContent='Sprawdź kwotę zaliczki w umowie.'})
  fields.basis.onchange=()=>{fields.ref.value=fields.basis.value===p.basis?p.document_ref||'':''}
  fields.slot.onchange=()=>{fields.status.selectedIndex=0}
  fields.contractor.oninput=()=>{fields.status.selectedIndex=0}
@@ -7299,6 +7325,8 @@ function caseWorkspace(root,db){
   }
   root.innerHTML=`<div class="cx">${error?'<p role="alert">'+esc(error)+'</p>':''}${content}<dialog></dialog></div>`
   if(page==='Karta'&&db.share&&client)CrmCollaboration.credits(root,db,client)
+  const depositSlot=root.querySelector('[data-ip-deposit]')
+  if(depositSlot&&page==='Karta'&&client&&current())renderInstallment(depositSlot,db,current(),esc)
   const docs=root.querySelector('[data-crm-documents]')
   if(docs&&page==='Karta'&&client)CrmDocuments.mount(docs,documentContext(client),current())
   const slot=root.querySelector('[data-mail-trail]')
