@@ -4,7 +4,7 @@ const CrmDocuments=(()=>{
  const names=['Oświadczenie RODO','Protokół zakończenia etapu','Protokół zakończenia prac','Umowa montażowa','Umowa serwisowa','Aneks do umowy','Ogólne warunki sprzedaży']
  const slugs=['RODO','Etap','Zakonczenie','Umowa','Serwis','Aneks','OWS']
  const order=[3,5,1,2,4,0,6],methods={paper:'Podpis na papierze',email:'Zgoda e-mailem',scan:'Podpisany skan'}
- const errors={doc_deposit:'Sprawdź kwotę zaliczki i wartość oferty.',doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
+ const errors={doc_ows:'Nie udało się pobrać pliku OWS. Sprawdź połączenie i spróbuj ponownie. Wiadomość nie została przekazana.',doc_account:'Brak aktywnej skrzynki. Sprawdź połączenie z pocztą CRM lub pobierz szkic .eml.',doc_editor:'Edytor poczty jest niedostępny. Odśwież CRM lub pobierz szkic .eml.',doc_mail:'Uzupełnij temat, wstęp i dalsze kroki w wiadomości.',doc_deposit:'Sprawdź kwotę zaliczki i wartość oferty.',doc_access:'Brak dostępu do tej karty lub dokumentu.',doc_archived:'Przywróć klienta przed zapisem.',doc_offer:'Oferta nie ma aktualnego zaakceptowanego wariantu. Odśwież kartę klienta.',doc_stale:'Dane karty lub inwestycji zmieniły się. Odśwież CRM i sprawdź dokument.',doc_locked:'Dokument ma potwierdzenie, kolejną wersję lub dokument zależny. Sprawdź rejestr.',doc_duplicate:'Dokument został już zapisany. Otwórz rejestr klienta, aby pobrać aktualną wersję.',doc_date:'Zmieniono dzień wystawienia. Otwórz dokument ponownie.',doc_parent:'Sprawdź numer i wersję umowy źródłowej.',doc_initials:'Uzupełnij imię i nazwisko doradcy w ustawieniach konta.',doc_proof:'Sprawdź daty, termin i rodzaj potwierdzenia umowy.',doc_template:'Nie można odczytać wzoru.',doc_invalid:'Brak danych lub zbyt obszerny dokument.',recipient:'Sprawdź adres e-mail na karcie klienta.'}
  const explain=e=>errors[e.message]||(e.message.startsWith('glyph:')?'Czcionka PDF nie obsługuje znaku „'+e.message.slice(6)+'”. Zmień ten znak.':'Nie udało się dokończyć operacji. Sprawdź połączenie i odśwież rejestr przed ponowieniem zapisu.')
  const date=s=>s?String(s).slice(0,10).split('-').reverse().join('.'):''
  const money=n=>(n/100).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'\u00a0')
@@ -253,20 +253,66 @@ function zip(files){
    return '<div class="ctdoc-'+kind+'">'+esc(s)+'</div>'
   }).join('')
  }
+ // A document's editor edition does not identify the OWS file sent with it.
+ const ows={kind:6,edition:1,issued:'2026-12-09',file:'4Climat-OWS-2026-12-09.pdf'}
  function letter(m,withOws){
   const {kind:k,payload:{v},number:n}=m
-  let body
-  if(k===3||k===4){
-   const days=k===3?14:3
-   body='W załączeniu przesyłam '+(k===3?'umowę montażową':'umowę serwisową')+' nr '+n+' z dnia '+date(m.issued)+(withOws?' oraz Ogólne Warunki Sprzedaży 4Climat':'')+'. Proszę o sprawdzenie danych, zakresu i warunków umowy.'
-   if(m.payload.channel==='paper')body+='\n\nProszę o podpisanie dwóch egzemplarzy umowy. Termin i miejsce przekazania dokumentów możemy ustalić telefonicznie lub w odpowiedzi na tę wiadomość.'
-   else body+='\n\nJeżeli akceptują Państwo warunki umowy, proszę w ciągu '+days+' dni od wysłania tej wiadomości odpowiedzieć na ten e-mail, potwierdzając zgodę lub załączając podpisany skan umowy.\n\nPrzykładowa treść odpowiedzi\n„Akceptuję postanowienia umowy nr '+n+' z dnia '+date(m.issued)+' w załączonej wersji.”'
-  }else if(k===2)body='W załączeniu przesyłam protokół zakończenia prac w obiekcie przy '+v.site+'. W ciągu 7 dni od doręczenia protokołu mogą Państwo zgłosić e-mailem lub pisemnie uzasadnione zastrzeżenia co do stanu prac. Brak zastrzeżeń w tym terminie oznacza przyjęcie protokołu. Przyjęcie protokołu nie pozbawia Państwa uprawnień z tytułu rękojmi i gwarancji ani z tytułu wad ukrytych.'
-  else if(k===1)body='Przesyłam protokół zakończenia etapu „'+v.phase+'”. Proszę o sprawdzenie wykonanego zakresu, wykazu pozostałych prac i przekazanie ewentualnych uwag w odpowiedzi.'
-  else if(k===5)body='Przesyłam aneks nr '+v.anr+' do umowy nr '+v.nr+'. Proszę o sprawdzenie opisanych zmian oraz kontakt w celu uzgodnienia podpisania aneksu.'
-  else if(k===0)body='W załączeniu przesyłam klauzulę informacyjną dotyczącą danych osobowych. Proszę o zapoznanie się z dokumentem i zaznaczenie swojej decyzji w sprawie przekazania danych kontaktowych wskazanym podmiotom.'
-  else body='W załączeniu przesyłam Ogólne Warunki Sprzedaży 4Climat z 9 grudnia 2026 r. Proszę o zapoznanie się z nimi. W razie pytań pozostaję do dyspozycji.'
-  return {subject:('4Climat | '+names[k]+(n?' nr '+n:k===5?' nr '+v.anr+' do umowy '+v.nr:k===6?'':' • '+date(m.issued))).replace(/[\r\n]/g,' '),text:'Dzień dobry,\n\n'+body}
+  const contract=k===3||k===4,stamp=date(m.issued)
+  const title=k===0?'Informacja o przetwarzaniu danych osobowych':names[k]
+  const number=n?'nr '+n:k===5?'nr '+v.anr+' do umowy '+v.nr:''
+  const subject=('4Climat | '+names[k]+(number?' '+number:' • '+stamp)).replace(/[\r\n]/g,' ')
+  const documents=[title+(number?' '+number:'')]
+  if(contract&&withOws)documents.push('Ogólne Warunki Sprzedaży 4Climat z '+date(ows.issued)+' r.')
+  let intro,next,example='',step='Co dalej?'
+  if(contract){
+   const paper=m.payload.channel==='paper',days=k===3?14:3
+   intro='przesyłam '+(k===3?'umowę montażową':'umowę serwisową')+' do weryfikacji. Proszę o sprawdzenie danych, zakresu prac i warunków płatności.'
+   if(paper){
+    step='Jak podpisać umowę?'
+    next='Proszę o podpisanie dwóch egzemplarzy umowy. Termin i miejsce przekazania dokumentów możemy ustalić telefonicznie lub w odpowiedzi na tę wiadomość.'
+   }else{
+    step='Jak potwierdzić umowę?'
+    next='Jeżeli akceptują Państwo warunki umowy, proszę o odpowiedź w ciągu '+days+' dni od wysłania tej wiadomości. W odpowiedzi można potwierdzić zgodę lub załączyć skan podpisanej umowy.'
+    example='„Akceptuję postanowienia umowy nr '+n+' z dnia '+stamp+' w załączonej wersji.”'
+   }
+  }else if(k===2){
+   intro='przesyłam protokół zakończenia prac w obiekcie przy '+v.site+'.'
+   next='W ciągu 7 dni od doręczenia protokołu mogą Państwo zgłosić e-mailem lub pisemnie uzasadnione zastrzeżenia co do stanu prac. Brak zastrzeżeń w tym terminie oznacza przyjęcie protokołu. Przyjęcie protokołu nie pozbawia Państwa uprawnień z tytułu rękojmi i gwarancji ani z tytułu wad ukrytych.'
+  }else if(k===1){
+   intro='przesyłam protokół zakończenia etapu „'+v.phase+'”.'
+   next='Proszę o sprawdzenie wykonanego zakresu, wykazu pozostałych prac i przekazanie ewentualnych uwag w odpowiedzi.'
+  }else if(k===5){
+   intro='przesyłam aneks do umowy nr '+v.nr+'.'
+   next='Proszę o sprawdzenie opisanych zmian oraz kontakt w celu uzgodnienia podpisania aneksu.'
+  }else if(k===0){
+   intro='przesyłam klauzulę informacyjną dotyczącą przetwarzania danych osobowych.'
+   next='Proszę o zapoznanie się z dokumentem i zaznaczenie swojej decyzji w sprawie przekazania danych kontaktowych wskazanym podmiotom.'
+  }else{
+   intro='przesyłam Ogólne Warunki Sprzedaży 4Climat z dnia '+stamp+' r.'
+   next='Proszę o zapoznanie się z dokumentem. W razie pytań pozostaję do dyspozycji.'
+  }
+  intro='Dzień dobry,\n\n'+intro
+  return {subject,title,number,stamp,documents,intro,next,step,example,text:[intro,documents.join('\n'),next,example].filter(Boolean).join('\n\n')}
+ }
+ function documentMail(m,withOws,fields,db,esc,edit=false){
+  const msg=letter(m,withOws)
+  const {images,block,heading,bullets,table,masthead,frame,val}=crmMailLayout(esc,db.settings?.letters,db.settings?.company)
+  const metadata=[msg.number&&(m.number?'Nr umowy <b>'+esc(m.number)+'</b>':'<b>'+esc(msg.number)+'</b>'),(m.kind===6?'Wersja z ':'Data dokumentu ')+esc(msg.stamp)].filter(Boolean).join('<br>')
+  const part=(key,label)=>edit?'<div role="textbox" aria-multiline="true" aria-label="'+esc(label)+'" contenteditable="plaintext-only" data-part="'+key+'">'+esc(fields[key])+'</div>':val(fields[key].trim())
+  const example=msg.example&&(edit||fields.example.trim())?block(table(
+   block('<b>Przykładowa treść odpowiedzi</b>','padding:12px 14px 4px;color:#006e69;font-size:13px;border-left:3px solid #009b98;background-color:#eff8f7')+
+   block(part('example','Treść odpowiedzi'),'padding:0 14px 13px;border-left:3px solid #009b98;background-color:#eff8f7')
+  ),'padding:12px 12px 0'):''
+  const html=frame(
+   masthead(msg.title,metadata)+
+   block(part('intro','Wstęp wiadomości'),'padding:15px 12px 0;font-size:15px;line-height:22px')+
+   heading(msg.documents.length>1?'1. Załączone dokumenty':'1. Załączony dokument')+
+   bullets(msg.documents.map(name=>esc(name).replace(/ r\.$/,'&nbsp;r.')+'&nbsp;<span style="font-size:12px;color:#586570">(PDF)</span>'))+
+   heading('2. '+esc(msg.step))+
+   block(part('next','Dalsze kroki'),'padding:10px 12px 0')+
+   example+block(CrmMailbox.sign(db,esc),'padding:6px 12px 16px','data-section="signature"')
+  )
+  return {html,images,sender:db.advisor}
  }
  function model(c,x,a,src,k,fields,issued,parent,template){
   const now=date(issued),ref=parent?.number||fields.external||'',refDate=date(parent?.issued||fields.externalDate)
@@ -351,7 +397,7 @@ function zip(files){
    const list=all.filter(r=>jobs.some(x=>x.id===r.job))
    slot.innerHTML='<div class="ctdoc-top"><div><h2>Umowy i dokumenty</h2><p>'+esc(c.name)+' • '+(job?esc(job.title):'Wszystkie inwestycje')+'</p></div><div class="ctdoc-buttons">'+action('reload','Odśwież')+(archived?'':action('add','+ Nowy dokument','',true))+'</div></div>'+
     (list.length?list.map(r=>'<div class="ctdoc-record"><div><b>'+esc(names[r.kind]+' '+(r.number||''))+'</b><small>'+esc([date(r.issued),'Wersja '+r.revision,!job&&jobs.find(x=>x.id===r.job)?.title,r.label].filter(Boolean).join(' • '))+'</small><small class="'+(r.method?'ctdoc-good':'')+'">'+esc(status(r))+'</small></div>'+action('read','Podgląd',r.id)+'</div>').join(''):'<p class="ctdoc-empty">Tu znajdziesz umowy, aneksy, protokoły i oświadczenia powiązane z tą kartą.</p>')+
-    '<div class="ctdoc-buttons">'+action('ows','OWS • 09.12.2026')+'</div>'
+    '<div class="ctdoc-buttons">'+action('ows','OWS • '+date(ows.issued))+'</div>'
   }
   async function load(){
    const token=++epoch
@@ -440,7 +486,7 @@ function zip(files){
       if(c.client_type==='company')h+=field('regon','REGON')
       if(a)h+=depositControl(false)
       h+=area('building','Opis budynku','Rodzaj obiektu, metraż, liczba kondygnacji')+area('special','Postanowienia szczegółowe','Opcjonalnie')
-      if(a?.quote.date<'2026-12-09')h+='<div class="ctdoc-warn">Oferta jest wcześniejsza od OWS. Sprawdź wersję przed wysyłką.</div>'
+      if(a?.quote.date<ows.issued)h+='<div class="ctdoc-warn">Oferta jest wcześniejsza od OWS. Sprawdź wersję przed wysyłką.</div>'
      }
      if(k===1||k===2){
       h+=select('base','Dokument odniesienia',[['contract','Umowa'],['offer','Zaakceptowana oferta']])+(f.base==='contract'?refFields():'')+field('end',k===1?'Zakończenie etapu':'Zakończenie prac','date')
@@ -461,7 +507,7 @@ function zip(files){
      cleanPdf();warn.textContent=''
      if(!x||!template){preview=null;view.innerHTML=hint('Wybierz inwestycję, aby zobaczyć dokument.');actions.innerHTML='';return}
      if(k===6){
-      preview={kind:6,issued:'2026-12-09',edition:1,revision:1,payload:{v:{}}}
+      preview={kind:ows.kind,issued:ows.issued,edition:ows.edition,revision:1,payload:{v:{}}}
       pdfData=bin(template.pdf);buttons();showPdf();return
      }
      refreshData()
@@ -609,7 +655,7 @@ function zip(files){
      panel.innerHTML=hint('Wczytuję wzór…');actions.innerHTML='';warn.textContent='';view.innerHTML=''
      x=jobs.find(j=>j.id===jobKey)
      if(!x&&k===6&&jobs.length===1){x=jobs[0];jobKey=x.id}
-     const [t]=await Promise.all([tpl(k,record?.edition||(k===6?1:2)),crmScript(crmFiles.extra.fonts)])
+     const [t]=await Promise.all([tpl(k,k===ows.kind?ows.edition:record?.edition||2),crmScript(crmFiles.extra.fonts)])
      if(!valid()||n!==token)return
      template=t
      if(record){savedPanel();return}
@@ -655,7 +701,33 @@ function zip(files){
      record=await call('get',{id:record.id});if(!valid())return
      savedPanel();reload()
     }
-    let packetFiles
+    let packetFiles,mailFields,senders
+    const hasOws=()=>!!q('[data-ows]')?.checked
+    function mailPreview(){
+     const scroll=view.scrollTop
+     const {html}=documentMail(preview,hasOws(),mailFields,db,esc,true)
+     view.innerHTML='<div class="ctdoc-letter"></div>'
+     const paper=q('.ctdoc-letter').attachShadow({mode:'open'})
+     paper.innerHTML=offerMailStyles+'<style>:host{display:block;color:#183852;text-align:left} [data-part]{cursor:text;outline:none;border-radius:4px;white-space:pre-wrap;overflow-wrap:anywhere} [data-part]:hover{background:#edf9f7;box-shadow:0 0 0 4px #edf9f7} [data-part]:focus{box-shadow:0 0 0 2px #007b75;outline:3px solid #e8f5f2;outline-offset:2px} [data-part]:empty:before{content:attr(aria-label);color:#527474} a{cursor:default}</style>'+html
+     paper.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault()})
+     paper.addEventListener('input',e=>{
+      const el=e.target.closest('[data-part]')
+      if(!el||locked)return
+      mailFields[el.dataset.part]=el.innerText.replace(/\r/g,'')
+      warn.textContent='';flag()
+     })
+     view.scrollTop=scroll
+     q('[data-pdfs]').innerHTML=[packetFiles[0].name,...(hasOws()?[ows.file]:[])].map(name=>'<div><b>PDF</b><span>'+esc(name)+'</span></div>').join('')
+    }
+    function loadSenders(){
+     const picker=q('[data-from]')
+     if(!picker)return
+     return Promise.resolve().then(()=>db.mailbox({op:'accounts'})).then(res=>{
+      if(!valid()||!picker.isConnected)return
+      const ready=res.accounts.filter(a=>a.state==='ready')
+      picker.innerHTML=opt(ready.map(a=>[a.box,a.user]),ready.some(a=>a.box==='shared')?'shared':ready[0]?.box)||'<option value="">Brak aktywnej skrzynki</option>'
+     }).catch(()=>{if(picker.isConnected)picker.innerHTML='<option value="">Sprawdź połączenie z pocztą</option>'})
+    }
     async function mailPanel(){
      if(record){
       const current=await call('get',{id:record.id})
@@ -663,39 +735,62 @@ function zip(files){
      }
      if(!valid())return
      const mayOws=[3,4].includes(k)
-     const willOws=mayOws&&!(k===3&&preview.payload.v.offerDate?.split('.').reverse().join('-')<'2026-12-09')
+     const willOws=mayOws&&!(k===3&&preview.payload.v.offerDate?.split('.').reverse().join('-')<ows.issued)
      packetFiles=[{name:fileName(preview)+'.pdf',file:new Blob([bytes()],{type:'application/pdf'})}]
-     const update=()=>{
-      const text=letter(preview,!!q('[data-ows]')?.checked)
-      q('[data-body]').value=text.text
-     }
      mode='mail';warn.textContent=''
-     const msg=letter(preview,willOws)
+     mailFields=letter(preview,willOws)
      panel.innerHTML='<h3>Wiadomość do klienta</h3>'+hint('Do • '+(c.email||'Uzupełnij adres na karcie klienta'))+
-      '<label>Temat<input data-subject value="'+esc(msg.subject)+'" maxlength="230"></label>'+
-      '<label>Treść<textarea rows="13" data-body>'+esc(msg.text)+'</textarea></label>'+hint('Załącznik • '+packetFiles[0].name)+
-      (mayOws?'<label class="ctdoc-check"><input type="checkbox" data-ows '+(willOws?'checked':'')+'>Dołącz OWS z 09.12.2026</label>'+hint('Sprawdź wersję przekazaną z ofertą. Zmiana załącznika aktualizuje wzór wiadomości.'):'')+
-      hint('CRM dołączy stopkę doradcy. Sprawdź adres i załączniki w edytorze przed wysłaniem.')
-     if(mayOws)q('[data-ows]').onchange=update
+      (db.mailbox?'<label>Skrzynka nadawcza w CRM<select data-from><option value="">Wczytuję skrzynki…</option></select></label>':'')+
+      '<label>Temat<textarea rows="2" data-subject maxlength="230">'+esc(mailFields.subject)+'</textarea></label>'+
+      '<div class="ctdoc-info"><b>Edycja wiadomości</b>Kliknij akapit w podglądzie, żeby zmienić jego treść. Lista załączników aktualizuje się automatycznie.</div>'+
+      '<div class="ctdoc-buttons">'+action('focusMail','Edytuj treść')+action('resetMail','Przywróć wzór')+'</div>'+
+      '<h4 class="ctdoc-filetitle">Załączniki</h4><div class="ctdoc-files" data-pdfs></div>'+
+      (mayOws?'<label class="ctdoc-check"><input type="checkbox" data-ows '+(willOws?'checked':'')+'>Dołącz OWS z '+date(ows.issued)+'</label>'+hint('Sprawdź, czy wersja OWS jest zgodna z przekazaną ofertą.'):'')+
+      hint('Przed wysłaniem sprawdź adres, treść i załączniki w edytorze poczty.')
+     q('[data-subject]').oninput=()=>flag()
+     if(mayOws)q('[data-ows]').onchange=()=>{flag();warn.textContent='';mailPreview()}
      actions.innerHTML=action('back','Wróć')+action('eml','Pobierz szkic .eml')+(db.mailbox?action('compose','Otwórz w poczcie CRM','',true):'')
+     mailPreview()
+     panel.scrollTop=0;view.scrollTop=0;q('.ctdoc-body').scrollTop=0
+     senders=loadSenders()
+    }
+    async function owsAttachment(){
+     try{
+      const data=await tpl(ows.kind,ows.edition)
+      const pdf=bin(data.pdf)
+      if(String.fromCharCode(...pdf.slice(0,5))!=='%PDF-')throw Error('doc_ows')
+      return {name:ows.file,file:new Blob([pdf],{type:'application/pdf'})}
+     }catch(e){
+      if(e.message==='doc_access')throw e
+      cache.delete(ows.kind+'-'+ows.edition)
+      throw Error('doc_ows')
+     }
     }
     async function compose(eml){
-     const to=c.email?.trim()||'',subject=q('[data-subject]').value.trim(),text=q('[data-body]').value.trim()
+     const to=c.email?.trim()||'',subject=q('[data-subject]').value.trim(),includeOws=hasOws()
      if(!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(to))throw Error('recipient')
-     if(!text||!subject||/[\r\n]/.test(subject))throw Error('doc_invalid')
+     if(!subject||/[\r\n]/.test(subject)||!mailFields.intro.trim()||!mailFields.next.trim())throw Error('doc_mail')
+     if(!eml){
+      await senders
+      if(!valid())return
+      if(!q('[data-from]').value){senders=loadSenders();await senders}
+      if(!valid())return
+      if(!q('[data-from]').value)throw Error('doc_account')
+      if(!window.DOMPurify?.isSupported)throw Error('doc_editor')
+     }
      const files=[...packetFiles]
-     if(q('[data-ows]')?.checked)files.push({name:'4Climat-OWS-2026-12-09.pdf',file:new Blob([bin((await tpl(6,preview.edition)).pdf)],{type:'application/pdf'})})
+     if(includeOws)files.push(await owsAttachment())
      if(!valid())return
-     const signature=CrmMailbox.sign(db,esc)
-     const html='<div style="font:15px/1.6 Arial,sans-serif;color:#12334a">'+esc(text).replace(/\r?\n/g,'<br>')+'</div><br>'+signature
+     const content=documentMail(preview,includeOws,mailFields,db,esc)
      if(eml){
       const docs=await Promise.all(files.map(async z=>({name:z.name,data:b64(new Uint8Array(await z.file.arrayBuffer()))})))
       if(!valid())return
-      const msg=mailFile(to,subject,{sender:db.advisor,images:[{src:quoteAssets['logo.jpg']}],html},docs)
+      const msg=mailFile(to,subject,{...content,html:mailDocument(content.html)},docs)
       download(msg,fileName(preview)+'.eml','message/rfc822')
      }else{
-      const packet={clientId:c.id,investment:x.id,to,subject,html,files}
-      close();ctx.mail(packet)
+      const packet={clientId:c.id,investment:x.id,to,subject,html:content.html,files}
+      const box=q('[data-from]').value
+      reset();close();ctx.mail(packet,box)
      }
     }
     async function dispatch(cmd){
@@ -725,7 +820,15 @@ function zip(files){
       if(cmd==='proof'){proofPanel();q('.ctdoc-body').scrollTop=0;panel.scrollTop=0}
       if(cmd==='confirm')await confirmProof()
       if(cmd==='mail'){await mailPanel();if(valid()){q('.ctdoc-body').scrollTop=0;panel.scrollTop=0}}
+      if(cmd==='focusMail'){
+       const el=q('.ctdoc-letter').shadowRoot.querySelector('[data-part="intro"]')
+       view.inert=false;el.focus();el.scrollIntoView({block:'center'})
+      }
+      if(cmd==='resetMail'&&(!dirty||await CrmDialog.ask('Przywrócić domyślną treść i temat wiadomości?'))){
+       mailFields=letter(preview,hasOws());q('[data-subject]').value=mailFields.subject;mailPreview();reset()
+      }
       if(cmd==='compose'||cmd==='eml')await compose(cmd==='eml')
+      if(cmd==='back'&&mode==='mail'&&dirty&&!await CrmDialog.ask('Wrócić do dokumentu i pominąć zmiany w wiadomości?'))return
       if(cmd==='back'){reset();if(record)savedPanel();else formPanel()}
      }catch(e){if(valid())warn.textContent=explain(e)}
      finally{locked=false;panel.inert=false;view.inert=false;dlg.removeAttribute('aria-busy')}

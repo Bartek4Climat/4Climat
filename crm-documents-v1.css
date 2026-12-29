@@ -98,3 +98,11 @@
  .cx .ctdoc-dialog .ctdoc-live-table th:nth-child(3),.cx .ctdoc-dialog .ctdoc-live-table th:last-child{width:16%}
  .cx .ctdoc-dialog .ctdoc-payment .ctdoc-payline{max-width:none}
 }
+.cx .ctdoc-dialog .ctdoc-letter{box-sizing:border-box;max-width:768px;min-width:0;margin:0 auto;padding:18px 24px 24px;background:white;box-shadow:0 2px 14px #18394a16;border-radius:6px;overflow-wrap:anywhere;white-space:normal}
+.cx .ctdoc-dialog .ctdoc-form .ctdoc-filetitle{font:650 14px/1.35 "Segoe UI",Arial,sans-serif;color:#12344a;letter-spacing:normal;text-transform:none;margin:23px 0 9px}
+.cx .ctdoc-dialog .ctdoc-files{margin:0 0 12px}
+.cx .ctdoc-dialog .ctdoc-files>div{display:flex;align-items:center;font:13px/1.5 "Segoe UI",Arial,sans-serif;color:#23455a;padding:10px 0;border-bottom:1px solid #e0eaef}
+.cx .ctdoc-dialog .ctdoc-files>div:first-child{border-top:1px solid #e0eaef}
+.cx .ctdoc-dialog .ctdoc-files span{overflow-wrap:anywhere;min-width:0}
+.cx .ctdoc-dialog .ctdoc-files b{white-space:nowrap;flex:none;font:700 10px/1.3 "Segoe UI",Arial,sans-serif;padding:4px 5px;border-radius:5px;color:#8f4331;background:#fff0eb;margin-right:10px}
+@media(max-width:800px){.cx .ctdoc-dialog .ctdoc-letter{padding:10px 4px 18px}}

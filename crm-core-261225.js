@@ -5339,17 +5339,9 @@ function mailDocument(body){
   '<!--[if gte mso 9]><xml><o:OfficeDocumentSettings><o:AllowPNG/><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->'+
   offerMailStyles+'</head><body bgcolor="#ffffff" style="margin:0;padding:0;text-align:left;background-color:#fff">'+body+'</body></html>'
 }
-function offerMail(a,note,esc,contact={},options={}){
- const q=a.quote,expiry=offerExpiry(q)
- const records=options.second?[a,options.second]:[a]
- const pair=records.length===2,selection=mailSelection(records),count=selection.length
- const comparison=mailComparison(records)
- const signature=mailAuthor(q,contact.name,contact.email)
- const prefs=q.preferences,profile=prefs?.company,template=prefs?.mail
- const logoMode=template?.mark==='text'
- if(contact.role&&(!contact.name||signature.own))signature.role=contact.role
+function crmMailLayout(esc,template,profile){
+ const logoMode=template?.mark==='text',images=[],seen=new Set()
  const navy=({teal:'#006e69',blue:'#23588b'})[template?.color]||'#103450'
- const warnings=new Set(),images=[],seen=new Set(),pending=new Set(),needs=new Map(),missing={pictures:0,links:0}
  const table=(rows,role='presentation')=>'<table role="'+role+'" width="100%" border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;mso-table-lspace:0pt;mso-table-rspace:0pt">'+rows+'</table>'
  const cell=(body,style='',attrs='',align='left',valign='middle')=>'<td valign="'+valign+'" align="'+align+'" '+attrs+' style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;mso-line-height-rule:at-least;color:#183852;text-align:'+align+';padding:0;'+style+'">'+body+'</td>'
  const row=(...cells)=>'<tr>'+cells.join('')+'</tr>'
@@ -5367,6 +5359,25 @@ function offerMail(a,note,esc,contact={},options={}){
   return '<img style="display:block;border:0;background-color:#fff;width:'+width+'px;max-width:100%;height:auto" width="'+width+'" border="0" alt="'+esc(alt)+'" src="'+src+'">'
  }
  const logo=(!logoMode&&picture(quoteAssets['logo.jpg'],150,'4Climat'))||'<b>'+esc(profile?.name||'4Climat')+'</b>'
+ const masthead=(title,metadata)=>block(table(row(
+  cell(logo,'','width="34%"'),
+  cell(metadata,'padding:0 12px 0 0;font-size:12px;line-height:18px;color:#586570;word-wrap:break-word','width="66%"','right')
+ )),'','bgcolor="#ffffff" data-section="masthead"')+
+  block('<b>'+esc(title)+'</b>','padding:0 12px 12px;font-size:23px;line-height:28px;color:'+navy+';border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
+ const frame=body=>'<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:0">'+table(body)+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
+ return {navy,images,table,cell,row,block,heading,link,val,list,bullets,picture,logo,masthead,frame}
+}
+function offerMail(a,note,esc,contact={},options={}){
+ const q=a.quote,expiry=offerExpiry(q)
+ const records=options.second?[a,options.second]:[a]
+ const pair=records.length===2,selection=mailSelection(records),count=selection.length
+ const comparison=mailComparison(records)
+ const signature=mailAuthor(q,contact.name,contact.email)
+ const prefs=q.preferences,profile=prefs?.company,template=prefs?.mail
+ if(contact.role&&(!contact.name||signature.own))signature.role=contact.role
+ const warnings=new Set(),pending=new Set(),needs=new Map(),missing={pictures:0,links:0}
+ const layout=crmMailLayout(esc,template,profile)
+ const {navy,images,table,cell,row,block,heading,link,val,list,bullets,picture,logo}=layout
  const issued=new Date(q.date+'T00:00:00Z')
  const validDay=Number.isFinite(+issued)&&issued.toISOString().slice(0,10)===q.date
  const plDate=value=>value.replace(/^(\d)\./,'0$1.')
@@ -5375,21 +5386,17 @@ function offerMail(a,note,esc,contact={},options={}){
   validDay&&'Wystawiono '+esc(plDate(issued.toLocaleDateString('pl-PL',{timeZone:'UTC'}))),
   validDay&&expiry&&'Ważna do '+esc(plDate(expiry.date))
  ].filter(Boolean).join('<br>')
- const masthead=block(table(row(
-  cell(logo,'','width="34%"'),
-  cell(metadata,'padding:0 12px 0 0;font-size:12px;line-height:18px;color:#586570;word-wrap:break-word','width="66%"','right')
- )),'','bgcolor="#ffffff" data-section="masthead"')+
-  block('<b>'+esc(pair?comparison.title:q.title?.trim()||'Oferta')+'</b>','padding:0 12px 12px;font-size:23px;line-height:28px;color:'+navy+';border-bottom:3px solid #009b98;word-wrap:break-word','data-section="title"')
+ const masthead=layout.masthead(pair?comparison.title:q.title?.trim()||'Oferta',metadata)
  function finish(body){
   const phone=signature.phone.replace(/[^\d+]/g,'')
   const card=block(table(row(cell(logo,'','width="29%" class="mc-foot"','center'),
    cell('<b>'+esc(signature.name)+(signature.name==='4Climat'?'':' · '+esc(profile?.name||'4Climat'))+'</b><br>'+esc(signature.role)+'<br>'+
     link('tel:'+phone,signature.phone)+' &nbsp;·&nbsp; '+link('mailto:'+signature.email,signature.email),
     'border-left:3px solid #009b98;line-height:20px;padding:2px 0 2px 12px','width="71%" class="mc-sig"'))),'padding:0 12px 16px','data-section="signature"')
-  const html='<div class="mc-letter" lang="pl" align="left" style="text-align:left;margin:0"><!--[if mso]><table role="presentation" width="'+offerMailWidth+'" align="left" cellpadding="0" cellspacing="0" border="0" style="margin:0;mso-table-lspace:0pt;mso-table-rspace:0pt"><tr><td align="left"><![endif]--><div style="max-width:'+offerMailWidth+'px;margin:0;text-align:left;box-sizing:border-box;background-color:#fff;border:0">'+table(
+  const html=layout.frame(
    body+
    (options.sign?block(options.sign,'padding:0 12px 16px','data-section="signature"'):block(esc(template?.closing||'Z pozdrowieniami'),'padding:14px 12px 12px')+card)
-  )+'</div><!--[if mso]></td></tr></table><![endif]--></div>'
+  )
   return {html,images,sender:signature.name,missing,pending,needs,warnings}
  }
  // W porównaniu pokazujemy najważniejsze różnice. Pełne karty i zakresy pozostają w PDF.
@@ -7341,7 +7348,7 @@ function caseWorkspace(root,db){
  const followFor=a=>db.actions.find(t=>!t.done&&t.investment_id===a.investment_id&&t.kind==='Kontakt'&&t.source_key?.startsWith('follow:'+a.id+':'))
  function documentContext(customer){
   return {db,client:customer,esc,root,request,alive:()=>workspace===instance&&session?.user?.id===db.calendarOwner,
-   mail:packet=>{active='Poczta';navigate('Poczta',{packet})}
+   mail:(packet,box)=>{active='Poczta';navigate('Poczta',{packet,box})}
   }
  }
  function quoteActions(a){
