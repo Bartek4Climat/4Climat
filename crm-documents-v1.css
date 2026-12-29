@@ -1,0 +1,67 @@
+.cx [data-crm-documents]{border:1px solid #d5e4ef;padding:18px;border-radius:14px;background:#fff;margin:14px 0 25px;min-width:0}
+.cx [data-crm-documents] .ctdoc-top,.cx [data-crm-documents] .ctdoc-record,.cx .ctdoc-dialog .ctdoc-shell>header,.cx .ctdoc-dialog .ctdoc-shell>footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.cx [data-crm-documents] .ctdoc-top{padding:0 0 14px}
+.cx [data-crm-documents] .ctdoc-record{padding:14px 0;border-top:1px solid #e1eaf2}
+.cx [data-crm-documents] .ctdoc-record>div{flex:1 1 190px;overflow-wrap:anywhere}
+.cx [data-crm-documents] .ctdoc-record small,.cx [data-crm-documents] p,.cx .ctdoc-dialog p.ctdoc-hint{display:block;color:#546d82;font:13px/1.48 "Segoe UI",Arial,sans-serif;letter-spacing:normal;text-transform:none;margin:5px 0}
+.cx [data-crm-documents] h2,.cx .ctdoc-dialog .ctdoc-shell h2,.cx .ctdoc-dialog .ctdoc-form h3{margin:0;color:#113550;font:650 18px/1.25 "Segoe UI",Arial,sans-serif;letter-spacing:-.3px;text-transform:none}
+.cx [data-crm-documents] .ctdoc-empty{padding:17px;background:#f1f7fa;border-radius:9px;margin:2px 0 14px}
+.cx [data-crm-documents] .ctdoc-record .ctdoc-good{color:#006f66}
+.cx .ctdoc-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.cx [data-crm-documents] button.ctdoc-btn,.cx .ctdoc-dialog button.ctdoc-btn{display:inline-flex;align-items:center;justify-content:center;min-height:37px;width:auto;max-width:100%;border:1px solid #ccdce8;border-radius:9px;background:#fff;color:#16405b;font:600 13px/1.25 "Segoe UI",Arial,sans-serif;cursor:pointer;padding:9px 13px;white-space:normal;margin:0;box-shadow:none}
+.cx [data-crm-documents] button.ctdoc-btn:hover,.cx .ctdoc-dialog button.ctdoc-btn:hover{background:#edf7f6}
+.cx [data-crm-documents] button.ctdoc-main,.cx .ctdoc-dialog button.ctdoc-main{background:#007c77;color:white;border-color:#007c77}
+.cx [data-crm-documents] button.ctdoc-main:hover,.cx .ctdoc-dialog button.ctdoc-main:hover{background:#00645f}
+.cx dialog.ctdoc-dialog[open]{position:fixed;inset:0;display:block;margin:auto;border:0;border-radius:17px;box-shadow:0 20px 70px #0e304637;width:min(1250px,96vw);max-width:96vw;height:min(960px,94vh);height:min(960px,94dvh);max-height:96vh;overflow:hidden;padding:0;background:#fff;color:#17364e}
+.cx dialog.ctdoc-dialog::backdrop{background:rgba(9,32,55,.52)}
+.cx .ctdoc-dialog .ctdoc-shell{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.cx .ctdoc-dialog .ctdoc-shell>header,.cx .ctdoc-dialog .ctdoc-shell>footer{padding:15px 21px;position:static;background:#fff;color:#17364e;border:0;box-shadow:none;height:auto;margin:0;width:100%;min-width:0}
+.cx .ctdoc-dialog .ctdoc-shell>header{border-bottom:1px solid #dce5ed}
+.cx .ctdoc-dialog .ctdoc-shell>header div{flex:1;min-width:0;overflow-wrap:anywhere}
+.cx .ctdoc-dialog .ctdoc-shell>header small{display:block;font:600 12px/1.3 "Segoe UI",sans-serif;letter-spacing:.1px;color:#00756e;text-transform:none;margin-bottom:4px}
+.cx .ctdoc-dialog .ctdoc-shell>footer{border-top:1px solid #dce5ed;max-height:30vh;overflow:auto}
+.cx .ctdoc-dialog .ctdoc-body{display:grid;grid-template-columns:clamp(312px,32%,405px) minmax(0,1fr);height:100%;min-height:0}
+.cx .ctdoc-dialog .ctdoc-form{overflow:auto;padding:17px 20px 26px;background:#fff;border-right:1px solid #d4e1eb}
+.cx .ctdoc-dialog .ctdoc-form label{display:block;width:100%;font-size:12px;color:#344f65;font-weight:600;line-height:1.55;margin:0 0 13px}
+.cx .ctdoc-dialog .ctdoc-form input:not([type=checkbox]),.cx .ctdoc-dialog .ctdoc-form textarea,.cx .ctdoc-dialog .ctdoc-form select{display:block;width:100%;max-width:100%;min-width:0;min-height:40px;height:auto;margin:5px 0 0;border-radius:8px;border:1px solid #c8d9e5;background-color:#fff;color:#12324a;padding:9px 10px;font:400 14px/1.42 "Segoe UI",Arial,sans-serif;resize:vertical}
+.cx .ctdoc-dialog .ctdoc-form label[hidden]{display:none}
+.cx .ctdoc-dialog .ctdoc-form label.ctdoc-check{display:flex;gap:9px;align-items:center}
+.cx .ctdoc-dialog .ctdoc-form input[type=checkbox]{width:17px;height:17px;accent-color:#007c77}
+.cx .ctdoc-dialog .ctdoc-form .ctdoc-info,.cx .ctdoc-dialog .ctdoc-form .ctdoc-warn{background:#e8f5f3;color:#0b5956;font-size:13px;line-height:1.5;border-radius:10px;padding:13px;margin:13px 0;overflow-wrap:anywhere}
+.cx .ctdoc-dialog .ctdoc-form .ctdoc-info b{display:block}
+.cx .ctdoc-dialog .ctdoc-form .ctdoc-warn{background:#fff3dc;color:#804911}
+.cx .ctdoc-dialog .ctdoc-form p.ctdoc-hint{margin:9px 0 15px}
+.cx .ctdoc-dialog .ctdoc-view{background:#e8f0f5;padding:20px;overflow:auto;min-width:0}
+.cx .ctdoc-dialog .ctdoc-view iframe{width:100%;display:block;height:100%;border:0;background:#fff}
+.cx .ctdoc-dialog .ctdoc-sheet{box-shadow:0 2px 14px #18394a16;border-top:4px solid #007b76;padding:5.5% 7%;margin:0 auto;max-width:810px;color:#172e42;background:white;overflow-wrap:anywhere;white-space:pre-line;font:14px/1.49 "Segoe UI",Arial,sans-serif}
+.cx .ctdoc-dialog .ctdoc-sheet>div{margin:0 0 7px}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-cap{font-size:11px;color:#067571;font-weight:700;letter-spacing:1.1px;margin-bottom:18px}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-title{font-size:19px;color:#143753;font-weight:700;margin-bottom:15px}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-head{font-size:15px;font-weight:700;color:#006c6b;margin:20px 0 10px}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-sub{padding-left:22px}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-detail{margin:12px 0}
+.cx .ctdoc-dialog .ctdoc-sheet .ctdoc-sign{margin:60px 0 10px;display:flex;justify-content:space-between}
+.cx .ctdoc-dialog .ctdoc-sign span{border-top:1px solid #7c919d;width:44%;font-size:11px;padding-top:9px}
+.cx .ctdoc-dialog .ctdoc-sheet table{width:100%;min-width:0;margin:13px 0;border-collapse:collapse;display:table;table-layout:auto;font-size:13px}
+.cx .ctdoc-dialog .ctdoc-sheet table td,.cx .ctdoc-dialog .ctdoc-sheet table th{text-align:left;padding:7px 6px;white-space:normal;border:0;border-bottom:1px solid #dbe5ed;vertical-align:top}
+.cx .ctdoc-dialog .ctdoc-sheet table th{background:#173449;color:white;font-size:12px;position:static}
+.cx .ctdoc-dialog .ctdoc-alert{flex:1 0 180px;font:600 13px/1.45 "Segoe UI",sans-serif;color:#83481f;text-align:left}
+.cx .ctdoc-dialog .ctdoc-alert:empty{flex:1 0 0}
+.cx .ctdoc-dialog[aria-busy=true] .ctdoc-buttons{opacity:.5;pointer-events:none}
+@media(max-width:800px){
+ .cx dialog.ctdoc-dialog[open]{width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100vh;border-radius:0}
+ .cx .ctdoc-dialog .ctdoc-body{display:block;overflow:auto}
+ .cx .ctdoc-dialog .ctdoc-form{overflow:visible;padding:13px 15px}
+ .cx .ctdoc-dialog .ctdoc-view{padding:9px;overflow:visible}
+ .cx .ctdoc-dialog .ctdoc-view iframe{height:76vh}
+ .cx .ctdoc-dialog .ctdoc-shell>header,.cx .ctdoc-dialog .ctdoc-shell>footer{padding:10px 12px;gap:6px}
+ .cx .ctdoc-dialog .ctdoc-shell h2{font-size:16px}
+ .cx .ctdoc-dialog .ctdoc-buttons{gap:5px}
+ .cx .ctdoc-dialog button.ctdoc-btn{padding:8px 10px;min-height:38px}
+ .cx .ctdoc-dialog .ctdoc-alert:empty{display:none}
+ .cx .ctdoc-dialog .ctdoc-sheet{font-size:13px;padding:5%}
+ .cx .ctdoc-dialog .ctdoc-sheet table td,.cx .ctdoc-dialog .ctdoc-sheet table th{padding:5px 3px}
+}
+.cx dialog.ctdoc-dialog[open]{font-family:"Segoe UI",Arial,sans-serif}
+.cx .ctdoc-dialog .ctdoc-shell>header small{font-family:"Segoe UI",Arial,sans-serif}
+.cx .ctdoc-dialog .ctdoc-form .ctdoc-info,.cx .ctdoc-dialog .ctdoc-form .ctdoc-warn{font-family:"Segoe UI",Arial,sans-serif}

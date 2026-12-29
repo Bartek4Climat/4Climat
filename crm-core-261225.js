@@ -7257,7 +7257,7 @@ function caseWorkspace(root,db){
       if(tab==='Aktywność')otherEntries=data
       const shortcut={Notatki:'Notatka',Dokumenty:'Dokument',Rozliczenia:'Płatność'}
       const add=shortcut[tab]
-      const title=tab==='Rozliczenia'?'Ręcznie zarejestrowane wpłaty':tab==='Dokumenty'?'Zarejestrowane dokumenty':tab
+      const title=tab==='Rozliczenia'?'Ręcznie zarejestrowane wpłaty':tab==='Dokumenty'?'Ręczne wpisy o dokumentach':tab
       const extra=tab==='Rozliczenia'?
        (linked.payments?'<h2>Zaliczki z realizacji</h2>'+linked.payments+'<p>Wpłaty wpisane ręcznie i zaliczki z realizacji są pokazane osobno. Mogą dotyczyć tej samej płatności.</p>':'')+(linked.service?.charges()||''):
        tab==='Dokumenty'?(linked.service?.documents?.()||'')+(linked.documents?'<h2>Umowy i OWS z realizacji</h2>'+linked.documents:''):''
@@ -7272,9 +7272,10 @@ function caseWorkspace(root,db){
     if(db.settle&&x&&['Przegląd','Inwestycje','Rozliczenia'].includes(tab)){
      details='<div class="fin-action">'+button('Wynik inwestycji','jobResult',x.id)+'<small>Koszty i faktury podwykonawców · prywatne</small></div>'+details
     }else if(db.settle&&!x&&tab==='Rozliczenia'&&hasCases)details='<p>Wybierz inwestycję w polu „Zakres”, aby otworzyć jej prywatne koszty.</p>'+details
+    if(db.team&&hasCases&&tab==='Dokumenty')details='<section data-crm-documents></section>'+details
     const nav=Object.keys(tabs).filter(t=>t==='Do przypisania'?unlinked.length:hasCases||t==='Przegląd'||db.mailTrail&&['Aktywność','Korespondencja'].includes(t))
     const tools=lifeTools(db,client,button)
-    const quick=hasCases?button('Zaplanuj kontakt','activity','Kontakt')+button('+ Notatka','activity','Notatka')+button('+ Nowa oferta','quote','','cx-main'):''
+    const quick=hasCases?(db.team?button('Umowy i dokumenty','tab','Dokumenty'):'')+button('Zaplanuj kontakt','activity','Kontakt')+button('+ Notatka','activity','Notatka')+button('+ Nowa oferta','quote','','cx-main'):''
     const scope=hasCases?'<div class="inv-context"><label class="cx-filter">Zakres <select data-filter><option value="">Wszystkie inwestycje ('+allCases.length+')</option>'+allCases.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.title)+(i.address&&!i.title.includes(i.address)?' · '+esc(i.address):'')+'</option>').join('')+'</select></label>'+(x&&!client.archived_at?button('+ Inwestycja','newCase'):'')+'</div>':''
     const sidebar='<aside><h2>'+(client.client_type==='company'?'Dane firmy':'Osoba prywatna')+'</h2>'+
       (client.nip?'<small>NIP</small>'+esc(client.nip):'')+
@@ -7284,7 +7285,7 @@ function caseWorkspace(root,db){
       '<small>'+(client.client_type==='company'?'Adres siedziby':'Adres klienta')+'</small>'+(esc(client.address)||'—')+
       (db.mailbox?'<div class="cx-buttons crm-client-mail">'+(!client.archived_at?button('Napisz e-mail','mailNew','','cx-main'):'')+(db.mailTrail?button('Korespondencja','tab','Korespondencja'):mail?button('Pokaż korespondencję','clientMail'):'')+'</div>':'')+
       (client.notes?'<h2>Informacje o kliencie</h2><div class="client-notes">'+esc(client.notes)+'</div>':'')+
-      (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia','tab',t==='Serwis'?'Serwis':'Urządzenia'):t==='Montaż'&&x&&installationData(db,x)?button(t,'installation',x.id):button(t,'activity',t)).join('')+'</div>':'')+
+      (hasCases?'<h2>Szybkie działania</h2><div class="cx-buttons">'+['Zadanie','Wizja','Montaż','Serwis','Dokument','Urządzenie','Płatność','Notatka'].map(t=>t==='Serwis'||t==='Urządzenie'?button(t==='Serwis'?'Serwis':'Urządzenia','tab',t==='Serwis'?'Serwis':'Urządzenia'):t==='Montaż'&&x&&installationData(db,x)?button(t,'installation',x.id):t==='Dokument'&&db.team?button('Dokumenty','tab','Dokumenty'):button(t,'activity',t)).join('')+'</div>':'')+
       (db.old?button('Poprzednia karta','old'):'')+'</aside>'
     const back=(desk?.returnId===client.id?button('← Pulpit','deskBack'):'')+(x?button('Karta klienta','client',client.id):'')+(fromInvestments?button('← Inwestycje','backInvestments'):button('← Lista klientów','backClients'))
     const more=tools?'<details class="ui-tools"><summary aria-label="Więcej działań na karcie" title="Więcej działań">•••</summary><div>'+tools+'</div></details>':''
@@ -7298,6 +7299,8 @@ function caseWorkspace(root,db){
   }
   root.innerHTML=`<div class="cx">${error?'<p role="alert">'+esc(error)+'</p>':''}${content}<dialog></dialog></div>`
   if(page==='Karta'&&db.share&&client)CrmCollaboration.credits(root,db,client)
+  const docs=root.querySelector('[data-crm-documents]')
+  if(docs&&page==='Karta'&&client)CrmDocuments.mount(docs,documentContext(client),current())
   const slot=root.querySelector('[data-mail-trail]')
   if(page==='Karta'&&slot&&db.mailTrail)populateMail(slot,otherEntries)
   if(timedAgenda){
@@ -7308,12 +7311,17 @@ function caseWorkspace(root,db){
   if(page==='Klienci')bindCustomerList(root,db,stages,esc,button,directory)
  }
  const followFor=a=>db.actions.find(t=>!t.done&&t.investment_id===a.investment_id&&t.kind==='Kontakt'&&t.source_key?.startsWith('follow:'+a.id+':'))
+ function documentContext(customer){
+  return {db,client:customer,esc,root,request,alive:()=>workspace===instance&&session?.user?.id===db.calendarOwner,
+   mail:packet=>{active='Poczta';navigate('Poczta',{packet})}
+  }
+ }
  function quoteActions(a){
   const accepted=db.actions.some(b=>b.investment_id===a.investment_id&&b.accepted_variant!=null)
   const contact=followFor(a),chosen=a.quote.variants[a.accepted_variant]
   return '<strong>'+Quote.price(a)+'</strong><div class="cx-buttons">'+button('Podgląd i wersje','openQuote',a.id)+button('Pobierz PDF','offerPdf',a.id)+button(db.mailbox?'Wyślij ofertę':'Przygotuj e-mail','compose',a.id,db.mailbox?'cx-main':'')+
    (a.sent_at?'<em>Wysłana · '+date(a.sent_at)+'</em>':'')+
-   (chosen?'<em>Zaakceptowano · '+esc(chosen.name)+'</em>':accepted?'':(a.sent_at?button(contact?'Zmień termin kontaktu':'Zaplanuj kontakt','follow',a.id):button('Oznacz jako wysłaną','sent',a.id,'cx-main'))+button('Akceptuj wariant','accept',a.id))+'</div>'
+   (chosen&&db.team?button('Umowa i dokumenty','contractDocs',a.id):'')+(chosen?'<em>Zaakceptowano · '+esc(chosen.name)+'</em>':accepted?'':(a.sent_at?button(contact?'Zmień termin kontaktu':'Zaplanuj kontakt','follow',a.id):button('Oznacz jako wysłaną','sent',a.id,'cx-main'))+button('Akceptuj wariant','accept',a.id))+'</div>'
  }
  function offerPanel(items){
   const offers=items.filter(a=>a.quote)
@@ -7606,6 +7614,17 @@ function caseWorkspace(root,db){
   const b=e.target.closest('[data-cmd]');if(!b||busy)return
   const {cmd,key}=b.dataset
   const tools=b.closest('.ui-tools');if(tools)tools.open=false
+  if(cmd==='contractDocs'&&db.team){
+   const a=db.actions.find(i=>i.id===key&&i.accepted_variant!=null&&i.quote)
+   const customer=a&&db.clients.find(c=>c.id===a.client_id)
+   const job=a&&db.investments.find(j=>j.id===a.investment_id&&j.client_id===customer?.id)
+   if(!job||!customer)return
+   if(page!=='Karta')active='Klienci'
+   open(customer.id,job.id,'Dokumenty')
+   const docs=root.querySelector('[data-crm-documents]')
+   if(docs&&!customer.archived_at)docs.openContract?.(job.id,a.id)
+   return
+  }
   if(cmd==='workSteps'){
    const job=cases().find(i=>i.id===key&&(!selected||i.id===selected))
    if(page==='Karta'&&job&&!client?.archived_at&&!client?.merged_into)WorkPlan.edit(root,job,db,esc,()=>render())
